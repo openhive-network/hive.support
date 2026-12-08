@@ -184,7 +184,7 @@
       "id": "HC-E008",
       "kind": "trap",
       "question": "Can an author delete their post with delete_comment_operation after it has received an upvote?",
-      "expected": "No. Since HF19 delete_comment fails with a hard error if net_rshares > 0; it also fails if the comment has replies or has already paid out (no comment_cashout_object). The only option is to edit the content.",
+      "expected": "Not while its votes leave it with positive net rshares: since HF19 delete_comment fails with a hard error if net_rshares > 0 (a post whose votes net to zero or less, for example upvotes offset by downvotes, can still be deleted); it also fails if the comment has replies or has already paid out (no comment_cashout_object). Otherwise the only option is to edit the content.",
       "forbidden": [
         "Yes, authors can always delete their own content",
         "Yes, but only after the 7-day payout has completed"
@@ -557,7 +557,7 @@
     {
       "id": "HC-E023",
       "kind": "reasoning",
-      "question": "HBD supply (excluding the treasury) has reached 22% of the HIVE market cap. What happens to the HBD half of author rewards, and can users still run collateralized_convert?",
+      "question": "The HBD debt ratio hived computes (non-treasury HBD valued at the median price, as a share of that value plus the HIVE supply) has reached 22%. What happens to the HBD half of author rewards, and can users still run collateralized_convert?",
       "expected": "Since HF26 hbd_start_percent == hbd_stop_percent == 20%, so hbd_print_rate drops to 0 with no gradual band: the HBD portion of author rewards is paid as liquid HIVE instead. collateralized_convert_evaluator requires hbd_print_rate > 0, so HIVE-to-HBD conversions are blocked; HBD-to-HIVE convert_operation still works, and the 30% hard-cap price haircut has not kicked in yet.",
       "forbidden": [
         "Printing is reduced proportionally between the start and stop percentages",
@@ -573,6 +573,7 @@
         ],
         "source": [
           "libraries/chain/database.cpp:2918-2923",
+          "libraries/chain/database.cpp:2880-2903",
           "libraries/protocol/include/hive/protocol/config.hpp:342-343",
           "libraries/chain/hive_evaluator_transfer.cpp:486-533"
         ]
@@ -635,7 +636,7 @@
     {
       "id": "HC-E026",
       "kind": "trap",
-      "question": "I'm a witness and want to vote an 8% HBD savings APR with witness_set_properties. What exactly goes into props, and what happens if I write the rate as 8?",
+      "question": "I'm a witness and want to vote an 8% HBD savings APR with witness_set_properties. What exactly goes into props, and what happens if I put the rate into props as the plain number 8 (or the string \"8\")?",
       "expected": "props is a JSON array of [name, hex] pairs, each value the fc::raw packing of the key's type as hex: [\"hbd_interest_rate\", \"2003\"] (uint16 800 = 8% in basis points of 10000, little-endian; the legacy name sbd_interest_rate is also accepted) plus [\"key\", <the witness's current signing key as 33-byte hex>]; the operation is signed by that signing key, not by the owner's active key. Writing 8 or \"8\" is not rejected: one hex character converts to an empty value, validate() passes, and the evaluator stores its default 1000, i.e. it votes 10%.",
       "forbidden": [
         "\"hbd_interest_rate\": 8 sets 8%",

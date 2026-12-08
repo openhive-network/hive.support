@@ -1,7 +1,7 @@
 {
  "name": "hive.support",
- "producer_commit": "851b2a3b249b362df8d12b02d429f5ee07421214",
- "producer_commit_date": "2026-12-08T11:54:53Z",
+ "producer_commit": "0a4939c1b47bae00975c85aa8426e32882095ea6",
+ "producer_commit_date": "2026-12-08T17:45:08Z",
  "anchors": {
   "haf": {
    "version": "1.28.6",
@@ -34,10 +34,10 @@
    "wax": 8
   },
   "eval_items": {
-   "haf": 8,
+   "haf": 16,
    "hive-core": 27,
    "hivemind": 10,
-   "wax": 10
+   "wax": 17
   }
  }
 }

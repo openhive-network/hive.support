@@ -6,7 +6,7 @@
       "id": "HAF-E001",
       "kind": "trap",
       "question": "My HAF app wants the newest, not-yet-irreversible blocks. Can I read hafd.blocks_reversible and hafd.operations_reversible directly, filtering on the newest id in hafd.fork?",
-      "expected": "No. Read your context's auto-generated views (my_app.blocks_view, my_app.operations_view, ...): each is a UNION ALL of the irreversible rows (num <= the context's irreversible_block) and the reversible rows of the context's own fork, selecting per block the row with MAX(fork_id) <= the context's fork_id and num <= current_block_num. The raw _reversible tables hold rows from every fork hived has seen, including abandoned ones, and are not aligned with your context's cursor.",
+      "expected": "No. Read your context's auto-generated views (my_app.blocks_view, my_app.operations_view, ...): for a forking context each is a UNION ALL of the irreversible rows (num <= the smaller of the context's irreversible_block and its current_block_num) and the reversible rows of the context's own fork, selecting per block the row with MAX(fork_id) <= the context's fork_id and num <= current_block_num. The raw _reversible tables hold rows from every fork hived has seen, including abandoned ones, and are not aligned with your context's cursor.",
       "forbidden": [
         "Yes, filter hafd.*_reversible by the newest hafd.fork.id",
         "Join hafd.blocks with hafd.blocks_reversible yourself using the context's fork_id",
@@ -20,8 +20,9 @@
         ],
         "source": [
           "src/hive_fork_manager/blocks_views_for_contexts.sql:76",
+          "src/hive_fork_manager/blocks_views_for_contexts.sql:25-28",
           "src/hive_fork_manager/blocks_views_for_contexts.sql:149-156",
-          "src/hive_fork_manager/blocks_views_for_contexts.sql:163"
+          "src/hive_fork_manager/blocks_views_for_contexts.sql:90-92"
         ]
       },
       "applies": "HAF 1.28.6",
@@ -83,7 +84,7 @@
       "id": "HAF-E004",
       "kind": "lookup",
       "question": "What is hafd.contexts.last_active_at for, which API calls update it, and what happens to a HAF app that stops calling them?",
-      "expected": "It is the app's liveness heartbeat: hive.app_next_block stamps last_active_at = NOW() on every call (hive.app_next_iteration goes through it), and an app that stops calling it is detected as dead and its context is auto-detached, so a dead app's reversible data and rewind triggers no longer pin the database. A detached context is paused; it must be re-attached (hive.app_context_attach) before the app advances again.",
+      "expected": "It is the app's liveness heartbeat: hive.app_next_block and hive.app_next_iteration both stamp last_active_at = NOW() on every call, and an app that stops calling it is detected as dead and its context is auto-detached, so a dead app's reversible data and rewind triggers no longer pin the database. A detached context is paused; it must be re-attached (hive.app_context_attach) before the app advances again.",
       "forbidden": [
         "It is informational only; nothing in HAF acts on it",
         "HAF terminates the app's database session when it goes stale",
@@ -99,6 +100,7 @@
         "source": [
           "src/hive_fork_manager/app_api.sql:198-224",
           "src/hive_fork_manager/app_api.sql:210-212",
+          "src/hive_fork_manager/application_loop/loop.sql:234-236",
           "src/hive_fork_manager/context_rewind/data_schema.sql:9-27",
           "src/hive_fork_manager/hived_api.sql:727 (proc_perform_dead_app_contexts_auto_detach; confirmed in worktree)",
           "docker/cron_jobs.sql:2 (confirmed in worktree)"
@@ -111,7 +113,7 @@
       "id": "HAF-E005",
       "kind": "lookup",
       "question": "hive.app_next_iteration (or hive.app_next_block) returned a blocks_range of (NULL, NULL). Is that an error I should handle, and what does it mean?",
-      "expected": "No. (NULL, NULL) means no new blocks are available yet; the loop just retries (commit or return, then call again). A live app spends most of its time there between 3-second blocks.",
+      "expected": "No. (NULL, NULL) means there is nothing to process in this call: no new block is available yet, or the context was just rewound on a fork switch (BACK_FROM_FORK); the loop just retries (commit or return, then call again). A live app spends most of its time there between 3-second blocks.",
       "forbidden": [
         "It means the context was detached and must be re-attached",
         "It means HAF is still in massive sync and the app must wait for the MASSIVE_SYNC event first",
@@ -125,7 +127,8 @@
         ],
         "source": [
           "src/hive_fork_manager/app_api.sql:198-224",
-          "src/hive_fork_manager/application_loop/loop.sql"
+          "src/hive_fork_manager/application_loop/loop.sql",
+          "src/hive_fork_manager/app_api_impl.sql:425-430"
         ]
       },
       "applies": "HAF 1.28.6",
@@ -162,7 +165,7 @@
       "id": "HAF-E007",
       "kind": "reasoning",
       "question": "I am writing a HAF app that computes daily aggregates and can tolerate data lagging by the irreversibility window. Should I leave the context forking (the default), and what changes if I make it non-forking?",
-      "expected": "Make it non-forking (_is_forking => FALSE in hive.app_create_context, or hive.app_context_set_non_forking later): the app is then never rewound on BACK_FROM_FORK, its views and app_next_block serve only irreversible blocks, and the fork-capture triggers are not installed when the context is (re)attached, so its writes do not feed an undo log; in lite mode HAF forces non-forking anyway. Keep the default forking context only when the app must see reversible head blocks and wants its registered tables rewound automatically on a fork switch.",
+      "expected": "Make it non-forking (_is_forking => FALSE in hive.app_create_context, or hive.app_context_set_non_forking later): the app is then never rewound on BACK_FROM_FORK, its views and app_next_block serve only irreversible blocks, and attaching it does not create the fork-capture triggers (registering a table while a context is attached creates them whatever its forking mode, so register while detached or detach and re-attach); in lite mode HAF forces non-forking anyway. Keep the default forking context only when the app must see reversible head blocks and wants its registered tables rewound automatically on a fork switch.",
       "forbidden": [
         "Non-forking contexts still see the reversible head; they just are not rewound",
         "Forking has no cost; it is only a flag on hafd.contexts",
@@ -182,6 +185,7 @@
           "src/hive_fork_manager/app_api.sql:218-223",
           "src/hive_fork_manager/app_api.sql:367",
           "src/hive_fork_manager/app_api.sql:419",
+          "src/hive_fork_manager/context_rewind/register_table.sql:430-432",
           "src/hive_fork_manager/blocks_views_for_contexts.sql:163",
           "src/hive_fork_manager/context_rewind/detach_table.sql:98-101 (confirmed in worktree)",
           "src/hive_fork_manager/app_api_impl.sql:482-495 (confirmed in worktree)"
@@ -194,7 +198,7 @@
       "id": "HAF-E008",
       "kind": "reasoning",
       "question": "We want a small HAF node for an app that only cares about one community's accounts. What does a HAF node index by default, how do we restrict it, and if we track account X do we also get operations X did not sign but which affect X?",
-      "expected": "By default a HAF node indexes the whole chain: psql-enable-filter defaults to true, but with no track-* options the filter accepts everything. Restrict it with the sql_serializer options psql-track-account-range (accounts in a [from,to] range, repeatable), psql-track-operations (operation types) and/or psql-track-body-operations (per-type regex on the body, documented as a performance footgun); filtering is applied at index time, so dropped data never reaches the cache, WAL or tables. Account tracking is impacted-account membership (hive.get_impacted_accounts): an operation is kept if any account it impacts is tracked, i.e. account-history semantics, not signer-only.",
+      "expected": "By default a HAF node indexes the whole chain: psql-enable-filter defaults to true, but with no track-* options the filter accepts everything. Restrict it with the sql_serializer options psql-track-account-range (accounts in a [from,to] range, repeatable), psql-track-operations (operation types) and/or psql-track-body-operations (per-type regex on the body, documented as a performance footgun); filtering is applied at index time, so dropped data never reaches the cache, WAL or tables. Account tracking is impacted-account membership, computed in C++ by the serializer (operation_get_owner_impacted_accounts): an operation is kept if any account it impacts is tracked, i.e. account-history semantics, not signer-only.",
       "forbidden": [
         "Filtering is applied at query time by the context views, so the node is always full-size",
         "Track-account keeps only operations signed by that account",
@@ -214,11 +218,240 @@
           "src/sql_serializer/include/hive/plugins/sql_serializer/blockchain_data_filter.hpp:18",
           "src/sql_serializer/include/hive/plugins/sql_serializer/blockchain_data_filter.hpp:35-37",
           "src/sql_serializer/include/hive/plugins/sql_serializer/filter_collector.hpp:27-31",
-          "src/hive_fork_manager/get_impacted_accounts.sql:1"
+          "src/sql_serializer/accounts_collector.cpp:14-18"
         ]
       },
       "applies": "HAF 1.28.6",
       "origin": "reference/haf/filtering.md"
+    },
+    {
+      "id": "HAF-E009",
+      "kind": "trap",
+      "question": "When hived with the sql_serializer plugin starts a replay or a P2P sync of many blocks, does HAF drop the indexes of its block tables, and what is the default psql-index-threshold that decides it?",
+      "expected": "The default psql-index-threshold is 20,000,000 blocks. On entering REINDEX (replay) the serializer uses the number of blocks to replay when hived knows it, otherwise (and always on entering P2P sync) it estimates the blocks still to sync as (now - head block time) / 3 seconds; it drops the foreign keys and indexes of the irreversible hafd tables only if that estimate is greater than the threshold (with pruning enabled only the foreign keys are dropped: hive.disable_indexes_of_irreversible returns at once) (otherwise they are kept and a synchronous single-transaction writer is used). Dropped indexes and foreign keys are recreated when the serializer enters LIVE sync.",
+      "forbidden": [
+        "The default psql-index-threshold is 1,000,000 blocks.",
+        "Indexes are dropped when the number of blocks to sync is below the threshold.",
+        "HAF always drops its indexes for every replay or P2P sync, regardless of the threshold.",
+        "Dropped indexes are rebuilt only after hived is restarted."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/sql_serializer/sql_serializer.cpp:962",
+          "src/sql_serializer/indexation_state.cpp:315-327",
+          "src/sql_serializer/indexation_state.cpp:339-363",
+          "src/sql_serializer/indexation_state.cpp:374-403",
+          "src/sql_serializer/indexation_state.cpp:385-388",
+          "src/sql_serializer/indexation_state.cpp:411-426",
+          "src/sql_serializer/include/hive/plugins/sql_serializer/indexation_state.hpp:80-81",
+          "src/sql_serializer/indexes_controler.cpp:97-112",
+          "src/hive_fork_manager/hived_api.sql:281-283",
+          "src/sql_serializer/indexes_controler.cpp:153-167"
+        ]
+      },
+      "applies": "HAF 1.28.6 sql_serializer (all hardforks)",
+      "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E010",
+      "kind": "trap",
+      "question": "I run the HAF sql_serializer with both psql-track-account-range and psql-track-operations set. Is an operation stored when it matches either filter, and what happens to blocks, transactions and accounts that have no matching operation?",
+      "expected": "The filters are combined with AND: an operation is stored only if its type passes psql-track-operations (and psql-track-body-operations, if set) and at least one account it impacts lies in a tracked account range. Every block is still written to hafd.blocks and every account to hafd.accounts, but a transaction is written only if at least one of its operations was stored.",
+      "forbidden": [
+        "An operation is stored when it matches either the account filter or the operation filter.",
+        "Blocks that contain no matching operation are not written to hafd.blocks.",
+        "All transactions of a block are written even if none of their operations matched.",
+        "Accounts outside the tracked ranges are not written to hafd.accounts."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/sql_serializer/blockchain_data_filter.cpp:10-31",
+          "src/sql_serializer/filter_collector.cpp:9-39",
+          "src/sql_serializer/accounts_collector.cpp:85-122",
+          "src/sql_serializer/accounts_collector.cpp:156-172",
+          "src/sql_serializer/sql_serializer.cpp:728-763",
+          "src/sql_serializer/sql_serializer.cpp:777-810",
+          "src/sql_serializer/sql_serializer.cpp:844-854",
+          "src/sql_serializer/sql_serializer.cpp:969-972",
+          "src/sql_serializer/sql_serializer.cpp:1023-1028",
+          "tests/integration/replay/patterns/accounts_operations_filtered/config.ini:36-41",
+          "tests/integration/replay/patterns/accounts_operations_filtered/haf_rows_count.json:1-10",
+          "tests/integration/replay/patterns/accounts_filtered/haf_rows_count.json:1-10",
+          "tests/integration/replay/patterns/operations_filtered/haf_rows_count.json:1-10"
+        ]
+      },
+      "applies": "HAF 1.28.6 sql_serializer with filtering enabled (psql-enable-filter=true, the default)",
+      "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E011",
+      "kind": "reasoning",
+      "question": "With HAF account and operation filters enabled, can I treat account_op_seq_no in account_operations as a gap-free 0..N-1 numbering of the rows stored for each account?",
+      "expected": "No. account_op_seq_no comes from a per-account counter that starts at 0 and is incremented for every operation impacting the account, whether or not a row is written; with filters a row is written only for a tracked account and an accepted operation, so the stored values keep the unfiltered numbering and can have gaps.",
+      "forbidden": [
+        "account_op_seq_no starts at 1 for each account.",
+        "The counter advances only when a row is written, so the stored values are contiguous.",
+        "account_op_seq_no is one global sequence shared by all accounts."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/sql_serializer/include/hive/plugins/sql_serializer/sql_serializer_objects.hpp:279-284",
+          "src/sql_serializer/accounts_collector.cpp:124-149",
+          "src/sql_serializer/accounts_collector.cpp:164-167",
+          "src/sql_serializer/include/hive/plugins/sql_serializer/accounts_collector.h:14-24",
+          "src/sql_serializer/include/hive/plugins/sql_serializer/accounts_collector.h:49-79",
+          "src/sql_serializer/sql_serializer.cpp:728-729",
+          "src/hive_fork_manager/irreversible_blocks.sql:138-148"
+        ]
+      },
+      "applies": "HAF 1.28.6 sql_serializer with psql-track-* filters (all hardforks)",
+      "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E012",
+      "kind": "trap",
+      "question": "I created a HAF context named my_ctx with _schema => 'my_app'. Which parent table must my application table inherit from so that HAF tracks it for fork rewinds, and what does HAF set up when it does?",
+      "expected": "It must inherit from my_app.my_ctx: hive.app_create_context creates a base table named after the context in the context's own schema (with a hive_rowid BIGSERIAL column), and CREATE TABLE ... INHERITS (or ALTER TABLE ... INHERIT, which hive.app_register_table runs) on it fires HAF's event trigger that registers the table. Registration creates the shadow table hafd.shadow_my_app_<table> (the table's columns plus hive_block_num, hive_operation_type and hive_operation_id), a dedicated sequence for hive_rowid, and INSERT/UPDATE/DELETE/TRUNCATE triggers that fill the shadow table while the context is attached.",
+      "forbidden": [
+        "The table must inherit from hive.my_ctx.",
+        "Creating the table in the my_app schema is enough; no inheritance or registration call is needed.",
+        "The shadow table is created in the application's schema (my_app).",
+        "Registration adds no column; HAF identifies rows by the table's primary key."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/hive_fork_manager/app_api.sql:57-90",
+          "src/hive_fork_manager/context_rewind/rewind_api.sql:57-85",
+          "src/hive_fork_manager/context_rewind/event_triggers.sql:76-121",
+          "src/hive_fork_manager/context_rewind/event_triggers.sql:188-224",
+          "src/hive_fork_manager/app_api.sql:475-504",
+          "src/hive_fork_manager/context_rewind/names.sql:32-44",
+          "src/hive_fork_manager/context_rewind/register_table.sql:105-127",
+          "src/hive_fork_manager/context_rewind/register_table.sql:194",
+          "src/hive_fork_manager/context_rewind/register_table.sql:277-289",
+          "src/hive_fork_manager/context_rewind/register_table.sql:430-432",
+          "src/hive_fork_manager/context_rewind/triggers.sql:1-64",
+          "src/hive_fork_manager/doc/examples/hive_fork_app.py:9-15",
+          "src/hive_fork_manager/doc/examples/hive_fork_app.py:55-61"
+        ]
+      },
+      "applies": "HAF 1.28.6, forking contexts on the full (non-lite) schema",
+      "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E013",
+      "kind": "reasoning",
+      "question": "My forking HAF app has already processed a few reversible blocks beyond its irreversible block. If I call hive.app_context_detach now, what happens to the rows it wrote for those blocks and to its current block number?",
+      "expected": "Detaching first rewinds the context to its own irreversible block (hafd.contexts.irreversible_block): changes made to its registered tables in blocks above that block are reverted from the shadow tables, newest first, and current_block_num is set back to that block. Then the remaining shadow rows are deleted, the tables' fork-tracking triggers are dropped, the context is marked detached, and its views are recreated to read all irreversible data straight from the hafd tables.",
+      "forbidden": [
+        "The rows written for reversible blocks are kept and current_block_num stays at the last processed block.",
+        "hive.app_context_detach raises an error while the context has processed reversible blocks.",
+        "After detaching, the triggers keep recording changes into the shadow tables.",
+        "After detaching, the context's views still include reversible blocks."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/hive_fork_manager/app_api.sql:331-353",
+          "src/hive_fork_manager/context_rewind/rewind_api.sql:152-197",
+          "src/hive_fork_manager/context_rewind/rewind_api.sql:199-245",
+          "src/hive_fork_manager/context_rewind/back_from_fork.sql:69-97",
+          "src/hive_fork_manager/context_rewind/irreversible.sql:1-16",
+          "src/hive_fork_manager/context_rewind/detach_table.sql:40-71",
+          "src/hive_fork_manager/context_rewind/triggers.sql:68-113",
+          "src/hive_fork_manager/blocks_views_for_contexts.sql:212-252"
+        ]
+      },
+      "applies": "HAF 1.28.6, forking contexts (not lite mode)",
+      "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E014",
+      "kind": "lookup",
+      "question": "When defining stages for hive.app_next_iteration, what exactly is the built-in live stage, and what processing-alarm threshold does a stage created with hive.stage() get if I do not pass one?",
+      "expected": "hafd.live_stage() (also available as hive.live_stage()) is the stage ('live', min_head_block_distance 0, blocks_limit_in_group 1, processing_alarm_threshold '3 seconds'), so live processing advances one block per iteration. hive.stage(name, distance, limit) defaults processing_alarm_threshold to '5 seconds'.",
+      "forbidden": [
+        "The live stage processes up to 1000 blocks per iteration.",
+        "hive.stage() defaults the processing alarm threshold to 3 seconds.",
+        "The live stage has no processing alarm threshold (NULL).",
+        "Exceeding the processing alarm threshold aborts the iteration with an exception."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/hive_fork_manager/application_loop/stages.sql:4-24",
+          "src/hive_fork_manager/types/operation/compatibility_with_old_haf_apps.sql:9-18",
+          "src/hive_fork_manager/application_loop/stages_functions.sql:124-142",
+          "src/hive_fork_manager/application_loop/loop.sql:62-72",
+          "src/hive_fork_manager/application_loop/loop.sql:229-237",
+          "src/hive_fork_manager/application_loop/loop.sql:260-268",
+          "src/hive_fork_manager/application_loop/contexts_log.sql:3-23",
+          "src/hive_fork_manager/application_loop/contexts_log_api.sql:44-63"
+        ]
+      },
+      "applies": "HAF 1.28.6 (stage-based application loop)",
+      "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E015",
+      "kind": "lookup",
+      "question": "In HAF 1.28.6, which columns of hafd.operations and of the operations views hold an operation's content, what JSON shape do they have, and is there still a binary operation body column?",
+      "expected": "hafd.operations stores the operation in body_value (JSONB), which holds only the operation's value object; the operations views add body = {\"type\": <hafd.operation_types name without the 'hive::protocol::' prefix>, \"value\": body_value} next to body_value and custom_json_type_id. There is no binary body column, and block_num is not stored but computed in the views from the 64-bit id with hafd.operation_id_to_block_num(id).",
+      "forbidden": [
+        "The operation is stored as a binary hafd.operation value in a body_binary column.",
+        "body_value already contains the full {\"type\": ..., \"value\": ...} object.",
+        "hafd.operations has its own block_num column.",
+        "The type in body keeps the 'hive::protocol::' prefix (for example hive::protocol::transfer_operation)."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/hive_fork_manager/irreversible_blocks.sql:100-109",
+          "src/sql_serializer/tables_descriptions.cpp:84-101",
+          "src/hive_fork_manager/blocks_views_for_contexts.sql:537-546",
+          "src/hive_fork_manager/blocks_views_for_contexts.sql:663-676",
+          "src/hive_fork_manager/block_views_for_head_block.sql:229-238"
+        ]
+      },
+      "applies": "HAF 1.28.6",
+      "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E016",
+      "kind": "reasoning",
+      "question": "I synced a HAF database with psql-prune-blocks=10000 and now want full history. Can I restart hived on the same database with pruning switched off (psql-prune-blocks=0)?",
+      "expected": "No. At startup the sql_serializer passes the psql-prune-blocks value to hive.connect, whose assertion rejects a value of 0 when the database is already marked as pruned (hafd.hive_state.pruning > 0), stating that it cannot initialize as non-pruned because the existing database is pruned (drop/recreate the database or run in pruned mode). The pruned rows were deleted (blocks, transactions, operations and account_operations of blocks at least psql-prune-blocks below the slowest context's current block, or below the newest block when no context exists), so full history needs a new database and a full sync.",
+      "forbidden": [
+        "Yes; once pruning is switched off HAF backfills the pruned blocks automatically.",
+        "Restarting with psql-prune-blocks=0 just stops further pruning and keeps using the existing database.",
+        "Pruning only hides old rows from the views, so switching it off makes them visible again."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/sql_serializer/sql_serializer.cpp:976",
+          "src/sql_serializer/sql_serializer.cpp:1010",
+          "src/sql_serializer/sql_serializer.cpp:559-578",
+          "src/hive_fork_manager/hived_api.sql:469-480",
+          "src/hive_fork_manager/hived_api.sql:551-561",
+          "src/hive_fork_manager/pruning/prune_irreversible_blocks.sql:1-13",
+          "src/hive_fork_manager/pruning/prune_irreversible_blocks.sql:44-116"
+        ]
+      },
+      "applies": "HAF 1.28.6",
+      "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
+      "set": "held-out"
     }
   ]
 }

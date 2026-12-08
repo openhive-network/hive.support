@@ -70,8 +70,8 @@
         ],
         "source": [
           "ts/wasm/lib/detailed/base.ts:9-11",
-          "ts/wasm/lib/detailed/chain.ts:12-18",
-          "hive-core libraries/protocol/include/hive/protocol/config.hpp:142"
+          "ts/wasm/lib/detailed/chain.ts:10-18",
+          "hive-core libraries/protocol/include/hive/protocol/config.hpp:141"
         ]
       },
       "applies": "wax 2.0.2 (TS); Python 2.0.1 takes a single endpoint_url",
@@ -133,11 +133,11 @@
       "id": "WAX-E006",
       "kind": "trap",
       "question": "Does tx.validate() in wax confirm that the accounts named in my operations exist on chain and that my signatures satisfy their authorities?",
-      "expected": "No. validate() calls cpp_tx_validate, an offline structural/protocol check with no API access. Chain-state checks belong to the OnlineTransaction returned by chain.createTransaction(): its async validate(operations) hooks resolve accounts through the API and performOnChainVerification() runs recursive, API-backed authority verification, which chain.broadcast(tx) invokes before network_broadcast_api.broadcast_transaction when the transaction is an OnlineTransaction.",
+      "expected": "No. validate() calls cpp_tx_validate, an offline structural and protocol check with no API access: it checks neither that accounts exist nor that signatures satisfy authorities. The OnlineTransaction returned by chain.createTransaction() has performOnChainVerification(), which chain.broadcast(tx) runs before network_broadcast_api.broadcast_transaction; it runs the private-key leak prevention check wax documents and checks that accounts referenced by account_update2 exist, and its authority-change check is an empty TODO, so it does not verify signatures or authorities either. Authority verification is the separate generateAuthorityVerificationTrace(), which broadcast does not call.",
       "forbidden": [
         "validate() queries the node to check that accounts exist",
         "validate() verifies the signatures against on-chain authorities",
-        "broadcast performs no authority pre-check of any kind"
+        "chain.broadcast(tx) verifies the signatures against on-chain authorities before sending the transaction"
       ],
       "evidence": {
         "kb": [
@@ -150,9 +150,15 @@
         "source": [
           "ts/wasm/lib/detailed/transaction.ts:335",
           "core/foundation.hpp:283",
-          "ts/wasm/lib/detailed/online_transaction.ts:36",
-          "ts/wasm/lib/detailed/online_transaction.ts:185-210",
-          "ts/wasm/lib/detailed/chain_api.ts:110-117"
+          "ts/wasm/lib/detailed/online_transaction.ts:36-45",
+          "ts/wasm/lib/detailed/online_transaction.ts:86-90",
+          "ts/wasm/lib/detailed/online_transaction.ts:98-113",
+          "ts/wasm/lib/detailed/online_transaction.ts:141-148",
+          "ts/wasm/lib/detailed/online_transaction.ts:149-157",
+          "ts/wasm/lib/detailed/online_transaction.ts:169-213",
+          "ts/wasm/lib/detailed/online_transaction.ts:215-221",
+          "ts/wasm/lib/detailed/chain_api.ts:110-120",
+          "ts/wasm/lib/detailed/interfaces.ts:565-575"
         ]
       },
       "applies": "wax 2.0.2 (TS); Python 2.0.1 has the same Transaction / OnlineTransaction split",
@@ -189,7 +195,7 @@
       "id": "WAX-E008",
       "kind": "lookup",
       "question": "Which signer packages exist for @hiveio/wax, what is the common usage pattern, and does a private key ever pass through wax?",
-      "expected": "Five npm packages: @hiveio/wax-signers-beekeeper, -keychain, -metamask, -peakvault and -external. The pattern is Provider.for(chainOrBase, backend, pubKeyOrAccount, role?) (with a role, wax resolves that role's key via database_api.find_accounts and returns a Promise) followed by await provider.signTransaction(tx); key custody stays in the backend and wax only receives signatures. The browser signers are TypeScript-only; Python signs through a beekeepy unlocked wallet with await tx.sign(wallet, key).",
+      "expected": "wax's README lists six npm signer packages: @hiveio/wax-signers-beekeeper, -keychain, -metamask, -peakvault and -external, built in the wax repository (ts/packages), and @hiveio/wax-signers-hb-auth (the hb-auth service worker signer), which is not built there. The pattern is Provider.for(chainOrBase, backend, pubKeyOrAccount, role?) (with a role, wax resolves that role's key via database_api.find_accounts and returns a Promise) followed by await provider.signTransaction(tx); key custody stays in the backend and wax only receives signatures. The browser signers are TypeScript-only; Python signs through a beekeepy unlocked wallet with await tx.sign(wallet, key).",
       "forbidden": [
         "the signers are bundled inside the core @hiveio/wax package",
         "you pass the WIF private key to signTransaction",
@@ -206,6 +212,7 @@
           "ts/packages/signers-beekeeper/src/index.ts:36-48",
           "ts/packages/signers-beekeeper/src/index.ts:85-89",
           "ts/packages/signers-{beekeeper,external,keychain,metamask,peakvault}",
+          "ts/README.md:80-91",
           "python/wax/wax/_private/transaction.py:113-115"
         ]
       },
@@ -264,6 +271,210 @@
       },
       "applies": "wax 2.0.2 (TS, WASM binding only; Python uses a native .so)",
       "origin": "README non-obvious facts | findings/01 WasmManager finding"
+    },
+    {
+      "id": "WAX-E011",
+      "kind": "trap",
+      "question": "In wax for TypeScript, what amounts do chain.hive(1) and chain.hiveCoins(2.0005) create, and what does chain.waxify`${chain.hive(1)}` print?",
+      "expected": "chain.hive() is a deprecated alias of hiveSatoshis(), so chain.hive(1) is 1 satoshi, i.e. 0.001 HIVE (amount \"1\", precision 3), which the default formatter prints as \"0.001 HIVE\" (amount plus token name, number formatted with the runtime locale, e.g. en-US). hiveCoins() keeps only the first 3 fractional digits, so 2.0005 becomes amount \"2000\" (2.000 HIVE): truncated, not rounded, and no error.",
+      "forbidden": [
+        "chain.hive(1) creates 1.000 HIVE",
+        "hiveCoins(2.0005) rounds up to 2.001 HIVE",
+        "hiveCoins() throws when the number has more than 3 decimal places",
+        "waxify prints the NAI asset object by default"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "ts/wasm/lib/detailed/base_api.ts:214-225",
+          "ts/wasm/lib/detailed/base_api.ts:235-249",
+          "ts/wasm/lib/detailed/base_api.ts:331-339",
+          "ts/wasm/lib/detailed/interfaces.ts:756-769",
+          "ts/wasm/lib/detailed/interfaces.ts:801-816",
+          "core/foundation.cpp:65-74",
+          "core/foundation.cpp:115-118",
+          "core/foundation.cpp:257-286",
+          "hive:libraries/protocol/asset.cpp:428-448",
+          "hive:libraries/protocol/asset.cpp:463-477",
+          "ts/wasm/lib/detailed/formatters/base.ts:4-14",
+          "ts/wasm/lib/detailed/formatters/base.ts:76-80",
+          "ts/wasm/lib/detailed/formatters/types.ts:21-47",
+          "ts/wasm/lib/detailed/formatters/default_formatters.ts:13-31",
+          "ts/wasm/lib/detailed/formatters/waxify.ts:60-85",
+          "ts/wasm/__tests__/detailed/formatters.ts:219-225"
+        ]
+      },
+      "applies": "wax 2.0.2, TypeScript package (@hiveio/wax); all hardforks",
+      "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "WAX-E012",
+      "kind": "reasoning",
+      "question": "With createHiveChain() defaults in wax for TypeScript, I extend the REST API with chain.extendRest({ 'hafah-api': { transactions: { transactionId: { params: Req, result: Res, urlPath: '{transactionId}' } } } }) and call ext.restApi['hafah-api'].transactions.transactionId({ transactionId: 'abc', include_reversible: true }). What HTTP request does wax send?",
+      "expected": "A GET to https://api.syncad.com/hafah-api/transactions/abc?include_reversible=true with no body: REST calls default to GET against restApiEndpoint (default https://api.syncad.com), each property becomes a path segment unless urlPath replaces it, {transactionId} is filled from the params and removed from them, and the remaining params are encoded into the query string because GET/DELETE requests carry no body.",
+      "forbidden": [
+        "It sends a POST with the params as a JSON body",
+        "It is sent to the JSON-RPC endpoint https://api.hive.blog",
+        "transactionId is sent again in the query string",
+        "The call is wrapped in a JSON-RPC 2.0 envelope"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "ts/wasm/lib/detailed/chain.ts:10-18",
+          "ts/wasm/lib/detailed/chain_api.ts:37-39",
+          "ts/wasm/lib/detailed/chain_api.ts:102-107",
+          "ts/wasm/lib/detailed/chain_api.ts:170-183",
+          "ts/wasm/lib/detailed/util/iterate.ts:20-45",
+          "ts/wasm/lib/detailed/util/api_caller.ts:71-88",
+          "ts/wasm/lib/detailed/util/api_caller.ts:102-145",
+          "ts/wasm/lib/detailed/util/api_caller.ts:162-193",
+          "ts/wasm/lib/detailed/util/query_string.ts:1-26",
+          "ts/wasm/lib/detailed/util/request_helper.ts:42-58",
+          "ts/wasm/__tests__/detailed/hive_chain_rest_api.ts:18-30"
+        ]
+      },
+      "applies": "wax 2.0.2, TypeScript package (@hiveio/wax)",
+      "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "WAX-E013",
+      "kind": "lookup",
+      "question": "In wax for TypeScript, which error class does a chain.api call reject with when the node does not answer before the request timeout, and which when it answers with HTTP status 502?",
+      "expected": "A timeout rejects with WaxRequestTimeoutError. A status outside 200-399 is raised inside the request helper as WaxNon_2XX_3XX_ResponseCodeError but re-wrapped by its catch block, so the call rejects with WaxUnknownRequestError (\"Unknown request error caught (possible network or CORS error)\"); its cause is the WaxNon_2XX_3XX_ResponseCodeError when the 502 body is empty or JSON, and a WaxMalformedJsonError when the body is not JSON (for example an HTML error page), because the body is parsed before the status is checked.",
+      "forbidden": [
+        "An HTTP 502 rejects with WaxNon_2XX_3XX_ResponseCodeError itself, so an instanceof check on that class matches",
+        "A timeout rejects with WaxChainApiError"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "ts/wasm/lib/detailed/util/request_helper.ts:53-58",
+          "ts/wasm/lib/detailed/util/request_helper.ts:64-74",
+          "ts/wasm/lib/detailed/util/request_helper.ts:76-92",
+          "ts/wasm/lib/detailed/util/api_caller.ts:133-145",
+          "ts/wasm/lib/detailed/healthchecker/errors.ts:26-60",
+          "ts/wasm/lib/detailed/errors.ts:5-11"
+        ]
+      },
+      "applies": "wax 2.0.2, TypeScript package (@hiveio/wax)",
+      "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "WAX-E014",
+      "kind": "trap",
+      "question": "I create a post with BlogPostOperation in wax for TypeScript and pass beneficiaries [{ account: 'zed', weight: 1000 }, { account: 'alice', weight: 500 }]. Does wax sort them for me?",
+      "expected": "No. The builder appends the beneficiaries in the given order to the comment_payout_beneficiaries extension of the comment_options operation it emits after the comment operation, and the protocol requires ascending account order, so transaction validation (tx.validate(), which addSignature() and sign() run first) throws \"Beneficiaries must be specified in sorted order (account ascending)\".",
+      "forbidden": [
+        "wax sorts beneficiaries by account name automatically",
+        "Beneficiary order does not matter",
+        "wax sorts beneficiaries by weight",
+        "Beneficiaries are written into the comment's json_metadata"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "ts/wasm/lib/detailed/complex_operations/comment.ts:88-92",
+          "ts/wasm/lib/detailed/complex_operations/comment.ts:149-169",
+          "ts/wasm/lib/detailed/complex_operations/comment.ts:236-238",
+          "ts/wasm/lib/detailed/complex_operations/comment.ts:292-310",
+          "ts/wasm/lib/detailed/complex_operations/comment.ts:336-345",
+          "ts/wasm/lib/detailed/transaction.ts:335-337",
+          "ts/wasm/lib/detailed/transaction.ts:386-405",
+          "ts/wasm/lib/detailed/extensions/signatures/extension_helpers.ts:7-14",
+          "core/foundation.cpp:1224-1231",
+          "hive:libraries/protocol/transaction.cpp:40-45",
+          "hive:libraries/protocol/hive_operations.cpp:151-170"
+        ]
+      },
+      "applies": "wax 2.0.2, TypeScript package (@hiveio/wax); all hardforks",
+      "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "WAX-E015",
+      "kind": "reasoning",
+      "question": "With wax for TypeScript I call tx.pushOperation(new FollowOperation().followBlog('alice', 'bob')), but the transaction contains no custom_json. Why, and what does the operation look like when it is built correctly?",
+      "expected": "Hive-apps builders turn staged actions into operations only in authorize(): finalize() returns just the custom_json operations created by authorize(), so without .authorize('alice') nothing is pushed. With .authorize('alice') each staged action becomes its own custom_json_operation with id \"follow\", required_posting_auths [\"alice\"], required_auths [] and json [\"follow\",{\"follower\":\"alice\",\"following\":\"bob\",\"what\":[\"blog\"]}] (following is a plain string for one account and an array for several).",
+      "forbidden": [
+        "FollowOperation is authorized automatically with the follower account",
+        "The follow custom_json lists the account in required_auths (active authority)",
+        "following is always an array",
+        "All staged follow actions are merged into a single custom_json"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "ts/wasm/lib/detailed/hive_apps_operations/factory.ts:7-61",
+          "ts/wasm/lib/detailed/hive_apps_operations/follow.ts:49-82",
+          "ts/wasm/lib/detailed/transaction.ts:240-256",
+          "ts/wasm/__tests__/assets/data.protocol.ts:481-499"
+        ]
+      },
+      "applies": "wax 2.0.2, TypeScript package (@hiveio/wax)",
+      "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "WAX-E016",
+      "kind": "lookup",
+      "question": "How does wax derive keys in getPrivateKeyFromPassword(account, role, password) and in suggestBrainKey()?",
+      "expected": "getPrivateKeyFromPassword uses sha256 of the plain concatenation account + role + password (no separator; the role string is used verbatim and not validated) as the private key and returns wifPrivateKey and associatedPublicKey. suggestBrainKey() picks 16 dictionary words, normalizes them to upper case with single spaces, derives the private key as sha256(sha512(brainKey + \" 0\")) and returns brainKey, wifPrivateKey and associatedPublicKey.",
+      "forbidden": [
+        "The seed separates the parts, e.g. account + ' ' + role + ' ' + password",
+        "Keys are derived with PBKDF2, scrypt or BIP-32",
+        "suggestBrainKey() returns a 12- or 24-word BIP-39 mnemonic",
+        "The brain key's private key is sha256(brainKey) without the \" 0\" suffix"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "ts/wasm/lib/detailed/base_api.ts:461-478",
+          "ts/wasm/lib/detailed/interfaces.ts:904-927",
+          "core/foundation.cpp:296-308",
+          "core/foundation.cpp:362-377",
+          "hive:libraries/protocol/key_utils.cpp:5-16",
+          "hive:libraries/protocol/key_utils.cpp:18-82",
+          "hive:libraries/protocol/key_utils.cpp:84-113"
+        ]
+      },
+      "applies": "wax 2.0.2, TypeScript package (@hiveio/wax); all hardforks",
+      "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "WAX-E017",
+      "kind": "reasoning",
+      "question": "I am porting transaction signing between wax for TypeScript (2.0.2) and the Python package (hiveio-wax). How is a transaction signed in each?",
+      "expected": "In Python, signing is async: await tx.sign(wallet, public_key) with a beekeepy AsyncUnlockedWallet validates the transaction, signs its HF26 sig_digest with that key, appends the signature and returns it. In TypeScript the per-transaction tx.sign(wallet, publicKey) is deprecated (synchronous, returns the signature); the 2.0 way is a signer provider such as BeekeeperProvider from @hiveio/wax-signers-beekeeper, whose await provider.signTransaction(tx) resolves to void after adding the signature(s) to the transaction itself.",
+      "forbidden": [
+        "Python's tx.sign() is synchronous like the TypeScript tx.sign()",
+        "In TypeScript 2.0.2 tx.sign(wallet, publicKey) is the recommended, non-deprecated way to sign",
+        "provider.signTransaction(tx) returns the signature, which you must add with addSignature() yourself",
+        "Python signs the legacy (pre-HF26) sig digest"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "python/wax/wax/_private/transaction.py:39-46",
+          "python/wax/wax/_private/transaction.py:86-89",
+          "python/wax/wax/_private/transaction.py:109-121",
+          "python/wax/wax/interfaces.py:145-159",
+          "ts/wasm/lib/detailed/interfaces.ts:473-492",
+          "ts/wasm/lib/detailed/transaction.ts:386-397",
+          "ts/wasm/lib/detailed/extensions/signatures/index.ts:56-65",
+          "ts/wasm/lib/detailed/extensions/signatures/extension_helpers.ts:7-14",
+          "ts/packages/signers-beekeeper/src/index.ts:8-48",
+          "ts/packages/signers-beekeeper/src/index.ts:85-89",
+          "ts/packages/signers-beekeeper/package.json:2"
+        ]
+      },
+      "applies": "wax 2.0.2, TypeScript (@hiveio/wax, @hiveio/wax-signers-beekeeper) and Python (hiveio-wax) packages",
+      "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
+      "set": "held-out"
     }
   ]
 }
