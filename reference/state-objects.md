@@ -72,11 +72,11 @@ Source: hive-core release 1.28.8. 39 type IDs (37 core-defined + 1 plugin-define
 | `total_vesting_shares` | `VEST_asset` | Total VESTS in existence |
 | `pending_rewarded_vesting_shares` | `VEST_asset` | Unclaimed vest rewards |
 | `pending_rewarded_vesting_hive` | `HIVE_asset` | HIVE backing unclaimed vest rewards |
-| `hbd_interest_rate` | `uint16_t` | HBD savings interest rate (BPS) |
+| `hbd_interest_rate` | `uint16_t` | HBD savings interest rate (BPS): the scheduled witnesses' median, copied from the schedule's `median_props` (see `witness_schedule_object`) |
 | `hbd_print_rate` | `uint16_t` | Percent of rewards paid in HBD (BPS) |
 | `hbd_stop_percent` | `uint16_t` | HBD market cap % to stop printing |
 | `hbd_start_percent` | `uint16_t` | HBD market cap % to resume printing |
-| `maximum_block_size` | `uint32_t` | Current max block size (witness median) |
+| `maximum_block_size` | `uint32_t` | Current max block size: the scheduled witnesses' median, copied from the schedule's `median_props` (see `witness_schedule_object`) |
 | `content_reward_percent` | `uint16_t` | Content reward share (BPS) |
 | `vesting_reward_percent` | `uint16_t` | Vesting reward share (BPS) |
 | `proposal_fund_percent` | `uint16_t` | DHF fund share (BPS) |
@@ -299,7 +299,7 @@ Shares `id` with its `comment_object` (1:0..1 relationship).
 | `num_scheduled_witnesses` | `uint8_t` | Count of scheduled witnesses |
 | `next_shuffle_block_num` | `uint32_t` | Next schedule shuffle block |
 | `current_virtual_time` | `fc::uint128` | Virtual time state |
-| `median_props` | `chain_properties` | Median of all witness-voted properties |
+| `median_props` | `chain_properties` | Median of the properties of the witnesses scheduled for that round (21 on mainnet: 20 elected + 1 timeshare), each property sorted separately, element `size()/2`, the 11th smallest of 21 (`witness_schedule.cpp:58-150`). Since HF26 it is computed into the future schedule and promoted with it one round later (`:395`, `:420-431`). The dgpo copies `maximum_block_size` and `hbd_interest_rate` from it: since HF28 when the schedule is promoted, before HF28 when the median is computed (`:42-56`, `:147-148`, `:428-429`) |
 | `majority_version` | `version` | Majority hived version |
 | `max_voted_witnesses` | `uint8_t` | Max voted witness slots |
 | `max_runner_witnesses` | `uint8_t` | Max runner-up witness slots |

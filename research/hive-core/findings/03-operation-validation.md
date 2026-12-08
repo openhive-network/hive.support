@@ -333,6 +333,8 @@ Note: `abs(weight)` is used (`int16`), so both `-10000` and `+10000` pass. `weig
 
 **Legacy alias note:** The code looks up `sbd_interest_rate` first and falls back to `hbd_interest_rate` (same for exchange_rate, `hive_operations.cpp:327-329, 351-353`). Both may be present; the `sbd_` value is then the one checked and applied. At evaluator level HF24 gates the `hbd_` alias (`hive_evaluator.cpp:149-151, 171-173`).
 
+**Value decoding:** every value is unpacked with `fc::raw::unpack_from_vector`, which does nothing for an empty value and does not check for leftover bytes (fc `include/fc/io/raw.hpp:718-725`), so extra bytes are ignored and an empty value leaves the local default. For `hbd_interest_rate` that local is 0 (`hive_operations.cpp:333`), which passes the range check, and the evaluator then stores 1000 (Part 02, section Witness Operations, `props` value encoding). The ranges in this table are checked in `validate()` only; besides the HF20 gate and the witness lookup, the evaluator checks only that `key` matches the signing key and, when it converts the fee to `HIVE_asset` (`hive_evaluator.cpp:141`, `protocol/asset.hpp:259-260`), that the fee is in HIVE, which `validate()` has already checked (`hive_operations.cpp:299`; the whole evaluator: `hive_evaluator.cpp:113-208`).
+
 ### account_witness_vote_operation (ID 12)
 **File:** `hive_operations.cpp:398-402`
 

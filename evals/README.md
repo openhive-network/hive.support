@@ -8,7 +8,7 @@ difference is the KB's measured value, and every miss is a work item for the KB.
 
 | File | Items | Anchor |
 |------|-------|--------|
-| [hive-core.json](hive-core.json) | 25 protocol questions | hived `1.28.8` |
+| [hive-core.json](hive-core.json) | 27 protocol questions | hived `1.28.8` |
 | [wax.json](wax.json) | 10 client-library questions | wax `2.0.2` |
 | [haf.json](haf.json) | 8 indexing-framework questions | HAF `1.28.6` |
 | [hivemind.json](hivemind.json) | 10 social-API questions | hivemind `1.28.6` |
@@ -45,7 +45,7 @@ difference is the KB's measured value, and every miss is a work item for the KB.
 - `forbidden`: an answer that asserts any of these fails even if it also contains the expected
   facts.
 - `evidence.source` is the `file:line` at the topic's pinned commit, as cited by the KB; the
-  audit (`/forge-audit`) keeps those citations honest, so eval ground truth is source code,
+  maintainers' audits keep those citations honest, so eval ground truth is source code,
   not the KB's prose.
 - `leak_risk: "claude-md"` marks items whose one-line answer also appears in the repo's
   `CLAUDE.md` Key Facts. A baseline run inside this repository may see that file, so reports
@@ -54,9 +54,9 @@ difference is the KB's measured value, and every miss is a work item for the KB.
 
 ## Running
 
-The producer skill `/forge-eval` (in `.claude/skills/forge-eval/`) runs the benchmark inside
-an interactive Claude Code session with parallel subagents and writes `results/`. The
-procedure, so any agent framework can replicate it:
+The maintainers run the benchmark with a producer-side skill inside an interactive Claude Code
+session with parallel subagents; reports go to `results/`. The procedure, so any agent framework
+can replicate it:
 
 1. **Baseline condition**: for each item, an agent with NO file or search tools answers the
    question from its own knowledge, in at most five sentences, stating uncertainty when unsure.
@@ -77,7 +77,7 @@ Both conditions use the same model and effort. Reports name the model and the da
 
 - The grader is an LLM; disagreements are resolved by a human reading the cited source.
 - Items are derived from the KB, so a KB error would make its eval item wrong too. That is why
-  every item carries a source citation and why `/forge-audit` runs against the pinned worktree.
+  every item carries a source citation and why the maintainers audit those citations at the pinned release.
 - The benchmark measures "does the agent find and use verified knowledge", not model quality
   in general. Expect the baseline to move between model generations; the KB delta is the signal.
 

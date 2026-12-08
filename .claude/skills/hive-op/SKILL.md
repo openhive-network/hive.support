@@ -1,3 +1,8 @@
+---
+name: hive-op
+description: "Complete profile of one Hive operation from the hive.support KB: fields, authority, validation, evaluator behavior, state effects, how wax builds it, how hivemind interprets it, related rules, pitfalls, hardfork notes and how to verify it."
+---
+
 # /hive-op
 
 Complete documentation for a specific Hive operation: protocol spec, evaluator behavior, client-side builders, social-layer interpretation, related rules.

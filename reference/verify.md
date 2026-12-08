@@ -19,6 +19,7 @@ the ones listed in `api.md`; source citations are into the pinned hived tree.
 | Serialization matches hived | `database_api.get_transaction_hex` vs the client's binary form | `wax/transactions.md` (Serialization forms); `README.md` (legacy wire names) |
 | Numbers: vote rshares, payouts, RC cost | live: `get_dynamic_global_properties`, `get_reward_fund`, `get_current_median_history_price`, `rc_api.*`; spec: unit tests | `economics.md`; `rc.md`; `tests/unit/tests/hf28_tests.cpp` |
 | Which hardfork rules apply now / at block N | `database_api.get_hardfork_properties`, `condenser_api.get_hardfork_version`; replay to N | `hardforks.md`; findings hive-core 09 |
+| Which software release answered (response shapes change between releases) | `database_api.get_version` or `condenser_api.get_version` | section 5; `api.md` (database_api: get_version); `hardforks.md` (software releases after HF28) |
 | Which accounts / balances an op touches (indexers) | `hive.get_impacted_accounts(operation)`, `hive.get_impacted_balances(operation, ...)` | `haf/schema.md` (Derived data) |
 | Social API behavior | call `bridge.*` / `condenser_api.*` on a hivemind node; `hive.get_info` for the deployed version | `hivemind/api.md`; `hivemind/serving.md` |
 
@@ -104,6 +105,17 @@ Now: `database_api.get_hardfork_properties` or `condenser_api.get_hardfork_versi
 the era of the block they are processing (worked examples in hivemind findings part 08: vote
 rshares scaled by 1e6 before block 905693, the HF17 cashout change at 10629455). To observe
 historical behavior directly, replay (section 6) with `--stop-at-block N`.
+
+Software release, not hardfork: `database_api.get_version` (the same object through
+`condenser_api.get_version`, `libraries/plugins/apis/condenser_api/condenser_api.cpp:202-206`) reports the node's
+build: `blockchain_version` (its `HIVE_BLOCKCHAIN_VERSION`: `1.28.8` for a mainnet build of 1.28.8, `1.29.0` for its testnet
+and mirrornet builds, `protocol/config.hpp:139`, `:69`, `:134`), `hive_revision` and `fc_revision`
+(git commits), `node_type` (`mainnet`, `testnet` or `mirrornet`), `chain_id`, and a `<project>_revision` such as
+`haf_revision` when hived is built inside another project (`libraries/utilities/git_revision.cpp.in:29-50`,
+`libraries/plugins/apis/database_api/database_api.cpp:79-87`). Check it before relying on a response shape:
+operators upgrade their API nodes on their own schedule, and shapes change between releases without a hardfork
+(since 1.28.8 `get_dynamic_global_properties` has no `total_reward_fund_hive` or `total_reward_shares2`; `api.md`,
+rule HC-014). `blockchain_version` says nothing about which hardfork is active; use the calls above for that.
 
 ## 6. A chain you can experiment on
 

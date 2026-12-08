@@ -1,3 +1,8 @@
+---
+name: hive-verify
+description: "Verify a claim about Hive behavior (protocol, wax, HAF, hivemind) against the source-verified hive.support KB: verdict CONFIRMED / DENIED / PARTIALLY CORRECT / UNVERIFIABLE with citations, the correction, and the tool that would settle it empirically."
+---
+
 # /hive-verify
 
 Verify a claim about Hive behavior (protocol, wax, HAF, hivemind) against the source-verified knowledge base.
@@ -57,7 +62,7 @@ Empirical check (if one exists):
 - `/hive-verify "voting power regenerates over 5 days"` -> economics.md and findings for vote mana regeneration time
 - `/hive-verify "HBD interest rate is set by witnesses"` -> economics.md for the HBD interest mechanism
 - `/hive-verify "transfer_operation requires active authority"` -> operations.md for transfer authority
-- `/hive-verify "RC is enforced during block replay"` -> rc.md; DENIED (RC is mempool-only)
+- `/hive-verify "RC is enforced during block replay"` -> rc.md; DENIED (non-consensus until HF29: enforced for new and re-applied pending transactions and while producing a block, not when applying or replaying blocks)
 - `/hive-verify "votes on paid-out posts consume voting mana"` -> operations.md vote_operation; DENIED (early return, RC still charged)
 - `/hive-verify "NaiAsset.amount is a number"` -> reference/wax/assets.md; DENIED (string, BigInt-backed)
 - `/hive-verify "hivemind indexes every custom_json id"` -> reference/hivemind/operations.md; DENIED (four ids)

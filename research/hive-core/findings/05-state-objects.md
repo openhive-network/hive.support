@@ -130,9 +130,9 @@ The single most important state object — tracks ALL global chain state. One in
 | `total_vesting_shares` | `VEST_asset` | Total VESTS in existence |
 | `pending_rewarded_vesting_shares` | `VEST_asset` | Unclaimed vest rewards |
 | `pending_rewarded_vesting_hive` | `HIVE_asset` | HIVE backing unclaimed vest rewards |
-| `hbd_interest_rate` | `uint16_t` | HBD interest rate (BPS) |
+| `hbd_interest_rate` | `uint16_t` | HBD interest rate (BPS), copied from the schedule's `median_props` (see `witness_schedule_object`) |
 | `hbd_print_rate` | `uint16_t` | Percent of rewards paid in HBD (BPS) |
-| `maximum_block_size` | `uint32_t` | Current max block size (witness median) |
+| `maximum_block_size` | `uint32_t` | Current max block size, copied from the schedule's `median_props` (see `witness_schedule_object`) |
 | `current_aslot` | `uint64_t` | Absolute slot number |
 | `recent_slots_filled` | `fc::uint128_t` | Bitfield for witness participation |
 | `participation_count` | `uint8_t` | Count of bits set (÷128 = participation %) |
@@ -550,7 +550,7 @@ Witness schedule state. **Two instances**: the *current* schedule (id 0, created
 | `timeshare_weight` | `uint8_t` | Weight for timeshare witnesses |
 | `miner_weight` | `uint8_t` | Weight for miner witnesses |
 | `witness_pay_normalization_factor` | `uint32_t` | Pay normalization factor |
-| `median_props` | `chain_properties` | Median of witness-voted properties |
+| `median_props` | `chain_properties` | Median of the properties of the witnesses scheduled for that round (the first `num_scheduled_witnesses` of `current_shuffled_witnesses`, 21 on mainnet), each property sorted separately, element `size()/2` (`witness_schedule.cpp:58-150`); the dgpo copies `maximum_block_size` and `hbd_interest_rate` from it (`update_global_witness_properties`, `:42-56`), since HF28 when the schedule is promoted (`:428-429`), before HF28 when the median is computed (`:147-148`) |
 | `majority_version` | `version` | Majority hived version |
 | `max_voted_witnesses` | `uint8_t` | Max voted witnesses |
 | `max_miner_witnesses` | `uint8_t` | Max miner witnesses |

@@ -1,5 +1,5 @@
 # Rules: wax (client library)
-Anchor: wax 2.0.2 (c9c4918a845f59ebd97fff1316d00c91827df623, npm latest; PyPI hiveio-wax 2.0.1 where Python is noted); protocol facts cross-referenced from the hive-core KB (release 1.28.7).
+Anchor: wax 2.0.2 (c9c4918a845f59ebd97fff1316d00c91827df623, npm latest; PyPI hiveio-wax 2.0.1 where Python is noted); protocol facts were cross-referenced from the hive-core KB when it was anchored at hive 1.28.7 (its current anchor is in reference/README.md).
 Rules are derived from the cited hive.support KB sections (reference/wax/*.md, research/wax/findings/01..07) and their file:line citations were re-checked in the pinned worktree workspace/wax/c9c4918a84/.
 
 ## WAX-001: NaiAsset.amount is a string of smallest units, not a decimal number

@@ -26,3 +26,10 @@ an agent needs:
 - `core/foundation.cpp:158-159`: `result.emplace("hbd_interest_rate", fc::to_hex(fc::raw::pack_to_vector(value.hbd_interest_rate.value())))`; `std::optional<uint16_t> hbd_interest_rate` documented "in BPS - basis points" (`core/types.hpp:105-106`).
 - hf26 pack mode for `json_asset` and `json_price` (`core/foundation.cpp:1281-1289, 1304-1311`). The NAI form occurs on chain, e.g. tx `eb46e9fb728bfd903a13e79b1f46db76a50f14b5` (block 103678501): `hbd_exchange_rate` = `47000000000000000320bcbee8030000000000002320bcbe`.
 - clive (for contrast, not KB scope; local develop `4c20770788`): `--hbd-interest-rate` help "in percent (0.00-100.00)" (`clive/__private/cli/process/main.py:273-277`), converted with `percent_to_hive_percent` (`clive/__private/core/wax_operation_wrapper.py`).
+
+## Status
+
+2026-11-25: deferred to the next wax KB pass (the wax KB stays anchored at wax 2.0.2 until then). The
+protocol part, that the chain accepts both the legacy and the NAI asset symbol inside `props` values, is now
+in the hive-core KB (research/hive-core/findings/02-operations-catalog.md, section Witness Operations), from
+the 2026-11-22 hive-core props-encoding note.

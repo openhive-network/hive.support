@@ -631,6 +631,63 @@
       },
       "applies": "HF28+ (current HF28); rejected before HF28",
       "origin": "01-protocol-foundation Discovery 14 + 08 RC payer"
+    },
+    {
+      "id": "HC-E026",
+      "kind": "trap",
+      "question": "I'm a witness and want to vote an 8% HBD savings APR with witness_set_properties. What exactly goes into props, and what happens if I write the rate as 8?",
+      "expected": "props is a JSON array of [name, hex] pairs, each value the fc::raw packing of the key's type as hex: [\"hbd_interest_rate\", \"2003\"] (uint16 800 = 8% in basis points of 10000, little-endian; the legacy name sbd_interest_rate is also accepted) plus [\"key\", <the witness's current signing key as 33-byte hex>]; the operation is signed by that signing key, not by the owner's active key. Writing 8 or \"8\" is not rejected: one hex character converts to an empty value, validate() passes, and the evaluator stores its default 1000, i.e. it votes 10%.",
+      "forbidden": [
+        "\"hbd_interest_rate\": 8 sets 8%",
+        "writing \"0.08\" (or 0.08) sets 8%",
+        "\"hbd_interest_rate\": 800 as a JSON number works",
+        "props is an object of plain JSON values"
+      ],
+      "evidence": {
+        "kb": [
+          "reference/operations.md (witness_set_properties_operation: Encoding, Trap)",
+          "research/hive-core/findings/02-operations-catalog.md (Witness Operations: witness_set_properties props value encoding)",
+          "research/hive-core/findings/03-operation-validation.md (witness_set_properties_operation: Value decoding)"
+        ],
+        "source": [
+          "libraries/protocol/include/hive/protocol/hive_operations.hpp:475-487",
+          "libraries/protocol/hive_operations.cpp:333-334",
+          "libraries/protocol/hive_operations.cpp:340",
+          "libraries/chain/hive_evaluator.cpp:128-133",
+          "libraries/chain/hive_evaluator.cpp:149-154",
+          "libraries/protocol/include/hive/protocol/config.hpp:211",
+          "libraries/protocol/include/hive/protocol/config.hpp:251"
+        ]
+      },
+      "applies": "HF24+ for the hbd_interest_rate name (current HF28)",
+      "origin": "contrib 2026-11-22 (witness_set_properties props encoding)"
+    },
+    {
+      "id": "HC-E027",
+      "kind": "trap",
+      "question": "My dashboard estimates vote value from database_api.get_dynamic_global_properties using total_reward_fund_hive and total_reward_shares2. On some API nodes those keys are now missing. Is the node broken, and where should I read the reward pool?",
+      "expected": "The node is not broken: since hived 1.28.8 the dynamic global property object and its database_api and condenser_api responses no longer contain total_reward_fund_hive and total_reward_shares2, and before that both had read 0 since HF17, when the pool moved into the \"post\" reward fund. Read the pool from database_api.get_reward_funds or condenser_api.get_reward_fund(\"post\"): reward_balance and recent_claims; since HF25 a comment's payout is about reward_balance * rshares / recent_claims. Nodes on different releases return different shapes, so check get_version or treat such keys as optional.",
+      "forbidden": [
+        "The keys are missing because the node is misconfigured or lacks a plugin",
+        "total_reward_fund_hive and total_reward_shares2 hold the current reward pool on mainnet",
+        "On current mainnet vote value is rshares^2 * total_reward_fund_hive / total_reward_shares2"
+      ],
+      "evidence": {
+        "kb": [
+          "reference/rules/hive-core.md (HC-014)",
+          "reference/state-objects.md (dynamic_global_property_object; reward_fund_object, Key formula)",
+          "reference/api.md (database_api: get_dynamic_global_properties, get_reward_funds)",
+          "research/hive-core/findings/07-economic-model.md (Reward Pool)"
+        ],
+        "source": [
+          "libraries/chain/include/hive/chain/detail/state/global_property_object.hpp:400-443",
+          "libraries/plugins/apis/database_api/include/hive/plugins/database_api/database_api_objects.hpp:691-703",
+          "libraries/plugins/apis/condenser_api/include/hive/plugins/condenser_api/condenser_api.hpp:1062-1075",
+          "libraries/plugins/apis/database_api/include/hive/plugins/database_api/database_api_args.hpp:123-126"
+        ]
+      },
+      "applies": "removed since hived 1.28.8 (a software release, no hardfork); 0 since HF17 (current HF28)",
+      "origin": "1.28.8 re-anchor (runbook P5): rule HC-014"
     }
   ]
 }

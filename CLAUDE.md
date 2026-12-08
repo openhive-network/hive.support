@@ -92,11 +92,10 @@ hive.support/
 |   +-- hivemind/findings/
 |-- evals/                 <- Benchmark items + run reports (does the KB help an agent?)
 |-- mcp/                   <- Dependency-free MCP server serving this KB to any agent
-|-- contrib/               <- FEEDBACK -- write here to improve the KB
+|-- contrib/               <- FEEDBACK -- pending notes (how to send one: CONTRIBUTING.md)
 +-- .claude/
-    |-- settings.json      <- Agent and skill configuration
-    |-- agents/            <- Hive-specialized agents
-    +-- skills/            <- Hive slash commands
+    |-- agents/            <- Hive-specialized agents (hive-researcher, hive-reviewer)
+    +-- skills/            <- Hive slash commands (/hive-lookup, /hive-verify, /hive-op)
 ```
 
 **reference/** = compact lookup tables for quick answers
@@ -110,7 +109,7 @@ hive.support/
 - **Prove it** (will this transaction pass?) -> `reference/verify.md`
 - **Deep investigation** (how exactly does the vote evaluator handle HF25 curation penalties?) -> `research/hive-core/findings/04-chain-evaluators.md`
 - **Verify a claim** (is X really true?) -> Read the source code at the file:line cited in findings
-- **Found an error?** -> Write a contribution file in `contrib/<topic>/` (see `CONTRIBUTING.md`)
+- **Found an error?** -> Write a contribution note and send it as an issue or merge request on hive/hive.support (see `CONTRIBUTING.md`)
 
 ## Agents and Skills
 
@@ -125,7 +124,7 @@ hive.support/
 - `/hive-verify <claim>` — Verify a claim about Hive behavior against the KB
 - `/hive-op <operation_name>` — Complete documentation for a specific operation
 
-Producer-side skills (`/forge-*`: `expand`, `zoom`, `improve`, `distill`, `audit`, `contrib`, `eval`, `publish`) maintain the KB; `/forge-eval` runs the `evals/` benchmark.
+The KB itself is maintained in a separate producer repository with its own tooling; this repository is its published snapshot.
 
 ## Any agent, not only Claude Code
 
@@ -137,18 +136,20 @@ serves this KB to any MCP client: `hive_tasks`, `hive_operation`, `hive_rules`,
 
 `evals/` holds benchmark questions with verified expected answers and forbidden answers,
 derived from contrib corrections, triaged open questions and the non-obvious facts of each
-topic. `/forge-eval` answers each item with and without the KB using the same model and
-grades both; reports live in `evals/results/`. A KB-condition miss is a KB gap to fix.
+topic. The maintainers answer each item with and without the KB using the same model and
+grade both; reports live in `evals/results/`. A KB-condition miss is a KB gap to fix.
 
 ## Contributing to the Knowledge Base
 
-Found something wrong or missing? Write a contribution file to `contrib/<topic>/`:
+Found something wrong or missing? Write a contribution note (format in `contrib/README.md`):
 
 ```
 contrib/<topic>/YYYY-MM-DD-<source>-<slug>.md
 ```
 
-See `contrib/README.md` for the format. Contributions are reviewed and incorporated into future KB revisions. Do not edit `reference/` or `research/` files directly.
+A note reaches the maintainers as an issue on hive/hive.support (paste the note) or as a merge
+request that adds the file. Each note is verified against the source at the pinned release and
+either applied or answered. Do not edit `reference/` or `research/` files directly.
 
 ## Research Coverage
 

@@ -1,3 +1,8 @@
+---
+name: hive-lookup
+description: "Quick lookup in the hive.support knowledge base (Hive protocol, wax, HAF, hivemind): operations, state objects, constants, economics, consensus, API, RC, hardforks, rules, verification recipes; answers with the KB file and section. Use for any factual Hive question before answering from memory."
+---
+
 # /hive-lookup
 
 Quick lookup against the Hive knowledge base reference docs (protocol, wax, HAF, hivemind).

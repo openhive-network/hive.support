@@ -866,7 +866,7 @@ A: 21 total, 20 elected + 1 runner-up (post-HF17). 17/21 required for hardfork a
 A: 13 weekly intervals (was 104 pre-HF16). Each interval = 7 days (same as cashout window). Max 10 withdrawal routes. Source: `config.hpp:232-235`
 
 **Q: What are the HBD interest rate bounds?**
-A: Default 10% APR. Witnesses set the rate (median of witness properties). Compounds monthly (every 30 days). Source: `config.hpp:251, 362`
+A: Default 10% APR. Witnesses set the rate (the median of the scheduled witnesses' values; Part 07, section Interest Rate). Interest is paid, and so compounds, only when the HBD balance changes more than 30 days after the last payment (Part 07, section Which Balances Earn Interest). Source: `config.hpp:251, 362`
 
 **Q: What are the DHF constants?**
 A: 10 HBD creation fee, 80-char subject, maintenance every hour (`HIVE_PROPOSAL_MAINTENANCE_PERIOD` = 3600 s, `config.hpp:168`; testnet-configurable, `:90`), and since HF24 1 HBD more per whole day of proposal duration beyond the first 60 days (`dhf_evaluator.cpp:46-55`). Source: `config.hpp:461-468`

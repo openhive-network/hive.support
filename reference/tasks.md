@@ -54,7 +54,7 @@ the mechanism), check the rules, verify with the recipe. Paths starting with `re
 - Deeper: `research/hive-core/findings/04-chain-evaluators.md` (vote_evaluator),
   `research/hive-core/findings/07-economic-model.md`,
   `research/hive-core/findings/14-delayed-voting.md` (what counts as effective stake)
-- Rules: HC-002, HC-003 (`rules/hive-core.md`)
+- Rules: HC-002, HC-003, HC-014 (`rules/hive-core.md`)
 - Verify: `verify.md` section 4 (hf28_tests.cpp as the executable spec)
 
 ## T06: Transfers, savings, conversions, recurrent transfers
@@ -105,8 +105,9 @@ the mechanism), check the rules, verify with the recipe. Paths starting with `re
   Key Notes) -> `wax/api.md` (Calling the API; Extending for REST / HAF endpoints) ->
   `state-objects.md` (the object you are reading)
 - Deeper: `research/hive-core/findings/10-api-layer.md`
-- Rules: WAX-007 (`rules/wax.md`); HC-006, HC-012 (`rules/hive-core.md`)
-- Verify: call it; `verify.md` table row "Did my transaction land"
+- Rules: WAX-007 (`rules/wax.md`); HC-006, HC-012, HC-014 (`rules/hive-core.md`)
+- Verify: call it; `verify.md` table row "Did my transaction land"; check the node's version
+  before relying on a response shape (`verify.md` section 5)
 
 ## T11: Confirm a transaction is final (deposits, withdrawals, exchanges)
 

@@ -9,7 +9,7 @@ Key characteristics:
 - Rewards are split: 65% content rewards, 15% vesting fund, 10% DHF, 10% witness pay (post-HF21)
 - Content rewards use linear author and curation curves since HF25 (convergent curves HF21–HF25, linear/square-root HF19–HF21, quadratic/bounded before HF19)
 - 50% of content rewards go to curators, 50% to authors (post-HF21)
-- HBD earns interest on savings balances only (post-HF25); interest is simple within each accrual period and compounds only when the balance is touched more than 30 days after the last payment; rate set by witness median (bounded 0-100% APR)
+- HBD earns interest on savings balances only (post-HF25); interest is simple within each accrual period and compounds only when the balance is touched more than 30 days after the last payment; rate set by the median of the scheduled witnesses' votes (bounded 0-100% APR)
 - Two conversion mechanisms exist: HBD->HIVE (3.5-day delay, no fee) and HIVE->HBD collateralized (3.5-day delay, 5% fee, 200% collateral)
 - HBD supply is managed through print rate throttling (cliff at 20% since HF26) and a hard price cap at 30% of market cap
 - Author/curation/beneficiary rewards are paid into **pending reward balances** that must be claimed via `claim_reward_balance_operation`; claimed reward VESTS get immediate governance power (no 30-day delay)
@@ -407,7 +407,7 @@ Payment condition: `(now - last_interest_payment) > HIVE_HBD_INTEREST_COMPOUND_I
 
 ### Interest Rate
 
-- Each witness publishes `hbd_interest_rate` in its chain properties; the **median of the scheduled witnesses' values** (the 21 of a round: 20 elected and, since HF17, 1 timeshare witness, which is picked by virtual schedule time from outside the top 20 rather than by the 21st-highest vote, `witness_schedule.cpp:209-231`; see Witness Reward Distribution) is taken during witness schedule update; each property is sorted and medianed independently of the others (`witness_schedule.cpp:82-86`)
+- Each witness publishes `hbd_interest_rate` in its chain properties; the **median of the scheduled witnesses' values** (the 21 of a round: 20 elected and, since HF17, 1 timeshare witness, which is picked by virtual schedule time from outside the top 20 rather than by the 21st-highest vote, `witness_schedule.cpp:209-231`; see Witness Reward Distribution) is taken during witness schedule update; each property is sorted and medianed independently of the others (`witness_schedule.cpp:82-86`). A witness outside the top 20 counts only in rounds where it holds the timeshare slot, so when its value decides the 11th smallest the median can change from one round to the next. The upstream `doc/witness_parameters.md:9` says the median of the top 20 elected witnesses is used; the code also counts the timeshare witness (`witness_schedule.cpp:61-65`)
 - Default: `HIVE_DEFAULT_HBD_INTEREST_RATE` = 1000 bps = 10% APR (`config.hpp:251`)
 - Stored in `dynamic_global_property_object::hbd_interest_rate`; rate is APR in basis points
 - **Bounds: 0 ≤ rate ≤ 10,000 bps (0–100% APR)**, enforced in both witness property paths:

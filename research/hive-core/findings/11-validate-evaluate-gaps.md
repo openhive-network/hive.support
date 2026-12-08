@@ -323,8 +323,7 @@ a concrete witness, that is, when it is part of a block, existing or in producti
    section HF29 (Defined in 1.28.8, Inactive on Mainnet)). Not a validate/evaluate gap per se but a
    known evaluator-level inconsistency in the social path covered by an entry file.
 
-None of the above are crash/halt vulnerabilities; they are correctness/consistency notes. They do
-not contradict the consolidated security posture in the project audit memory.
+None of the above are crash/halt vulnerabilities; they are correctness/consistency notes.
 
 ---
 
@@ -355,7 +354,10 @@ not contradict the consolidated security posture in the project audit memory.
    with subtly different key handling (e.g. `sbd_`/`hbd_` aliasing gated on HF24 in the evaluator at
    `hive_evaluator.cpp:150`, `:172` but unconditional in validate at
    `hive_operations.cpp:327-329`, `:351-353`). Whether any property key ordering/aliasing edge case
-   diverges between the two unpack passes deserves a dedicated check.
+   diverges between the two unpack passes deserves a dedicated check. One difference is known: for
+   an empty value `validate()` checks its own zero-initialized local while the evaluator stores the
+   default of a fresh `chain_properties`, for `hbd_interest_rate` 1000 (`hive_operations.cpp:333`,
+   `hive_evaluator.cpp:120`, `:152-154`; Part 02, section Witness Operations, `props` value encoding).
 
 ```results
 PART: 11

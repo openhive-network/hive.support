@@ -24,7 +24,7 @@ A witness plugin polls every 200ms to check if it is the scheduled producer for 
 | Production poll interval | 200ms |
 | Max acceptable production lag | 750ms |
 | Time buffer added to "now" | 500ms |
-| Max block size | Governed by `gprops.maximum_block_size` (median of witness votes) |
+| Max block size | Governed by `gprops.maximum_block_size` (median of the scheduled witnesses' votes, copied from the schedule's `median_props`) |
 
 ---
 
@@ -44,8 +44,8 @@ Each round consists of 21 witnesses. The schedule is recalculated every 21 block
 2. Select 1 timeshare witness via virtual-time scheduling (`virtual_scheduled_time = last_update + (LAP_LENGTH - position) / (votes + 1)`)
 3. Update the virtual times of the witnesses step 2 went through (the chosen one included); on overflow reset all virtual times
 4. Shuffle the 21 witnesses using a deterministic Fisher-Yates shuffle with XORshift PRNG seeded by `head_block_time << 32`
-5. Compute median witness properties (account creation fee, max block size, HBD interest rate, account subsidy budget/decay)
-6. After HF26: two schedules are maintained (current + future); the future schedule is pre-computed so the next round is known one round in advance
+5. Compute the median witness properties over the scheduled witnesses, each property sorted separately, element `size()/2` (account creation fee, max block size, HBD interest rate, account subsidy budget/decay; `witness_schedule.cpp:58-150`)
+6. After HF26: two schedules are maintained (current + future); the future schedule is pre-computed so the next round is known one round in advance, and its median properties take effect when it is promoted; the dgpo copies `maximum_block_size` and `hbd_interest_rate` at promotion (since HF28; before HF28 when the median is computed) (`witness_schedule.cpp:147-148`, `:395`, `:420-431`)
 
 **Slot-to-witness mapping:** `current_shuffled_witnesses[current_aslot % num_scheduled_witnesses]` (21 on mainnet, `database.cpp:913-919`) where `current_aslot` is the absolute slot number since genesis (includes missed slots).
 

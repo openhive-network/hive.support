@@ -93,7 +93,7 @@ rshares = max(0, used_mana - 50000000)   // dust threshold per vote
 
 ## HBD Interest
 
-Paid on **savings HBD only** (HF25+). Rate set by witness median (basis points APR).
+Paid on **savings HBD only** (HF25+). Rate = dgpo `hbd_interest_rate` (basis points APR): the median of the scheduled witnesses' votes (21 per round on mainnet: 20 elected + 1 timeshare, each property sorted separately, element `size()/2`), copied to the dgpo when the schedule becomes current (since HF28; before HF28 when the median is computed) (Part 07, section Interest Rate). A witness outside the top 20 counts only in rounds where it holds the timeshare slot, so when its value decides the 11th smallest the rate can change from one round to the next.
 
 ```
 hbd_seconds += balance * elapsed_seconds

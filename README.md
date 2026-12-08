@@ -73,7 +73,7 @@ python3 mcp/hive_support_mcp.py            # stdio, no dependencies, read-only
 
 | Topic | Anchor | Depth |
 |-------|--------|-------|
-| **hive-core** (hived: protocol, consensus, economics, RC, API, hardforks) | release `1.28.7` | 18 findings parts + 8 reference docs |
+| **hive-core** (hived: protocol, consensus, economics, RC, API, hardforks) | release `1.28.8` | 18 findings parts + 8 reference docs |
 | **wax** (client library, TypeScript-first) | `2.0.2` | 7 findings parts + 5 reference docs |
 | **HAF** (Hive Application Framework, SQL indexing) | `1.28.6` | 7 findings parts + 5 reference docs |
 | **hivemind** (social API: posts, follows, communities, notifications) | `1.28.6` | 8 findings parts + 6 reference docs |
@@ -85,17 +85,18 @@ Not yet covered: P2P protocol.
 This is a **consumer repo**, a read-only published snapshot of the knowledge base. You use it, you don't build it.
 
 ```
-Producer (private)                Consumer (this repo)
-+-----------------------+         +-----------------------+
-| Source code analysis  |         | reference/ + rules    |
-| Research pipeline     |--publish-->  research/findings/ |
-| Verification + evals  |         | evals/ mcp/ .claude/  |
-| Contrib digestion     |<-feedback--  contrib/           |
-+-----------------------+         +-----------------------+
+Producer (private)                    Consumer (this repo)
++---------------------------+         +---------------------------+
+| Source code analysis      |         | reference/ + rules        |
+| Independent audits        |-publish->  research/*/findings/     |
+| Verification + evals      |         | evals/ mcp/ .claude/      |
+| Contrib digestion         |<-notes--  issues, MRs, contrib/     |
++---------------------------+         +---------------------------+
 ```
 
-- **reference/** and **research/** are generated and verified by the producer pipeline. Don't edit them directly.
-- **contrib/** is the feedback channel. Found something wrong? Write a file there. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- **reference/** and **research/** are produced and verified upstream, then published here. Don't edit them in this repository.
+- **Found something wrong?** Write a note and send it as an issue or a merge request on this repository; see [CONTRIBUTING.md](CONTRIBUTING.md). Pending notes are listed in `contrib/`.
+- **MANIFEST.json** names the producer commit and the release each topic is pinned to; **AGENTS.md** carries the same instructions as CLAUDE.md for agents that read that file.
 
 ## License
 

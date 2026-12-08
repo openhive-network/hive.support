@@ -627,7 +627,7 @@ The historical value was chosen so every pre-HF20 account received roughly 1 HIV
 
 ### `resource_new_accounts` Pool Integration
 
-Budget and decay for `resource_new_accounts` come from `wso.account_subsidy_rd`, built from the witnesses' median `account_subsidy_budget` and `account_subsidy_decay` (`witness_schedule.cpp:88-100`, `:138`); a witness sets these with `witness_set_properties_operation` only (`hive_evaluator.cpp:156-164`), since the legacy chain props of `witness_update_operation` carry only the fee, block size and HBD interest rate (`hive_evaluator.cpp:55-60`). Defaults (`protocol/config.hpp:416-418`):
+Budget and decay for `resource_new_accounts` come from `wso.account_subsidy_rd`, built from the scheduled witnesses' median `account_subsidy_budget` and `account_subsidy_decay` (`witness_schedule.cpp:88-100`, `:138`); a witness sets these with `witness_set_properties_operation` only (`hive_evaluator.cpp:156-164`), since the legacy chain props of `witness_update_operation` carry only the fee, block size and HBD interest rate (`hive_evaluator.cpp:55-60`). Defaults (`protocol/config.hpp:416-418`):
 - `HIVE_DEFAULT_ACCOUNT_SUBSIDY_DECAY = 347321`: the code comment says "347321 corresponds to a 5-day halflife" (`protocol/config.hpp:415`); with the decay applied once per 3-second block at shift 36 (`rd.cpp:23-41`, `dt = 1` at `:45-46`), 347321 / 2^36 per block gives a half-life of about 4.76 days (Part 17, section The rd math)
 - `HIVE_DEFAULT_ACCOUNT_SUBSIDY_BUDGET = 797`: the code comment says "Default rate is 0.5 accounts per block", but with `HIVE_ACCOUNT_SUBSIDY_PRECISION` = 10000 units per account (`witness_objects.hpp:51-54`) 797 is 0.0797 accounts per block (Part 17, Key Discovery 8)
 

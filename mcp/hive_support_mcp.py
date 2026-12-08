@@ -315,8 +315,35 @@ class KB:
             out.append("%s (lines %d-%d)\n%s\n" % (rel, s.start + 1, s.end, "\n".join(lines[s.start:s.end]).rstrip()))
         return truncate("\n".join(out), max_chars)
 
+    def anchors(self) -> str:
+        """The release each topic is pinned to: MANIFEST.json in a published copy, .pinned in the producer."""
+        man = os.path.join(self.root, "MANIFEST.json")
+        try:
+            if os.path.isfile(man):
+                with open(man, encoding="utf-8") as f:
+                    m = json.load(f)
+                parts = ["%s %s (%s)" % (t, a.get("version"), str(a.get("commit", ""))[:10])
+                         for t, a in sorted(m.get("anchors", {}).items())]
+                return "Pinned releases: %s; producer commit %s (%s)." % (
+                    ", ".join(parts), str(m.get("producer_commit", ""))[:10], m.get("producer_commit_date", "?"))
+            parts = []
+            rdir = os.path.join(self.root, "research")
+            for t in sorted(os.listdir(rdir)) if os.path.isdir(rdir) else []:
+                pin = os.path.join(rdir, t, ".pinned")
+                if os.path.isfile(pin):
+                    with open(pin, encoding="utf-8") as f:
+                        v = f.read().split()
+                    parts.append("%s %s (%s)" % (t, v[0], v[1][:10]))
+            return "Pinned releases: %s." % ", ".join(parts) if parts else ""
+        except (OSError, ValueError, IndexError, AttributeError):
+            return ""
+
     def index(self, max_chars: int = DEFAULT_MAX_CHARS) -> str:
-        out = ["hive.support KB at %s" % self.root, ""]
+        out = ["hive.support KB (source-verified Hive knowledge base)"]
+        anchors = self.anchors()
+        if anchors:
+            out.append(anchors)
+        out.append("")
         try:
             lines, sections = self.load("reference/README.md")
             sec = find_section(sections, "Quick Lookup")

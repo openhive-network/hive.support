@@ -257,7 +257,7 @@ The economic model involves tightly coupled mechanisms:
 
 **Curation**: 50% of content rewards since HF21. Vote weight proportional to stake. Early voting penalty (HF25): 0-24h full, 24-72h half, 72h+ one-eighth. Downvote pool: 25% of upvote mana (HF21).
 
-**HBD interest**: Savings-only since HF25. 30-day compound interval. Rate set by witness median (stored as basis points APR). Dollar-seconds accumulator pattern (not truly compound — discrete steps).
+**HBD interest**: Savings-only since HF25. 30-day compound interval. Rate set by the median of the scheduled witnesses' votes (stored as basis points APR; Part 07, section Interest Rate). Dollar-seconds accumulator pattern (not truly compound: discrete steps).
 
 **Two conversion paths**:
 - HBD -> HIVE: 3.5-day delay, no fee, at the official median price (`current_median_history`, which the hard cap can raise; `database_conversion.cpp:67`)
