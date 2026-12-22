@@ -11,7 +11,7 @@ evidence chain is missing, the rule does not exist.
 | [hive-core.md](hive-core.md) | `HC-` | 14 | protocol: authority, operations, mana/RC, limits, hardfork-conditional behavior | hived `1.28.11` |
 | [wax.md](wax.md) | `WAX-` | 8 | client library: assets, transactions, signing, API surface | wax `2.0.2` |
 | [haf.md](haf.md) | `HAF-` | 7 | indexing framework: contexts, views, forks, filtering, operation keys | HAF `1.28.11` |
-| [hivemind.md](hivemind.md) | `HM-` | 7 | social API layer: params, response objects, custom_json, payout fields | hivemind `1.28.6` |
+| [hivemind.md](hivemind.md) | `HM-` | 7 | social API layer: params, response objects, custom_json, payout fields | hivemind `1.28.11` |
 
 ## Rule format
 

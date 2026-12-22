@@ -5,7 +5,7 @@ does happen. When a question can be settled by running something, run it and rep
 observed result; cite the KB for the mechanism. When no tool applies, say the claim is
 source-derived and cite the section and `file:line`.
 
-Anchors: hived `1.28.11` (`523aafd5cd`), wax `2.0.2`, HAF `1.28.11`, hivemind `1.28.6`. Method names below are
+Anchors: hived `1.28.11` (`523aafd5cd`), wax `2.0.2`, HAF `1.28.11`, hivemind `1.28.11`. Method names below are
 the ones listed in `api.md`; source citations are into the pinned hived tree.
 
 | Claim type | Authoritative check | KB background |

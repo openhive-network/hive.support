@@ -1,9 +1,9 @@
 # Hivemind Part 01 - Architecture & Deployment
 
-**Anchor:** hivemind `1.28.6` (`cab9e328bfd5bd9da2d228d68db75b07b7ae8f93`, tag `1.28.6`
-== `master` == `release/1.28.6`, 2026-05-04).
-**HAF alignment:** CI pins HAF upstream ref `1.28.6` (`.gitlab-ci.yml:425-427`,
-`UPSTREAM_BRANCH: 1.28.6`) - the HAF release the HAF KB is anchored to (`222c848355`).
+**Anchor:** hivemind `1.28.11` (`b3353882bb714566669902e0344a52ec3d878cff`, tags `1.28.11`
+and `1.28.10` on the same commit, 2026-12-11); re-anchored from `1.28.6` (`cab9e328bf`).
+**HAF alignment:** runs on HAF `1.28.11` (`a3da4ba931`), the release the HAF KB is anchored
+to, which embeds hived `1.28.11` (`523aafd5cd`), the hive-core KB's anchor.
 Protocol semantics (operations, payouts, ...) are the hive-core KB's job; HAF context
 mechanics (stages, views, `app_next_iteration`) are the HAF KB's job - this part
 cross-references both.
@@ -14,7 +14,7 @@ skeleton, the serving path (PostgREST + nginx rewriter), and build/CI. Deep deta
 schema, sync internals, operation semantics, and the API namespaces is parts 02-07.
 
 Paths are hivemind-repo-relative, against the pinned worktree
-`workspace/hivemind/cab9e328bf/`.
+`workspace/hivemind/b3353882bb/`.
 
 ---
 
@@ -26,22 +26,24 @@ the social APIs used by frontends (denser, condenser, wallets). It explicitly do
 NOT cover wallets/orders/keys/account-history (`README.md:32-34` points those at
 hived; account-history REST is delegated to HAfAH, section 10.4).
 
-Two halves (`README.md:45-79`):
+Two halves (`README.md:45-81`):
 
 1. **Indexer** - Python package `hive/` (`setup.cfg:47-50` console script `hive`).
    Runs the HAF consume loop against an existing HAF database and fills the
    `hivemind_app` schema. Only **irreversible** blocks: the HAF context is created
-   non-forking (`hive/indexer/hive_db/haf_functions.py:24-25`).
+   non-forking (`hive/indexer/hive_db/haf_functions.py:65-66`).
 2. **Server** - pure **PL/pgSQL**. PostgREST exposes the `hivemind_endpoints`
    schema; an nginx/openresty "rewriter" in front converts the legacy JSON-RPC
-   surface to PostgREST `/rpc/*` calls (section 10). The old Python API server is
+   surface, and 32 REST GET paths, to PostgREST `/rpc/*` calls (section 10). The old
+   Python API server is
    gone: `hive server` raises `"server mode is not longer supported - postgrest
-   server is used instead"` (`hive/conf.py:212-215`).
+   server is used instead"` (`hive/conf.py:395-398`).
 
-The repo's own architecture claim "transitioning from Python to PL/pgSQL"
-(`README.md:83-89`) is visible in the numbers: 142 `.sql` files vs 79 `.py` files at
-the anchor, and even massive-sync block processing is SQL - the Python side just
-orchestrates (section 9).
+The repo's own architecture claim, "a transformation from a traditional Python application
+to a HAF-based system written entirely in PL/pgSQL" (`README.md:85-91`), is visible in the numbers: 248 `.sql` files vs 173 `.py` files at
+the anchor (under `hive/`: 173 vs 59; 80 of the `.py` files are tests), and even
+massive-sync block processing is SQL - the Python side orchestrates it and still merges post
+bodies from their diff patches (`PostDataCache`, `hive/indexer/blocks.py:275-278`; section 9).
 
 ```
   hived -> HAF (haf_block_log DB)                       [HAF KB]
@@ -52,31 +54,41 @@ orchestrates (section 9).
               |
               |  SQL functions (hivemind_endpoints.*)         PL/pgSQL server
               v
-          PostgREST :8080  <-  openresty rewriter :80  <-  JSON-RPC clients
+          PostgREST port 8080  <-  openresty rewriter port 80  <-  JSON-RPC / REST clients
 ```
 
 ---
 
 ## 2. Version anchor & versioning machinery
 
-- Build backend: setuptools + **versioningit** (`pyproject.toml:1-7`). The version is
-  derived from git tags matching `v*` or `[0-9]*` (`pyproject.toml:10-13`,
-  `[tool.versioningit.vcs]`), so the manifest holds no version string.
+- Build backend: setuptools + **versioningit** (`pyproject.toml:1-7`). In a git checkout
+  the version is derived from git tags matching `v*` or `[0-9]*`; in a tree without `.git`
+  it is the fixed `archive-tag` `v2.0.0dev1`, with a revision of forty zeros
+  (`pyproject.toml:10-16`, `[tool.versioningit.vcs]`; `scripts/versioningit_vcs.py:18-38`).
+  The manifest holds no release version.
 - At build, versioningit writes `hive/_version.py` with `__version__`,
-  `__git_revision__`, `__git_revision_date__` (`pyproject.toml:18-27`,
-  `[tool.versioningit.write]`). `hive/version.py:1-8` re-exports these as `VERSION`,
-  `GIT_REVISION`, `GIT_DATE`. Consequence: a plain source checkout has no
+  `__git_revision__`, `__git_revision_date__` (`pyproject.toml:21-30`,
+  `[tool.versioningit.write]`). `hive/version.py:1-21` exports these as `VERSION`,
+  `GIT_REVISION`, `GIT_DATE`; the revision and the date come from the environment
+  variables `HIVEMIND_GIT_REVISION` / `HIVEMIND_GIT_DATE` when those are set
+  (`hive/version.py:10-21`). Consequence: a plain source checkout has no
   `hive/_version.py` - the package is importable only after `pip install` /
   the Docker build generates it.
 - The running instance stamps its version into the DB: `hive_state` gets
   `hivemind_git_rev/git_date/version` at schema creation
-  (`hive/db/schema.py:56-59`) and refreshed on every `setup_runtime_code`
-  (`hive/db/schema.py:335-356`).
+  (`hive/db/schema.py:145-148`) and refreshed on every `setup_runtime_code`
+  (`hive/db/schema.py:389-410`).
 
-**Lineages** (repo forensics, not code): final tags (`1.28.4`, `1.28.5`, `1.28.6`)
-live on the curated `master`/`release/1.28.6` lineage; alpha/rc tags live on
-`develop`, whose history diverged in the HAF-era rebase. The anchor `1.28.6` is the
-`master` HEAD. GitLab release *objects* stop at `1.27.10`.
+**Lineages** (repo forensics, not code; local clone fetched 2026-12-22): final tags
+(`1.28.4`, `1.28.5`, `1.28.6`, `1.28.8`) live on the curated `master` lineage
+(`release/1.28.6` points at `1.28.6`, an ancestor of `1.28.8`). The anchor commit (tags
+`1.28.10` and `1.28.11`) is `develop`'s head in that clone, on a history that diverged
+from that lineage: neither `1.28.6` nor `1.28.8` is its ancestor (its common ancestor with
+`1.28.6` dates from 2022-12-20). Alpha/rc tags are scattered: `1.28.6-rc14` and
+`1.28.8-rc12` are ancestors of the anchor, `1.28.6-rc13` and `1.28.8-rc1` are not.
+`master` is `fa135b642` ("Make master the 1.28.11 release"), a merge of `1.28.11` and
+`1.28.8` with the tree of `1.28.11`. GitLab release *objects* stopped at `1.27.10` at the
+1.28.6 pass (not re-checked).
 
 ---
 
@@ -85,10 +97,10 @@ live on the curated `master`/`release/1.28.6` lineage; alpha/rc tags live on
 | Path | Content |
 |------|---------|
 | `hive/` | The Python package: `cli.py` (mode router), `conf.py` (configargparse), `db/` (adapter, schema builder, `sql_scripts/`), `indexer/` (sync loop + per-domain processors), `utils/` |
-| `hive/db/sql_scripts/` | All SQL: indexer-side functions at top level (`massive_sync.sql`, `follow_ops.sql`, `hive_post_operations.sql`, views, ...), `schema/` (DDL), `postgrest/` (the server: `home.sql`, `utilities/`, `bridge_api/`, `condenser_api/`, `database_api/`, `hive_api/`, `search-api/`), `endpoints/` (REST + OpenAPI), `upgrade/` |
+| `hive/db/sql_scripts/` | All SQL: indexer-side functions at top level (`massive_sync.sql`, `follow_ops.sql`, `hive_post_operations.sql`, views, ...), `schema/` (DDL), `postgrest/` (the server: `load_order.sql` (its load order, section 7.3), `home.sql`, `utilities/`, `bridge_api/`, `condenser_api/`, `database_api/`, `hive_api/`, `search-api/`), `endpoints/` (REST + OpenAPI), `upgrade/` |
 | `docker/` | `docker_entrypoint.sh` (instance image), `rewriter_entrypoint.sh` + `hivemind_nginx.conf.template` (rewriter image), `block-processing-healthcheck.sh`, compose files for sync/test |
-| `scripts/` | `setup_postgres.sh`, `install_app.sh`(+`.sql`), `uninstall_app.sh`, `start_postgrest.sh`, `ci/` (incl. `build.sh`), `ci-helpers/`, mock helpers |
-| `rewrite_rules.conf` | The 3 nginx rewrite rules (repo root; copied into the rewriter image) |
+| `scripts/` | `setup_postgres.sh`, `install_app.sh`(+`.sql`), `uninstall_app.sh`, `start_postgrest.sh`, `openapi_rewrite.sh` (writes `rewrite_rules.conf`), `versioningit_vcs.py` (section 2), `ci/` (incl. `build.sh`), `ci-helpers/`, mock helpers |
+| `rewrite_rules.conf` | The 33 nginx rewrite rules - 32 REST paths and the JSON-RPC catch-all (repo root; generated from the endpoint files, `scripts/openapi_rewrite.sh:25-63,132-138`; copied into the rewriter image) |
 | `hafah/`, `reputation_tracker/`, `tests/tests_api/` | Git submodules (section 4) |
 | `mock_data/` | Mock blocks/vops injected into a 5M-block HAF for tests |
 | `tests/` | Tavern (YAML) API tests + Python unit tests |
@@ -101,18 +113,18 @@ live on the curated `master`/`release/1.28.6` lineage; alpha/rc tags live on
 
 `.gitmodules` at the anchor defines exactly three submodules: `tests/tests_api`,
 `reputation_tracker`, `hafah` (`.gitmodules:1-9`). Gitlink pointers at the anchor:
-`hafah` = `19c53e29c5` (HAfAH `release/1.28.6`), `reputation_tracker` = `5103d71a98`
-(`release/1.28.6`).
+`hafah` = `4eee96d710`, `reputation_tracker` = `1d66314fc8` (at 1.28.6 `19c53e29c5`,
+HAfAH `release/1.28.6`, and `5103d71a98`, `release/1.28.6`); which release branches the
+1.28.11 pointers belong to was not checked (no clone of those repositories here).
 
-**There is NO `haf` submodule at 1.28.6** (there was at 1.28.4 - its tag commit
-still lists one). Instead:
+**There is NO `haf` submodule at 1.28.11** (nor at 1.28.6; there was at 1.28.4 - its
+tag commit still lists one). Instead:
 
-- CI detects the matching HAF *image* dynamically: "Upstream Image Detection (No
-  Submodules Required)" via the `find_haf_image` job (`.gitlab-ci.yml:88-98`), with
-  `UPSTREAM_BRANCH: 1.28.6` (`.gitlab-ci.yml:425-427`).
+- CI detects the HAF *image* dynamically: "Upstream Image Detection (No
+  Submodules Required)" via the `find_haf_image` job (`.gitlab-ci.yml:121-131,439-441`).
 - The few HAF helper *scripts* hivemind needs (`create_haf_app_role.sh`,
   `common.sh`, `run_with_reconnect.sh`) are fetched at image build from
-  `hive/common-ci-configuration` (`Dockerfile:157-160`); `setup_postgres.sh:14-29`
+  `hive/common-ci-configuration` (`Dockerfile:160-163`); `setup_postgres.sh:14-29`
   looks for the role script in the image path, then a dev `../haf` submodule path
   (backwards compat), then falls back to `curl` from common-ci-configuration
   `develop`.
@@ -123,16 +135,19 @@ Why the other two apps are bundled:
   `install_app.sql:2-14` *asserts* the reptracker schema exists before hivemind
   installs; `install_app.sh:76-78` grants `reptracker_owner`/`reptracker_user` to
   `hivemind`. Default schema `reptracker_app`, overridable via
-  `--reptracker-schema-name` (`hive/conf.py:149-155`, `install_app.sh:31,45-47`).
+  `--reptracker-schema-name` (`hive/conf.py:332-338`, `install_app.sh:31,45-47`).
 - **HAfAH** - backs hivemind's REST account-operations endpoint:
   `hivemind_endpoints.get_ops_by_account` calls `hafah_backend.*`
-  (`hive/db/sql_scripts/endpoints/accounts/get_ops_by_account.sql:170-178`).
+  (`hive/db/sql_scripts/endpoints/accounts/get_ops_by_account.sql:170-178`); the two
+  pending-rewards REST endpoints resolve their account with `hafah_backend.get_account_id`
+  (`endpoints/accounts/get_account_pending_author_rewards.sql:82`,
+  `endpoints/accounts/get_account_pending_curation_rewards.sql:63`).
   `install_app.sh:80-82` grants `hafah_owner` to `hivemind` and `hafah_user` to
   `hivemind_user` **unconditionally** (with `ON_ERROR_STOP=on`) - i.e. hivemind
-  1.28.6 cannot be installed into a HAF database that lacks HAfAH's roles.
+  cannot be installed into a HAF database that lacks HAfAH's roles.
 - The instance image ships both apps under `/home/hivemind/app/`
-  (`Dockerfile:164-165`) so `setup --with-apps` can install them
-  (`docker/docker_entrypoint.sh:137-148`) - used by CI/test setups; production
+  (`Dockerfile:167-168`) so `setup --with-apps` can install them
+  (`docker/docker_entrypoint.sh:128-139`) - used by CI/test setups; production
   (haf_api_node) installs them as separate services.
 
 ---
@@ -146,88 +161,111 @@ Console scripts (`setup.cfg:47-50`):
 | `hive` | `hive.cli:run` | Mode router (below) |
 | `mocker` | `hive.indexer.mocking.populate_haf_with_mocked_data:main` | Inject mock blocks/vops into HAF (testing) |
 
-`hive` modes (`hive/cli.py:69-115`; default mode is `sync`, `hive/conf.py:44`):
+`hive` modes (`hive/cli.py:120-166`; default mode is `sync`, `hive/conf.py:107`):
 
 | Mode | What it does |
 |------|--------------|
-| `build_schema` | `SyncHiveDb(enter_sync=False, upgrade_schema=False).build_database_schema()` - creates schema + runtime SQL, no sync (`hive/cli.py:71-82`) |
-| `upgrade_schema` | Same but runs the upgrade scripts first (`hive/cli.py:84-95`; section 7.4) |
-| `sync` | The consume loop (`hive/cli.py:97-107`; section 9) |
-| `status` | Prints `DbState.status()` (`hive/cli.py:109-112`) |
-| `completion` | Generates a bash-completion file (`hive/cli.py:46-48`, `hive/conf.py:259-275`) |
-| `server` | **Removed** - raises in `Conf.init_argparse` (`hive/conf.py:212-215`) |
+| `build_schema` | `SyncHiveDb(enter_sync=False, upgrade_schema=False).build_database_schema()` - creates schema + runtime SQL, no sync (`hive/cli.py:122-133`); on an installed database whose recorded table-schema digest differs from the code's it also applies the table upgrade (`hive/db/db_state.py:352-359`; section 7.4) |
+| `upgrade_schema` | Same but runs the upgrade scripts first (`hive/cli.py:135-146`; section 7.4) |
+| `sync` | The consume loop (`hive/cli.py:148-158`; section 9); refuses to start, exit code 1, while the database's recorded table-schema digest differs from the code's (`hive/db/db_state.py:338-341`, `hive/indexer/sync.py:107-111`) |
+| `status` | Prints `DbState.status()` (`hive/cli.py:160-163`) |
+| `completion` | Generates a bash-completion file (`hive/cli.py:97-99`, `hive/conf.py:442-458`) |
+| `server` | **Removed** - raises in `Conf.init_argparse` (`hive/conf.py:395-398`) |
 
-Key options (`hive/conf.py:36-163`): `--database-url` (env `DATABASE_URL`),
+Key options (`hive/conf.py:99-346`): `--database-url` (env `DATABASE_URL`),
 `--test-max-block` (stop sync at block N, then finalize indexes),
-`--community-start-block` (default **37500000**, `hive/conf.py:120`),
-`--reptracker-schema-name` (default `reptracker_app`), `--max-workers` (default 6) /
+`--community-start-block` (default **37500000**, `hive/conf.py:303`),
+`--reptracker-schema-name` (default `reptracker_app`), `--max-workers` (default 6;
+parsed, read by no code) /
 `--max-batch` (default None -> HAF stage decides), `--prometheus-port` (optional
-Prometheus daemon, `hive/cli.py:42`), mock data paths for tests
-(`hive/conf.py:107-119`).
+Prometheus daemon, `hive/cli.py:93`), mock data paths for tests
+(`hive/conf.py:290-302`). Massive-sync options, none at 1.28.6, each also read from its
+env var (the name upper-cased, `_` for `-`; `hive/conf.py:125-227`; what they do is part 03):
+`--massive-sync-batch-blocks` (default 10000, the MASSIVE_WITHOUT_INDEXES batch, section
+8), `--massive-sync-pipelined` (default true), `--massive-vote-workers` /
+`--massive-post-workers` / `--massive-payout-workers` (default 4 each),
+`--catch-up-fk-drop-blocks` (default 50000), `--vacuum-workers` / `--finalization-workers`
+(default 4), `--compaction-horizon-wait` (default: no limit), `--post-live-compaction`
+(default true), `--votes-order-maintenance-work-mem` (default `1GB`),
+`--massive-sync-prefetch-work-mem` (default `256MB`); debug:
+`--test-pipeline-kill POINT:BLOCK` (`hive/conf.py:247-263`).
 
 Config precedence: CLI arg > ENV var > `./hive.conf` (configargparse,
-`hive/conf.py:36-40`). DB access is psycopg2 (`hive/db/adapter.py:1-13`) - the
-SQLAlchemy mentions in `README.md:92` and stray comments (`hive/indexer/sync.py:148`,
-`hive/db/schema.py:176`) are leftovers; `adapter.py` converts SA-style `:param`
-bindings to psycopg2 format itself (`hive/db/adapter.py:19-25`).
+`hive/conf.py:99-103`). DB access is psycopg2 (`hive/db/adapter.py:1-18`) - the
+SQLAlchemy mentions in `README.md:94` and stray comments (`hive/indexer/sync.py:266`,
+`hive/db/schema.py:246`) are leftovers; `adapter.py` converts SA-style `:param`
+bindings to psycopg2 format itself (`hive/db/adapter.py:22-29`).
 
 ---
 
 ## 6. Docker images & container commands
 
 Two images are released (registry `registry.gitlab.syncad.com/hive/hivemind` /
-mirrored at `registry.hive.blog/hivemind` for haf_api_node):
+mirrored at `registry.hive.blog/hivemind` for haf_api_node, `.gitlab-ci.yml:1248-1252`):
 
 ### 6.1 `instance` (Dockerfile)
 
-Multi-stage (`Dockerfile:5-103`): `pure_postgrest` (PostgREST binary from
+Multi-stage (`Dockerfile:5-106`): `pure_postgrest` (PostgREST binary from
 `common-ci-configuration/postgrest` at pinned commit `4091089666...`, which is
 upstream `postgrest/postgrest:v12.0.2` - verified in that repo's
-`Dockerfile.postgrest`) -> `runtime` (base `python:3.14-slim-bookworm`,
-`Dockerfile:9`; user `hivemind` uid 1000, `Dockerfile:50`) -> `ci-base-image` ->
+`Dockerfile.postgrest`) -> `runtime-build` (base `python:3.14-slim-bookworm`,
+`Dockerfile:13`; users `haf_admin` uid 4000, `Dockerfile:50`, and `hivemind` uid 1000,
+`Dockerfile:54`) -> `runtime` (`FROM ${RUNTIME_IMAGE}`, default `runtime-build`,
+`Dockerfile:9,63`) -> `ci-base-image` ->
 `builder` (runs `scripts/ci/build.sh`, section 11) -> `instance`.
 
-The instance stage ships: the venv + wheel (`Dockerfile:151-152`),
-`docker_entrypoint.sh` + healthcheck (`Dockerfile:153-154`), `scripts/` as
-`/home/hivemind/app` (`Dockerfile:155`), fetched HAF helper scripts
-(`Dockerfile:157-160`), mock data (`Dockerfile:161-162`), and the two bundled apps
-(`Dockerfile:164-165`). `STOPSIGNAL SIGINT` (`Dockerfile:170`) - sync shuts down
-via the custom signal handlers. `ENV USE_POSTGREST=1` (`Dockerfile:137-138`) is
+The instance stage ships: the venv + wheel (`Dockerfile:154-155`),
+`docker_entrypoint.sh` + healthcheck (`Dockerfile:156-157`), `scripts/` as
+`/home/hivemind/app` (`Dockerfile:158`), fetched HAF helper scripts
+(`Dockerfile:160-163`), mock data (`Dockerfile:164-165`), and the two bundled apps
+(`Dockerfile:167-168`). `STOPSIGNAL SIGINT` (`Dockerfile:173`) - sync shuts down
+via the custom signal handlers. `ENV USE_POSTGREST=1` (`Dockerfile:140-141`) is
 vestigial - nothing references it.
 
-Entrypoint commands (`docker/docker_entrypoint.sh:181-213`):
+Entrypoint commands (`docker/docker_entrypoint.sh:172-204`):
 
 | Command | Effect |
 |---------|--------|
-| `setup` / `install_app` | `setup_postgres.sh` -> (if `--with-apps`: install reptracker + hafah) -> `install_app.sh` -> (if `--add-mocks`: `ci/add-mocks-to-db.sh`) -> `hive build_schema` (or `upgrade_schema` if `--upgrade-schema`) (`docker_entrypoint.sh:127-167`) |
-| `sync` | Optionally run setup first (`--install-app`), record startup time for the healthcheck, then `exec hive sync ...` (`docker_entrypoint.sh:191-204`) |
-| `server` | `exec app/start_postgrest.sh` (`docker_entrypoint.sh:112-124,205-208`) |
-| `uninstall_app` | `uninstall_app.sh` (+ bundled apps if `--with-apps`) (`docker_entrypoint.sh:169-178`) |
+| `setup` / `install_app` | `setup_postgres.sh` -> (if `--with-apps`: install reptracker + hafah) -> `install_app.sh` -> (if `--add-mocks`: `ci/add-mocks-to-db.sh`) -> `hive build_schema` (or `upgrade_schema` if `--upgrade-schema`) (`docker_entrypoint.sh:118-158`) |
+| `sync` | Optionally run setup first (`--install-app`), record startup time for the healthcheck, then `exec hive sync ...` (`docker_entrypoint.sh:182-195`) |
+| `server` | `exec app/start_postgrest.sh` (`docker_entrypoint.sh:109-115,196-199`) |
+| `uninstall_app` | `uninstall_app.sh` (+ bundled apps if `--with-apps`) (`docker_entrypoint.sh:160-169`) |
 
-Healthcheck (`docker/block-processing-healthcheck.sh:12-27`): healthy if a block was
-processed in the last 60s (after container start), OR hivemind's head == HAF's
-irreversible head (so a stalled HAF doesn't mark hivemind unhealthy).
+With `LOG_FILE` (alias `LOG_PATH`) set, the entrypoint tees its standard output and error
+into that file, appending (`docker/docker_entrypoint.sh:8-14`; since 1.28.10: at 1.28.6 and
+1.28.8 `LOG_PATH` received only the output of `hive` and PostgREST, overwriting the file).
+
+Healthcheck (`docker/block-processing-healthcheck.sh:12-33`): healthy if hivemind's
+context was active in the last 60s after the container started (its
+`hafd.contexts.last_active_at`, `docker/block-processing-healthcheck.sh:31-32`, which HAF's
+`hive.app_next_iteration` sets on every call, before it knows whether a block follows:
+HAF KB part 02, section "`hafd.contexts`"; the script's comment says "processed a block"),
+OR hivemind's head >= HAF's irreversible head (so a stalled HAF doesn't mark hivemind
+unhealthy).
 
 ### 6.2 `postgrest-rewriter` (Dockerfile.rewriter)
 
 Base `openresty:1.27.1.1-1-alpine` (mirrored), copies
 `docker/hivemind_nginx.conf.template` + `rewrite_rules.conf`, entrypoint substitutes
-`${REWRITE_LOG}` and execs openresty (`Dockerfile.rewriter:1-7`,
-`docker/rewriter_entrypoint.sh:4-14`). Listens on **:80** (default_server,
+`${REWRITE_LOG}` and `${RESOLVER}` (env `RESOLVER`, default `127.0.0.11`, Docker's embedded
+DNS; since 1.28.10) and execs openresty (`Dockerfile.rewriter:1-7`,
+`docker/rewriter_entrypoint.sh:4-17`). Listens on port 80 (default_server,
 `docker/hivemind_nginx.conf.template:11`), proxies to
-`http://hivemind-postgrest-server:8080` (`hivemind_nginx.conf.template:21` - the
-upstream hostname is hardcoded to the compose/network service name), and serves a
-bare `204` health endpoint on **:81** `/health`
-(`hivemind_nginx.conf.template:32-38`).
+`http://hivemind-postgrest-server:8080` (`docker/hivemind_nginx.conf.template:19-20,65` - the
+upstream hostname is hardcoded to the compose/network service name; it is set in a
+variable, so nginx resolves it per request through `resolver ${RESOLVER} valid=10s` and,
+per the template comment, reaches a recreated PostgREST container without a restart), and
+serves a bare HTTP 204 health endpoint on port 81 `/health`
+(`docker/hivemind_nginx.conf.template:76-82`).
 
 ### 6.3 Deployment pairing
 
-Recommended path is haf_api_node (`README.md:198-235`): `HIVE_API_NODE_VERSION`
+Recommended path is haf_api_node (`README.md:200-237`): `HIVE_API_NODE_VERSION`
 selects hivemind + rewriter images (haf_api_node `hivemind.yaml` uses
 `${HIVEMIND_IMAGE:-registry.hive.blog/hivemind}:${HIVEMIND_VERSION:-$HIVE_API_NODE_VERSION}`).
 Install order is strict: **HAF -> reputation_tracker -> hivemind indexer**, server
-last (`README.md:160-166`). Manual container sequence: `setup` (admin URL) -> `sync`
-(app URL) -> `server` + rewriter (`README.md:291-310`).
+last (`README.md:162-168`). Manual container sequence: `setup` (admin URL) -> `sync`
+(app URL) -> `server` + rewriter (`README.md:293-312`).
 
 ---
 
@@ -261,44 +299,83 @@ Then cross-app grants (section 4): reptracker (`install_app.sh:76-78`) and hafah
 
 ### 7.3 Schema creation (`hive build_schema` -> `hive/db/schema.py`)
 
-`setup()` (`hive/db/schema.py:82-188`), admin + app connections:
+`setup()` (`hive/db/schema.py:172-255`), admin + app connections:
 
 - Creates the 3 schemas owned by `hivemind`: `hivemind_app`,
   `hivemind_endpoints`, `hivemind_postgrest_utilities`
-  (`hive/db/schema.py:86-88`; names fixed in `hive/conf.py:14-17`).
+  (`hive/db/schema.py:176-178`; `hivemind_app` and the owner `hivemind` are constants,
+  `hive/conf.py:15,18`).
 - Extensions: **`plpython3u` required** (superuser-created,
-  `hive/db/schema.py:97-99`) - used by the search-query preprocessor executed as
-  admin (`hive/db/schema.py:183-188`,
+  `hive/db/schema.py:187-189`) - used by the search-query preprocessor executed as
+  admin (`hive/db/schema.py:253,258-265`, re-created by every upgrade too, `:433-434`;
   `postgrest/utilities/preprocess_search_query.sql`). **`pg_search` (ParadeDB)
-  optional** (`hive/db/schema.py:90-95`): if present, a **BM25 index** is created
+  optional** (`hive/db/schema.py:180-185`), created with `CASCADE` (pg_search >= 0.25
+  needs the vector extension; `hive/db/schema.py:50-60`): if present, a **BM25 index** is created
   on `hive_post_data(title, body)` restricted to top-level posts
-  (`hive/db/schema.py:121-129`), with an `is_top_level_post()` helper created as a
+  (`hive/db/schema.py:102-109,211-212`), with an `is_top_level_post()` helper created as a
   dummy before DDL and replaced with the real implementation after
-  (`hive/db/schema.py:103-115,131-145`). If absent, BM25 full-text search is
-  disabled with a warning.
+  (`hive/db/schema.py:193-205,112-127,215`). If absent, BM25 full-text search is
+  disabled with a warning. Every start re-checks what search needs (the pg_search package,
+  its preload, the extension, `is_top_level_post`, the index and its validity) and reports
+  whether full-text search is usable (`hive/db/schema.py:63-99`,
+  `hive/db/db_state.py:361,370-391`).
 - Creates the HAF context (section 8), then DDL from
-  `sql_scripts/schema/create_tables.sql` (`hive/db/schema.py:117-119`), registers
+  `sql_scripts/schema/create_tables.sql` (`hive/db/schema.py:207-209`), registers
   indexes with HAF for managed drop/restore during massive sync
   (`register_indexes.sql` via `hive.app_register_index_dependency`,
-  `hive/db/schema.py:147-149` - HAF KB), FKs (`create_foreign_keys.sql`,
-  `hive/db/schema.py:152`), extended statistics (`hive/db/schema.py:21-34`),
-  autovacuum thresholds and fillfactors (`hive/db/schema.py:385-415`), seed data
-  (`hive/db/schema.py:47-79`: sentinel id=0 rows, system accounts `miners`,
-  `null`, `temp`, `initminer`, sentinel post 0), a patch-level table
-  (`hive/db/schema.py:166-174`).
-- `setup_runtime_code()` (`hive/db/schema.py:191-318`) then executes the ordered
-  list of ~120 SQL scripts - all indexer SQL functions, views, and the entire
-  PostgREST API surface. This list is the definitive map of the server code; parts
-  05-07 follow it.
+  `hive/db/schema.py:217-219` - HAF KB), FKs (`create_foreign_keys.sql`,
+  `hive/db/schema.py:222`), extended statistics (`hive/db/schema.py:34-47`),
+  autovacuum thresholds (insert thresholds too, on six append-mostly tables) and
+  fillfactors (`hive/db/schema.py:480-531`), seed data (`hive/db/schema.py:134-169`:
+  `hive_state` with `last_completed_block_num` = 1; id-0 sentinel rows of permlinks,
+  categories and tags; the `''` account at id -1, author of the sentinel post 0;
+  `miners`, `null`, `temp`, `initminer` at ids 0-3, HAF's ids of these genesis accounts per
+  the code comment (on a mainnet hived build; part 08, Key Discovery 9); sentinel post 0), a patch-level table (`hive/db/schema.py:236-244`),
+  and last the table-schema digest (section 7.4; `hive/db/schema.py:255,471-477`).
+- Account ids are HAF's (since 1.28.10): `hive_accounts.id` is HAF's account id
+  (`hafd.accounts.id`), taken when the account's creating op is processed, and -1 means
+  "no account" (`find_account_id` returns it for an empty name, and for an unknown name
+  unless its `_check` argument is true, when it raises "Account ... does not exist"); at 1.28.6
+  hivemind numbered accounts itself, HAF's id in a `haf_id` column, and 0 meant "no
+  account" (`hive/db/sql_scripts/schema/create_tables.sql:6`,
+  `hive/db/sql_scripts/massive_sync.sql:1148-1156`,
+  `hive/db/sql_scripts/utility_functions.sql:52-59`; part 02, section "1.3 Accounts").
+- `setup_runtime_code()` (`hive/db/schema.py:294-334`), run at every start of
+  `build_schema`, `upgrade_schema` and `sync` (`hive/db/db_state.py:363-365`), then executes,
+  one session at a time across hivemind processes (advisory lock,
+  `hive/db/schema.py:275-291`), an ordered list of 163 SQL scripts: 33 indexer scripts (SQL
+  functions, views) followed by the 130 `\ir` entries of `postgrest/load_order.sql`, the
+  entire PostgREST API surface (`hive/db/schema.py:268-272`;
+  `hive/db/sql_scripts/postgrest/load_order.sql:15-144`). `load_order.sql` maps the
+  server code except `utilities/preprocess_search_query.sql`, which needs the admin role and
+  is installed by `setup()` (`load_order.sql:12-13`); parts 05-07 follow it. The load ends by registering
+  hivemind in HAF's application registry (section 8; `hive/db/schema.py:412-416`).
 
 ### 7.4 Upgrade & uninstall
 
-- `hive upgrade_schema` runs `postgres_handle_view_changes.sql`,
-  `upgrade/upgrade_table_schema.sql`, `upgrade/upgrade_runtime_migration.sql` as
-  admin (`hive/db/schema.py:359-372`), then `VACUUM FULL VERBOSE ANALYZE` only if a
-  `hive_db_vacuum_needed` row requests it (`hive/db/schema.py:374-382`). Container
-  flow: `--upgrade-schema` (`docker_entrypoint.sh:67-70,160-166`;
-  `README.md:316-329`).
+- `hive upgrade_schema` runs `upgrade/upgrade_table_schema.sql`,
+  `upgrade/upgrade_runtime_migration.sql`, `postgres_handle_view_changes.sql` as
+  admin, then re-creates the admin-owned runtime code (`preprocess_search_query.sql`)
+  (`hive/db/schema.py:419-434`), then `VACUUM FULL VERBOSE ANALYZE` only if a
+  `hive_db_vacuum_needed` row requests it (`hive/db/schema.py:438-446`), and last records
+  the table-schema digest (`hive/db/schema.py:448`). Container
+  flow: `--upgrade-schema` (`docker_entrypoint.sh:74-77,151-157`;
+  `README.md:318-331`).
+- The digest (since 1.28.10) is the SHA-256 of `upgrade/upgrade_table_schema.sql` and
+  `upgrade/upgrade_runtime_migration.sql`, the one row of `hivemind_app.hive_table_schema`
+  (`hive/db/schema.py:451-477`). At every start a database whose recorded digest differs
+  from the code's, or that records none, is behind: `sync` refuses to start and
+  `build_schema` applies the upgrade too (section 5; `hive/db/db_state.py:338-359`).
+- **No in-place upgrade from 1.28.6.** `upgrade_table_schema.sql` first raises "...: a full
+  resync is required (uninstall hivemind and sync it again)" when `hive_accounts` has a
+  `haf_id` column and any row (`hive/db/sql_scripts/upgrade/upgrade_table_schema.sql:1-11`).
+  A database set up by hivemind 1.28.6 (or 1.28.8) has the column and, once seeded, the seed
+  accounts (section 7.3), so 1.28.6 -> 1.28.11 is an uninstall and a full sync; only an
+  old-format `hive_accounts` with no rows passes the refusal, and the upgrade then drops
+  `haf_id` and takes HAF's ids (`hive/db/sql_scripts/upgrade/upgrade_table_schema.sql:41-55`). The refusal
+  runs before any other upgrade step, so a refused upgrade changes nothing (comment
+  `upgrade_table_schema.sql:1-3`; `hive/db/schema.py:422-427`).
+- `upgrade_runtime_migration.sql` also rewrites an existing context's stages (section 8).
 - `uninstall_app.sh:61-66`: `hive.app_remove_context('hivemind_app')`, `DROP
   SCHEMA hivemind_app CASCADE`, `DROP OWNED BY hivemind CASCADE`, `DROP ROLE
   hivemind`.
@@ -307,73 +384,135 @@ Then cross-app grants (section 4): reptracker (`install_app.sh:76-78`) and hafah
 
 ## 8. HAF integration: context & stages
 
-`prepare_app_context` (`hive/indexer/hive_db/haf_functions.py:12-33`):
+`prepare_app_context` (`hive/indexer/hive_db/haf_functions.py:57-79`), run by `setup()`
+on a database without the hivemind schema and by the data-loss recovery (section 9;
+`hive/db/schema.py:191`, `hive/indexer/sync.py:652`):
 
 - Context name = schema = `hivemind_app`, created **non-forking**
   (`_is_forking => FALSE`) - hivemind consumes only irreversible blocks; on an
   existing context it force-sets non-forking
-  (`haf_functions.py:29-31`).
-- Custom stage array (`haf_functions.py:16-21`):
+  (`haf_functions.py:70-72`).
+- It opts the context in to HAF's early block processing with
+  `hive.app_context_set_early_block_processing` when HAF has that function, else logs a
+  warning and goes on (`haf_functions.py:122-142`; since 1.28.10). HAF can then hand the
+  context irreversible blocks while hived still replays (HAF >= 1.28.10, hived with
+  `psql-massive-index-policy=keep-monotonic`; HAF KB part 03, section "4. The stages
+  state machine"); how the loop handles that is in section 9.
+- Two stage sets (`haf_functions.py:14-37`). Every `hive sync` start writes the set that
+  applies into `hafd.contexts.stages` when it differs (`haf_functions.py:82-119`,
+  `hive/indexer/sync.py:115-116,127-130`); a new context gets the initial-sync set, and
+  finalization's completion step switches to the catch-up set (`hive/db/db_state.py:1793`):
 
-| Stage | Enter when behind by | Batch size |
-|-------|----------------------|-----------|
-| `MASSIVE_WITHOUT_INDEXES` | > `ONE_WEEK_IN_BLOCKS` = 201600 blocks (`hive/conf.py:18`) | 1000 |
-| `MASSIVE_WITH_INDEXES` | > 101 blocks | 1000 |
-| `live` (`hive.live_stage()`) | otherwise | 1 |
+| Set | Stage | Enter when behind by | Batch size |
+|-----|-------|----------------------|-----------|
+| initial sync (`hive_state.last_completed_block_num` <= its seed value 1, `hive/db/db_state.py:1150-1163`) | `MASSIVE_WITHOUT_INDEXES` | >= 101 blocks | `--massive-sync-batch-blocks` (default 10000, `hive/conf.py:45`) |
+| | `live` (`hive.live_stage()`) | otherwise | 1 |
+| catch-up | `MASSIVE_WITHOUT_INDEXES` | >= `MASSIVE_WITHOUT_INDEXES_THRESHOLD_BLOCKS` = 2,000,000 blocks (`hive/conf.py:38`) | `--massive-sync-batch-blocks` (default 10000) |
+| | `MASSIVE_WITH_INDEXES` | >= 101 blocks | 1000 |
+| | `live` (`hive.live_stage()`) | otherwise | 1 |
 
-  (Stage mechanics - thresholds, `'20 seconds'` window parameter, `wait_for_haf` -
-  are HAF KB part 03 territory.)
+  HAF picks the stage whose `min_head_block_distance` the distance reaches (">="; HAF KB
+  part 03, section "4. The stages state machine"). At 1.28.6 there was one set: `MASSIVE_WITHOUT_INDEXES` beyond `ONE_WEEK_IN_BLOCKS` =
+  201600 blocks, `MASSIVE_WITH_INDEXES` beyond 101, both in 1000-block batches;
+  `ONE_WEEK_IN_BLOCKS` is still defined (`hive/conf.py:22`) but read by no module at
+  1.28.11. The upgrade rewrites an existing context to the catch-up set with 10000-block
+  batches (`hive/db/sql_scripts/upgrade/upgrade_runtime_migration.sql:41-61`).
+  (Stage mechanics - distances, the `'20 seconds'` processing-alarm threshold,
+  `wait_for_haf` - are HAF KB part 03, section "4. The stages state machine".)
 
-- **Custom-JSON partial index**: at sync start (not install - deliberate, comment at
-  `haf_functions.py:35-36`) hivemind calls
-  `hive.create_custom_json_type_index(ARRAY['follow','reblog','community','notify'])`
-  (`haf_functions.py:9,39-48`, invoked from `hive/indexer/sync.py:95-98`). This is a
-  HAF 1.28.6 feature (SECURITY DEFINER; builds a partial index on
-  `hafd.operations.custom_json_type_id`) that the HAF KB does not yet document - a
-  contrib note was filed. The 4 ids listed are exactly the custom_json op ids
-  hivemind interprets (part 04).
+- **custom_json types**: hivemind requests no custom_json type index at 1.28.11 (1.28.6
+  called `hive.create_custom_json_type_index` at sync start). The staging load keeps a
+  custom_json op (type 18) only when its `custom_json_type_id` is that of `follow`,
+  `reblog`, `community` or `notify` in `hafd.custom_json_types`
+  (`hive/db/sql_scripts/massive_sync.sql:736-742`) - exactly the custom_json op ids
+  hivemind interprets (part 04). (HAF's custom_json index functions, `create_*`
+  deprecated since HAF 1.28.10: HAF KB part 04, section "1. Core tables (columns)".)
+- Other HAF application calls, none at 1.28.6 (since 1.28.8):
+  - registry: each runtime-code load (re)creates `hivemind_app.completed_block_num()` -
+    the lower of the context's current block and the block before the first block of any
+    batch still in `_batch_queue` - and, when HAF has `hive.app_register`, registers
+    application `hivemind` (1.28.8 registered it as `hivemind_app`) with context
+    `hivemind_app` and that completed-block function (`haf_functions.py:145-188`; registry
+    semantics: HAF KB part 03, section "1. The app model");
+  - locks: `hive sync` holds HAF's block-processor locks of `hivemind` and
+    `reputation_tracker` for its lifetime (`hive.acquire_app_block_processor_locks`);
+    `build_schema` / `upgrade_schema` install only when they get hivemind's install lock
+    (`hive.try_acquire_app_install_lock`; `hive/indexer/sync.py:82-97,160-178`);
+  - `hive.app_next_iteration` with `_wait => FALSE` and HAF's block notifications
+    (section 9).
 
 ---
 
 ## 9. Sync architecture (skeleton; detail in part 03)
 
-The loop (`hive/indexer/sync.py:94-229`):
+The loop (`hive/indexer/sync.py:184-367`):
 
 1. Every iteration calls `CALL hive.app_next_iteration(ARRAY['hivemind_app'], ...)`
-   passing `--test-max-block` as `_limit` and `--max-batch` as
-   `_override_max_batch` (`sync.py:386-412`), then asks
-   `hive.get_current_stage_name('hivemind_app')` (`sync.py:156`).
-2. `MASSIVE_WITHOUT_INDEXES`: synchronous_commit off, **WAL safety off** (`fsync`,
-   `full_page_writes` via ALTER SYSTEM - restored on any shutdown path,
-   `sync.py:190-191,443-448`), FKs and indexes dropped (HAF-managed), then the
-   batch is processed **in a single background thread**
-   (`_massive_consume_blocks_thread_pool`, max_workers=1, `sync.py:52,430-441`).
-3. `MASSIVE_WITH_INDEXES`: same, but indexes restored first (`sync.py:196-208`).
-4. `live`: waits for pending massive work, restores synchronous_commit/WAL/FKs,
-   finalizes massive sync, then per-block `Blocks.process_live_block_sql`
-   (`sync.py:209-226,414-428`).
-5. Block processing itself is **pure SQL**: massive batches run
-   `Blocks.process_multi_sql` reading directly from the context's
-   `operations_view` - "no Python dispatch loop" (`sync.py:533-578`, docstring at
-   534, `operations_view` comment at 438; the SQL lives in
-   `hive/db/sql_scripts/massive_sync.sql`, 2619 lines).
+   passing `--test-max-block` as `_limit`, `--max-batch` as
+   `_override_max_batch` and `_wait => FALSE` (`sync.py:736-765`), then asks
+   `hive.get_current_stage_name('hivemind_app')` (`sync.py:274`). An empty iteration is
+   rolled back and the loop idles itself: in `live` it listens for HAF's `haf_new_block` /
+   `haf_new_irreversible` notifications, up to 15 s, otherwise it sleeps 0.5 s
+   (`sync.py:767-786`; `hive/db/adapter.py:151,167-188`; since 1.28.8; HAF KB part 03,
+   section "3. The consume loop").
+2. `MASSIVE_WITHOUT_INDEXES`: synchronous_commit off, **WAL safety off** on an initial
+   sync only (`fsync`, `full_page_writes` via ALTER SYSTEM, with superuser; gate
+   `hive/db/db_state.py:1092-1097`; restored at the live transition and by the stop handler,
+   `sync.py:321-322,401,877`), FKs and indexes dropped (HAF-managed), then the
+   batch is processed off the main thread: its Stage A (load, accounts, posts, community
+   post ops) driven by **a single background thread**
+   (`_massive_consume_blocks_thread_pool`, max_workers=1, `sync.py:67,833-853`; its posts
+   phase runs on `--massive-post-workers` connections, default 4) and, with
+   `--massive-sync-pipelined` (default), its Stage B (votes, payouts, reblogs, follows,
+   tags, post data flush, notifications) driven by a second single-thread pool that runs
+   the four lanes on a five-thread pool (`hive/indexer/blocks.py:698`), beside the next
+   batch's Stage A (`hive/indexer/blocks.py:314-389`; since 1.28.10; part 03, section
+   "3. The massive batch pipeline").
+3. `MASSIVE_WITH_INDEXES`: synchronous_commit off; FKs dropped only when at least
+   `--catch-up-fk-drop-blocks` (default 50000) blocks behind HAF's head, else the batches
+   run with them, unless an earlier stage already dropped them: those stay dropped until
+   `ensure_fk_are_enabled` restores them (`hive/db/db_state.py:1217-1240`); indexes restored first
+   (`sync.py:327-348`).
+4. `live`: waits for pending massive work (Stage B included), then, once, rolls back the
+   pending context advance, restores synchronous_commit/indexes/WAL, finalizes massive
+   sync and restores FKs (`sync.py:349-409`); then per-block
+   `Blocks.process_live_block_sql`, whose one transaction also commits the context
+   advance (`sync.py:305-316,817-831`). While HAF is not instance-ready (early block
+   processing, section 8) finalization runs, but live blocks wait for
+   `hive.is_instance_ready()` (`sync.py:279-288,357-359,788-815`).
+5. Block processing itself is **pure SQL**: a massive batch runs
+   `Blocks.process_multi_sql_pipelined` or `Blocks.process_multi_sql` - "no Python
+   dispatch loop" (`sync.py:971-1019`, docstring `sync.py:972`) - whose SQL functions read
+   a staging table loaded from the context's `operations_view` (`load_ops_staging`) or
+   taken from the rows a background prefetch read from HAF's tables
+   (`hive/indexer/blocks.py:559-575`; part 03, Key Discovery 1); the SQL lives in
+   `hive/db/sql_scripts/massive_sync.sql`, 5121 lines.
 
 Crash-safety machinery (part 03 will detail):
 
-- `_batch_queue` marker table committed atomically with the context advance;
-  replayed on restart if a batch died mid-flight (`sync.py:180-185,231-254`);
-  processing SQL is idempotent for replay (comment `sync.py:236-238`).
-- **UNLOGGED-table data-loss detection**: during massive sync big tables are
-  UNLOGGED (two-phase FK-aware parallel conversion with real-world sizes in
-  comments - `hive_votes` ~319GB, `hive/db/schema.py:418-492`); a Postgres crash
-  truncates them while the LOGGED HAF context survives. Detection = seed account
-  id=0 missing while context is ahead; recovery = truncate everything, reset the
-  context, reseed, resync from 0 (`sync.py:256-350`).
-- Connection hygiene: stale `hivemind_%` backends from crashed instances are
-  terminated at startup (`sync.py:584-611`), and live sync asserts its connection
-  set is unchanged after each range (`sync.py:427-428,613-622`).
+- In the massive stages a `_batch_queue` row (LOGGED) is inserted in the transaction
+  that commits the context advance (`sync.py:311-316`); at restart every row is replayed
+  in block order, a batch whose Stage A committed (`stage_a_applied`) by its Stage B only
+  (`sync.py:445-481`). Per-phase markers on the row (`posts_applied`,
+  `post_data_applied`, `follows_applied`, ...) let a replay reuse the committed phases
+  that are not idempotent, beside the idempotency guards (docstring `sync.py:446-457`;
+  `hive/db/sql_scripts/massive_sync.sql:11-60`); pipelined, it holds up to two rows.
+- **UNLOGGED-table data-loss detection**: massive sync keeps the tables LOGGED (since
+  1.28.10); a database an older hivemind left mid massive sync with UNLOGGED tables gets
+  them SET LOGGED before the index restore (`hive/db/schema.py:548-602`,
+  `hive/db/db_state.py:1323-1328`). Only while such a table remains does the startup
+  check run: context ahead of `last_completed_block_num` and no `hive_accounts` row with
+  id 0 (at 1.28.11 the seeded `miners`) is taken as UNLOGGED-table data loss; recovery =
+  truncate everything, remove and recreate the context, reseed, resync from 0
+  (`sync.py:553-662`).
+- Connection hygiene: stale `hivemind_%` backends of the current database are
+  terminated at startup (`sync.py:1062-1088`), and live sync asserts after each range
+  that no connection name absent from its baseline appeared
+  (`sync.py:829-831,1090-1106`).
+- Outside massive sync a lost database connection is re-established every 5 s and the
+  loop resumes after the last committed block (`sync.py:231-242,411-443`).
 - Prometheus metrics broadcast per batch when `--prometheus-port` is set
-  (`sync.py:572`, `hive/cli.py:42`).
+  (`sync.py:1013`, `hive/cli.py:93`).
 
 ---
 
@@ -385,69 +524,108 @@ Crash-safety machinery (part 03 will detail):
 client --POST JSON-RPC--> openresty:80 --rewrite--> PostgREST:8080 --SELECT--> SQL
 ```
 
-`rewrite_rules.conf:1-8` (included by `hivemind_nginx.conf.template:14-15`):
+`rewrite_rules.conf:1-98` (included by `docker/hivemind_nginx.conf.template:22-23`): 33
+rules, tried in file order, each a regex anchored only at the start (a prefix match; the
+catch-all `^/(.*)$` takes any path) ending in `break`; a path
+segment (`{...}` below, `([^/]+)` in the rule) becomes the query argument `account-name`,
+`author` / `permlink`, `name` or `type`:
 
-| Incoming | Rewritten to |
+| Incoming | Rewritten to (`/rpc/...`) |
 |----------|--------------|
-| `^/blog/reblogs` | `/rpc/get_reblogs` |
-| `^/accounts/([^/]+)/operations` | `/rpc/get_ops_by_account?account-name=$1` |
-| everything else (`^/(.*)$`) | `/rpc/home` (the JSON-RPC dispatcher) |
+| `^/version`, `^/sync-status` | `get_version`, `get_sync_status` |
+| `^/tags/trending` | `get_trending_tags` |
+| `^/posts/{author}/{permlink}/similar`, `^/search/posts` | `search_similar_posts`, `search_posts` |
+| `^/communities/{name}/roles`, `.../subscribers`, `^/communities/{name}`, `^/communities` | `get_community_roles`, `get_community_subscribers`, `get_community`, `get_communities` |
+| `^/posts/{author}/{permlink}/` + `reblogged-by`, `header`, `discussion`, `votes`, `replies`; `^/posts/{author}/{permlink}`; `^/posts` | `get_post_reblogged_by`, `get_post_header`, `get_post_discussion`, `get_post_votes`, `get_post_replies`; `get_post`; `get_ranked_posts` |
+| `^/blog/votes`, `^/blog/reblogs` | `get_votes`, `get_reblogs` |
+| `^/accounts/{account-name}/` + `subscriptions`, `follows-any-lists`, `follow-lists/{type}`, `notifications/unread`, `notifications`, `following`, `followers`, `profile`, `posts`, `votes`, `relationships`, `pending-curation-rewards`, `pending-author-rewards`, `operations` | `get_account_subscriptions`, `get_account_follows_any_lists`, `get_account_follow_list`, `get_account_unread_notifications`, `get_account_notifications`, `get_account_following`, `get_account_followers`, `get_account_profile`, `get_account_posts`, `get_account_votes`, `get_account_relationships`, `get_account_pending_curation_rewards`, `get_account_pending_author_rewards`, `get_ops_by_account` |
+| everything else (`^/(.*)$`) | `home` (the JSON-RPC dispatcher) |
+
+At 1.28.6 there were three rules: `/blog/reblogs`, `/accounts/{account-name}/operations`
+and the catch-all. The rules ignore the HTTP method, so a JSON-RPC POST reaches `home`
+only on a path that matches none of the 32 REST prefixes, such as `/` [inferred from the
+rules and nginx rewrite semantics]. After the rules, a GET whose URI starts with `/rpc/`
+goes upstream as a POST whose `application/x-www-form-urlencoded` body is its query
+parameters, except PostgREST's reserved names (`select`, `columns`, `on_conflict`, and names
+whose last dot-separated part is `limit`, `offset`, `order`, `and` or `or`), which stay in
+the query string; POSTs pass unchanged (`docker/hivemind_nginx.conf.template:29-61`; since
+1.28.10). `GET /` is thus rewritten to a POST to `/rpc/home` with an empty form body;
+which `home` overload PostgREST then serves was not verified.
 
 ### 10.2 PostgREST configuration
 
 `scripts/start_postgrest.sh:52-63` (what `server` runs): schema
 `hivemind_endpoints`, anon role `hivemind`, pool 20, acquisition timeout 10s,
 admin port 3001 (default; webserver 8080). `PGRST_DB_ROOT_SPEC="home"` is set as
-image ENV (`Dockerfile:140-142`) but commented out in the script itself
+image ENV (`Dockerfile:143-145`) but commented out in the script itself
 (`start_postgrest.sh:61`) - in-container the inherited ENV makes `POST /` hit
 `home` directly; on bare-host runs only the nginx rewrite provides that mapping.
 Note the script's default connection user is `hivemind_user`
-(`start_postgrest.sh:8`) but the documented/production invocations pass
-`--postgres-url` with the `hivemind` role (`README.md:304`,
-`docker_entrypoint.sh:112-124`).
+(`start_postgrest.sh:8`) but the container's `server` command passes it
+`--postgres-url` from `--database-url` or the image's `POSTGRES_URL`, which use the
+`hivemind` role in the README's invocation and the image default (`README.md:306`,
+`docker_entrypoint.sh:31,45-47,109-115`, `Dockerfile:134-135`).
 
 ### 10.3 The JSON-RPC dispatcher
 
 `hivemind_endpoints.home(JSON)` (`hive/db/sql_scripts/postgrest/home.sql:1-79`):
-validates `jsonrpc == '2.0'` / `id` / `method`, rejects missing `params` except for
+rejects a `jsonrpc` other than '2.0' (a request without one passes, `home.sql:19-22`),
+validates `id` / `method`, rejects missing `params` except for
 a whitelist of parameterless methods (`home.sql:34-43`), supports the legacy
 `call` envelope (`["api", "method", [params]]`, `home.sql:46-58`), splits
 `api.method`, and delegates to `hivemind_postgrest_utilities.dispatch`
 (`home.sql:61`). Errors: functions raise exceptions whose message is a JSON blob;
-`home` converts that into the JSON-RPC `error` object (`home.sql:63-76`).
+`home` converts that into the JSON-RPC `error` object (`home.sql:63-76`). The response
+carries the request's `id` with its JSON type (`home.sql:10,24-27`); 1.28.6 read the id as
+text (`->>`), so a numeric id came back as a JSON string.
 
-`dispatch` (`postgrest/utilities/dispatch.sql:11-31`) routes 7 namespaces to
-per-API routers in `postgrest/utilities/get_api_method.sql`; counting
-`WHEN __method_type` branches gives the surface size at the anchor:
+`dispatch` (`postgrest/utilities/dispatch.sql:20-40`) routes 7 namespaces to
+per-API routers in `postgrest/utilities/get_api_method.sql`. Before that CASE, when the
+setting `hivemind.lite_intercept` is `on`, it offers the call to
+`lite_posts.intercept(api, method, params)` and returns that result when it is not NULL
+(`dispatch.sql:11-18`; since 1.28.10). Hivemind never sets the setting; per the PostgREST
+README the lite_posts installer does (`hive/db/sql_scripts/postgrest/README.md:5-23`).
+Counting `WHEN __method_type` branches gives the surface size at the anchor:
 
 | Namespace | Router (`get_api_method.sql`) | Methods |
 |-----------|------------------------------|---------|
-| `bridge` | `get_bridge_method` (line 100) | 25 |
-| `condenser_api` | `get_condenser_api_method` (line 2) | 23 |
-| `tags_api` | `get_tags_api_method` (line 170) | 11 |
-| `follow_api` | `get_follow_api_method` (line 67) | 7 |
-| `database_api` | `get_database_api_method` (line 211) | 3 |
-| `hive` | `get_hive_api_method` (line 236) | 2 |
-| `search-api` (alias `search_api`) | `get_search_api_method` (line 259) | 1 |
+| `bridge` | `get_bridge_method` (`get_api_method.sql:100`) | 36 |
+| `condenser_api` | `get_condenser_api_method` (`get_api_method.sql:2`) | 23 |
+| `tags_api` | `get_tags_api_method` (`get_api_method.sql:192`) | 11 |
+| `follow_api` | `get_follow_api_method` (`get_api_method.sql:67`) | 7 |
+| `database_api` | `get_database_api_method` (`get_api_method.sql:233`) | 3 |
+| `hive` | `get_hive_api_method` (`get_api_method.sql:258`) | 2 |
+| `search-api` (alias `search_api`) | `get_search_api_method` (`get_api_method.sql:281`) | 4 |
 
-72 branches total (some may be alias/deprecation stubs - per-method verification is
-parts 05-07). The `search_api` underscore alias exists because the drone caching
-proxy folds it onto `search-api` upstream (comment `dispatch.sql:22-25`).
+86 branches total (72 at 1.28.6, with bridge 25 and search-api 1; some may be
+alias/deprecation stubs - per-method verification is parts 05-07). The `search_api`
+underscore alias is accepted beside `search-api`; per the comment, the drone caching
+proxy normally folds the underscore form onto the hyphen before a request reaches
+hivemind (comment `dispatch.sql:31-34`).
 
 ### 10.4 REST surface + OpenAPI
 
-`hive/db/sql_scripts/endpoints/`: `endpoint_schema.sql` (OpenAPI 3.1.0 spec, line 2;
-`version: 0.0.0-dev` at line 11 is stamped with the real version at image build,
-`Dockerfile:94-99`), `types/operation.sql`, and two GET endpoints:
+`hive/db/sql_scripts/endpoints/`: `endpoint_schema.sql` (OpenAPI 3.1.0 spec,
+`endpoint_schema.sql:2`; `version: 0.0.0-dev` at `endpoint_schema.sql:11` is stamped with
+the real version at image build, `Dockerfile:97-102`), `types/operation.sql`, and 32 GET
+endpoint functions, one per file under `accounts/` (14), `blog/` (2), `posts/` (7),
+`communities/` (4), `search/` (2), `tags/` (1) and `other/` (2) - among them
 `hivemind_endpoints.get_ops_by_account`
 (`endpoints/accounts/get_ops_by_account.sql:149`, delegating to `hafah_backend.*`,
 lines 170-178) and `hivemind_endpoints.get_reblogs`
-(`endpoints/blog/get_reblogs.sql:89`). These correspond 1:1 to the two non-home
-rewrite rules (10.1).
+(`endpoints/blog/get_reblogs.sql:89`), the only two at 1.28.6. They are loaded by
+`postgrest/load_order.sql:111-144` and correspond 1:1 to the 32 non-home rewrite rules
+(10.1) and to the 32 paths of the OpenAPI document, whose server URL is `/hivemind-api`
+(`endpoint_schema.sql:63-67`), a prefix the rewrite rules do not handle: the test
+compose strips it in front of them, as per its comment the API node's reverse proxy does
+(`docker/docker-compose-test.yml:72-83`). What each endpoint returns is part 07.
 
 Reputation data comes from the reputation_tracker schema (default
-`reptracker_app`); the schema name is baked into SQL at install time via
-`--reptracker-schema-name` (section 4).
+`reptracker_app`): the runtime SQL binds it through the search path set from
+`--reptracker-schema-name` when it is loaded, at every start (`hive/db/db_state.py:363-365`;
+part 02, Key Discovery 1), except `hivemind_app.reputation_score()`, which names
+`reptracker_app` itself (`hive/db/sql_scripts/massive_sync.sql:4881-4887`; part 04, Key
+Discovery 7).
 
 ---
 
@@ -455,26 +633,30 @@ Reputation data comes from the reputation_tracker schema (default
 
 - In-image build: `scripts/ci/build.sh` creates `/home/hivemind/.hivemind-venv`,
   generates version SQL for the bundled reputation_tracker and hafah (their
-  `generate_version_sql` scripts, handling both submodule and standalone-clone git
-  layouts), `pip install .`, sanity-imports `hive.signals`, and builds a wheel
-  (`scripts/ci/build.sh:8-45`).
+  `generate_version_sql` scripts, with the submodule's git dir from the superproject's
+  `.git/modules/`, from the submodule's own `.git`, or, in a tree without `.git`, a stub
+  holding the commit `.aidev-submodules` records; with none of them the build stops),
+  `pip install .`, sanity-imports `hive.signals`, and builds a wheel
+  (`scripts/ci/build.sh:8-61`).
 - OpenAPI version stamping: the builder rewrites `"version"` fields in
   `endpoint_schema.sql` / `hafah_openapi.sql` with `ARG API_VERSION`
-  (`Dockerfile:94-99`).
+  (`Dockerfile:97-102`).
 - PostgREST provenance: pinned `common-ci-configuration` image commit
-  (`Dockerfile:5-7`), which wraps upstream `postgrest/postgrest:v12.0.2` - matches
-  `README.md:397`'s "requires PostgREST version 12.0.2".
+  (`Dockerfile:5,11`), which wraps upstream `postgrest/postgrest:v12.0.2` - matches
+  `README.md:425`'s "requires PostgREST version 12.0.2".
 - Note (supply-chain shape, not a bug): the instance image `ADD`s three HAF helper
   scripts from `common-ci-configuration` at **`COMMON_CI_REF=develop`** by default
-  (`Dockerfile:13,111,157-160`), and `setup_postgres.sh:23-28` has a runtime `curl`
-  fallback for the role script, also defaulting to `develop`. Released images are
-  built by CI with pinned refs, but a manual `docker build` without
-  `--build-arg COMMON_CI_REF=...` pulls moving-target scripts.
+  (`Dockerfile:114,160-163`), and `setup_postgres.sh:23-28` has a runtime `curl`
+  fallback for the role script, also defaulting to `develop`. A manual `docker build`
+  without `--build-arg COMMON_CI_REF=...` pulls moving-target scripts.
 - CI (`.gitlab-ci.yml`): HAF image detection (section 4), `HAF_CI_MODE: "1"`, app
-  sync against a cached 5M-block HAF + injected mocks, Tavern smoketests
-  (bridge/condenser/follow/tags/database/negative patterns), benchmarking. The
+  sync against a cached 5M-block HAF + injected mocks, to block 5,000,024
+  (`.gitlab-ci.yml:453-458,603,608`), Tavern smoketests (a pattern suite per API, negative
+  suites for most, the REST suites `rest_api_*`, mock tests; `.gitlab-ci.yml:304-334`), run
+  by the `e2e_benchmark_on_postgrest` job of the `benchmark` stage; no job runs the
+  `.api-benchmark-script` the file defines (`.gitlab-ci.yml:372,957-959,1272-1274`). The
   repo's `haf_data_preparation` / `haf_app_testing` templates come from
-  common-ci-configuration (`.gitlab-ci.yml:20-25`).
+  common-ci-configuration (`.gitlab-ci.yml:46-51`).
 
 ---
 
@@ -482,31 +664,36 @@ Reputation data comes from the reputation_tracker schema (default
 
 The in-repo `README.md` and `CLAUDE.md` lag the code; verified discrepancies:
 
-| Doc claim | Reality at 1.28.6 |
+| Doc claim | Reality at 1.28.11 |
 |-----------|-------------------|
-| "haf/ - HAF project - Git submodule" (`README.md:108`), build steps `cd haf` (`README.md:176-181`) | No `haf` submodule/dir; HAF image found by CI, helper scripts fetched from common-ci-configuration (section 4) |
-| "Python 3.10" / "Python 3.10+ required" (`README.md:92,367`; `CLAUDE.md`) | `python_requires = >=3.12` (`setup.cfg:10`); image ships Python 3.14 (`Dockerfile:9`) |
-| "SqlAlchemy 1.4.49 is used" (`README.md:92`) | psycopg2 only (`hive/db/adapter.py:1-13`; no SQLAlchemy in `setup.cfg:11-22`) |
-| `hive server --http-server-port=8080 ...` (`README.md:656-658`) | `server` mode raises - PostgREST replaced it (`hive/conf.py:212-215`); use the container `server` command / `start_postgrest.sh` |
-| CLAUDE.md: "cli.py routes (sync, build_schema, status)" | Also `upgrade_schema` and `completion` (`hive/cli.py:84,46`) |
+| "haf/ - HAF project - Git submodule" (`README.md:110`), build steps `cd haf` (`README.md:178-183`) | No `haf` submodule/dir; HAF image found by CI, helper scripts fetched from common-ci-configuration (section 4) |
+| "Python 3.10" / "Python 3.10+ required" (`README.md:94,395`; `CLAUDE.md:18`) | `python_requires = >=3.14` (`setup.cfg:10`); image ships Python 3.14 (`Dockerfile:13`) |
+| "SqlAlchemy 1.4.49 is used" (`README.md:94`) | psycopg2 only (`hive/db/adapter.py:1-18`; no SQLAlchemy in `setup.cfg:11-22`) |
+| `hive server --http-server-port=8080 ...` (`README.md:694-696`) | `server` mode raises - PostgREST replaced it (`hive/conf.py:395-398`); use the container `server` command / `start_postgrest.sh` |
+| CLAUDE.md: "cli.py routes (sync, build_schema, status)" (`CLAUDE.md:196`) | Also `upgrade_schema` and `completion` (`hive/cli.py:135,97`) |
+| Both massive stages process "1000-block batches" (`README.md:52-62`) | MASSIVE_WITHOUT_INDEXES batches default to 10000 blocks, and an initial sync has no MASSIVE_WITH_INDEXES stage (section 8) |
+| A database without the table-upgrade record "runs the (idempotent) table upgrade" at its first `setup` (`README.md:333-339`) | A 1.28.6 or 1.28.8 database has no record, and that upgrade refuses it at its first statement when its `hive_accounts` holds rows: full resync (section 7.4) |
 
 (The repo CLAUDE.md is otherwise a decent orientation doc; its test-setup block
 numbers - reptracker to 4,999,979 before hivemind massive-sync end at 5,000,024 -
-match `README.md:618-649`.)
+match `README.md:656-687`.)
 
 ---
 
 ## 13. Cross-references & open threads for later parts
 
-- **HAF KB**: `app_next_iteration`/stages (part 03 there), managed index
-  registration, non-forking contexts, `operations_view`, query supervisor.
-  Newly-found gap: `hive.create_custom_json_type_index` (contrib note filed
-  2026-07-23).
+- **HAF KB**: `app_next_iteration`/stages, `_wait` and the block notifications, early
+  block processing, the application registry (part 03 there), managed index
+  registration, non-forking contexts, `operations_view`, query supervisor. The
+  custom_json index functions are in HAF KB part 04, section "1. Core tables (columns)"
+  (`hive.create_custom_json_type_index` deprecated since HAF 1.28.10; hivemind 1.28.11
+  calls none of them). HAF's app locks (`hive.acquire_app_block_processor_locks`,
+  `hive.try_acquire_app_install_lock`) have no HAF KB entry.
 - **hive-core KB**: operation semantics for everything part 04 will map
   (comment/vote/custom_json/delete_comment/... and the payout virtual ops).
 - Open threads: exact table set + views (part 02); `massive_sync.sql` internals +
   mocking (part 03); the 4 custom_json domains incl. community start block
-  37500000 rationale (part 04); per-method API verification incl. which of the 72
-  branches are real vs deprecation stubs (parts 05-07); notification cache +
+  37500000 rationale (part 04); per-method API verification incl. which of the 86
+  branches are real vs deprecation stubs, and the 32 REST endpoints (parts 05-07); notification cache +
   `prune_notification_cache` (parts 02/04); the `hive.*` namespace (`get_info`,
   `db_head_state`) and api_limits (part 07).

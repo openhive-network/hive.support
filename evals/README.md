@@ -11,7 +11,7 @@ difference is the KB's measured value, and every miss is a work item for the KB.
 | [hive-core.json](hive-core.json) | 41 protocol questions (14 held-out) | hived `1.28.11` |
 | [wax.json](wax.json) | 17 client-library questions (7 held-out) | wax `2.0.2` |
 | [haf.json](haf.json) | 27 indexing-framework questions (18 held-out) | HAF `1.28.11` |
-| [hivemind.json](hivemind.json) | 10 social-API questions | hivemind `1.28.6` |
+| [hivemind.json](hivemind.json) | 10 social-API questions | hivemind `1.28.11` |
 | `results/` | one report per run (`YYYY-MM-DD-<model>.md`) | |
 
 ## Item schema

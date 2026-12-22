@@ -1,83 +1,121 @@
 # Verification Report
 
 - Topic: `hivemind`
-- Pinned: `1.28.6` (`cab9e328bfd5bd9da2d228d68db75b07b7ae8f93`)
-- Run: 2026-08-01 (first full pass, pre-merge self-review of MR !25)
-- Method: 7 parallel subagents, one per findings part, each auditing every Code
-  References row (plus targeted spot-checks of load-bearing numeric claims:
-  the 41/13/21 schema counts, the 25-branch bridge router, the 17-op filter,
-  the x1e6 rshares scaling, the hardcoded reptracker refs, the -32602 code,
-  the cache headers, the dead-code claims) against the pinned worktree
-  `workspace/hivemind/cab9e328bf/`.
+- Pinned: `1.28.11` (`b3353882bb714566669902e0344a52ec3d878cff`)
+- Previous anchor: `1.28.6` (`cab9e328bfd5bd9da2d228d68db75b07b7ae8f93`)
+- Run: 2026-12-22
+- Method:
+  1. 1.28.6 is not an ancestor of 1.28.11 (merge base `4b03dd2441`, 1917 commits between the
+     tags; 1.28.10 is the same commit as 1.28.11): the release line was developed apart, so the
+     pass worked from the code diff, with commit messages as leads only. Line shift by script:
+     every citation into code that is byte-identical between the two tags was renumbered
+     mechanically (279 numbers of 167 ranges in 11 KB files) and checked.
+  2. A delta analysis of the code diff in eight areas (deployment, configuration and the HAF
+     context; schema; sync; operation semantics; the bridge API; the legacy namespaces and
+     search; serving; the REST endpoints) listed what each KB file had to change.
+  3. Rework per part, on Opus, from a worklist: ranges into changed code re-derived, citations
+     without an attributable file resolved, unparseable citations rewritten with their file, and
+     the text brought in line with the release (each change logged with old text, new text and
+     evidence; every "since" label checked at the 1.28.8 release and the 1.28.10 tag).
+  4. Independent audit per part, on Opus, with isolated inputs: citation slices that each carry
+     planted wrong rows, and content audits of the part's changes that each carry one planted
+     false claim. Every finding was checked by hand in the source before an edit.
+  5. The same rework for the reference layer, the hivemind rules, the evals, the research README
+     and the metadata, audited together as one change set with the findings fixes made while the
+     reference layer was reworked.
+  6. A final scan of every citation in the KB that resolves to hivemind, and of the hived and HAF
+     citations in the hivemind files, and a hand reading of the citations the scanner does not
+     parse.
+- Hivemind 1.28.11 runs on HAF 1.28.11 (`a3da4ba931`, the HAF KB's anchor), which embeds hived
+  1.28.11 (`523aafd5cd`, the hive-core KB's anchor), so protocol and HAF facts are
+  cross-referenced to those KBs. Findings part 08's hived citations moved from hived 1.28.7 to
+  1.28.11 in this pass. Version labels: "since 1.28.10" means absent at the 1.28.8 release and
+  present at 1.28.10 and 1.28.11 (hivemind has no 1.28.7 or 1.28.9 release); "since 1.28.8"
+  means absent at 1.28.6 and present at 1.28.8.
 
-## Summary
+## What changed 1.28.6 -> 1.28.11
 
-| Part | Rows | Confirmed | Drifted | Broken | Unparseable |
-|------|------|-----------|---------|--------|-------------|
-| 01 architecture-deployment | 58 | 51 | 4 | 3* | 0 |
-| 02 schema-data-model | 30 | 27 | 3 | 0 | 0 |
-| 03 sync-internals | 31 | 31 | 0 | 0 | 0 |
-| 04 operation-semantics | 28 | 24 | 4 | 0 | 0 |
-| 05 bridge-api | 22 | 18 | 4 | 0 | 0 |
-| 06 legacy-apis | 16 | 12 | 4 | 0 | 0 |
-| 07 serving-internals | 19 | 12 | 7 | 0 | 0 |
-| **Total** | **204** | **175** | **26** | **3*** | **0** |
+1172 files (+190257/-49991), most of them tests. The areas that changed KB text:
 
-\* The 3 "broken" rows are part 01's **deliberate stale-docs table** (section
-12: repo README claims SQLAlchemy / Python 3.10 / `hive server` vs code
-reality). The auditor verified that the README really makes those claims and
-that the code really contradicts them - i.e. it confirmed exactly what those
-rows document. No findings content is contradicted by source anywhere.
+| Area | What the KB now says | Parts |
+|------|----------------------|-------|
+| Account ids and upgrades | `hive_accounts.id` is HAF's account id and -1 means "no account" (it was 0); a database created by 1.28.6 or 1.28.8 that holds accounts is refused by the upgrade ("a full resync is required"); `hive sync` refuses a database whose recorded table schema is behind (since 1.28.10) | 01, 02, 03, 04, 05, 06, 08 |
+| Sync | two stage sets (initial sync and catch-up, 2,000,000-block threshold); pipelined massive sync (Stage A and Stage B beside the next batch); per-phase replay markers on LOGGED side tables; the HAF context advance committed with the block's work; WAL safety off on an initial sync only; tables kept LOGGED; foreign keys dropped on a catch-up only far from the head; a reordered finalization (since 1.28.10) | 01, 02, 03 |
+| Operation semantics | votes and payouts folded per block onto the post version live at the block's end; follows read from the batch staging; reblogs keep the first create after the last delete; a community moderation log; notification scoring deferred during a first sync and rescored, reputation-scored types 11-16; mentions per block (since 1.28.10) | 02, 04 |
+| Bridge API | 36 methods (25 at 1.28.6): the vote-free `_v2` forms, `get_posts`, `list_votes`, `query_json_metadata`, the moderation-log methods; `get_discussion` capped at 4000 posts; new parameters (since 1.28.10) | 05 |
+| Legacy namespaces | five vote presentations; `database_api.find_comments` in request order; the routers' dotted method names (since 1.28.10) | 06 |
+| Serving and search | 32 REST GET endpoints (2 at 1.28.6, 5 at 1.28.8), 21 of them wrappers over JSON-RPC methods; Cache-Control by `to-block`; `find_similar`, keyset paging and the 1.28.11 query compiler (since 1.28.10) | 01, 07 |
 
-**Zero genuine broken citations.** All 26 "drifted" rows were range-precision
-issues, not content errors. 18 were fixed in the same commit as this report;
-8 are accepted block-range conventions (below).
+## Per-part results
 
-## Fixes applied (18 rows)
+"Ranges" is the number of cited line ranges in the part that the final scan resolves to hivemind
+(and, for part 08, to hived and HAF), all unchanged at 1.28.11. "Re-derived" counts the rows of
+the rework log marked re-derive, resolve or fix. "Content changes" counts the rework's logged
+changes of text. "Planted" counts the planted wrong rows and planted false claims the audit
+caught. "Fixed after audit" counts the points checked by hand and corrected after the part's
+audit, while the reference layer was reworked, or after the reference-layer audit.
 
-| Part | Row | Change |
-|------|-----|--------|
-| 02 | Notification snowflake | `utility_functions.sql:101-149` -> `101-153` (inverse fn end) |
-| 02 | Muted-reasons bitmask | `muted_reasons_operations.sql:10-46` -> `10-77` (encode fn body) |
-| 02 | View-deps helper | `postgres_handle_view_changes.sql:8-45` -> `8-36` (the described quirk only) |
-| 04 | Batch post fns | `hive_post_operations.sql:555-990` -> `416-990` (include `process_root_posts_batch` at 416) |
-| 05 | Ranked dispatch | `bridge_api_get_ranked_posts.sql:15-97` -> `15-86` (was past EOF) |
-| 05 | Ranked sort fns (x2 sites) | `get_ranked_posts.sql:5-2297` -> `5-2383` (2297 was the LAST fn's start) |
-| 05 | Account posts fns | `get_account_posts.sql:2-482` -> `2-569` (same start-vs-end slip) |
-| 05 | Unread notifications (x2 sites) | `:15-52` -> `15-51` (off-by-one past EOF) |
-| 06 | Condenser/follow/database routers (4 sites each x2 places) | `2-66`/`67-99`/`211-235` -> `2-64`/`67-97`/`211-233` (trailing blank + next DROP trimmed) |
-| 06 | Author-before-date | `:19-108` -> `19-112` |
-| 07 | Raise base | `exceptions.sql:39-90` -> `39-62` |
-| 07 | Method-not-found (x2 sites) | `:90-114` -> `90-112` |
-| 07 | OpenAPI dynamic home() (x2 sites) | `endpoint_schema.sql:1-39,445` -> `1-453` (whole mechanism) |
-| 07 | REST ops endpoint | `:149-213` -> `149-215` |
-| 07 | Query preprocessor | `:1-176` -> `1-173` |
-| 07 | Notification rendering | `:11-117` -> `11-27,52-117` |
+| Part | Ranges | Re-derived | Content changes | Planted (rows, claims) | Fixed after audit | KB commit |
+|------|--------|------------|-----------------|------------------------|-------------------|-----------|
+| 01 architecture-deployment | 227 | 52 | 70 | 4/4, 2/2 | 16 | `a0a998cc2`, `8ed98075d` |
+| 02 schema-data-model | 217 | 59 | 31 | 4/4, 1/1 | 10 | `5df949aeb`, `8ed98075d` |
+| 03 sync-internals | 270 | 95 | 73 | 6/6, 2/2 | 13 | `eb2f214a3` |
+| 04 operation-semantics | 166 | 43 | 46 | 4/4, 2/2 | 12 | `3dcaeb1c2`, `8ed98075d` |
+| 05 bridge-api | 81 | 21 | 38 | 4/4, 1/1 | 6 | `db284e75c`, `8ed98075d` |
+| 06 legacy-apis | 77 | 16 | 18 | 4/4, 1/1 | 4 | `16f7b5ae3`, `8ed98075d` |
+| 07 serving-internals | 111 | 21 | 37 | 4/4, 2/2 | 11 | `b86646436`, `8ed98075d` |
+| 08 l1-consistency | 94 | 14 | 19 | 4/4, 1/1 | 5 | `61eda3960` |
+| Reference layer, rules, evals, research README (10 files) and metadata | 173 | 38 | 274 | 4/4, 5/5 | 14 | `8ed98075d` |
 
-## Accepted imprecisions (8 rows, left as-is)
+The mechanical line shift is `e422e48cf`. Per-change logs, audit rows and audit outputs are kept
+with the producer's notes.
 
-Block-range convention: these ranges deliberately include adjacent context
-(constants, comments, echo lines, or a caller/wrapper) that is part of the
-described construct.
+## Errors older than 1.28.11
 
-| Part | Row | Note |
-|------|-----|------|
-| 01 | `haf_functions.py:16-21` (stage array) | line 16 is `LIMIT_FOR_PROCESSED_BLOCKS = 1000` - the batch size the row describes |
-| 01 | `home.sql:34-43` (no-params whitelist) | 34-35/40-43 are the comment + IF/raise wrapping the 36-39 list |
-| 01 | `install_app.sh:76-78` and `80-82` (grants) | include the echo lines announcing the grants |
-| 04 | `massive_sync.sql:1732-2231` (community dispatch) | intentionally spans `process_community_op` + the `process_community_from_staging` wrapper ("dispatch + phases") |
-| 04 | `hafapp_api.sql:54-508` (follow machine) | ends at the fn boundary (next fn at 509) |
-| 04 | `community.sql:84-171` | spans the two adjacent role/registration functions the row describes |
-| 04 | `update_posts_rshares.sql:1-96` | whole-file cite (file holds the fn + variants) |
+Some corrections were not caused by the release: the reworks and audits found text that was
+already wrong at 1.28.6, among them: the healthcheck reads the context's `last_active_at` (set on
+every HAF loop call) and compares with ">="; `Db.set_max_connections` never refuses to start;
+foreign keys exist on 5 tables and the canonical post record has 62 fields; the trending time
+divisor is 240000; the deleted-post error carries no fabricated hived payload and the
+`assert_hash` values are shared between wrappers; a float with a fractional part is rejected,
+not floored; `get_profiles` raises for a missing account and reads profile metadata from one
+source; `get_follow_list` has no working default `follow_type`; `rep_log10` clamps at 25 below
+10^9 and takes its logarithm from the first four significant digits; the `active_votes`
+presentation returns a numeric percent; `condenser_api.get_trending_tags` without `params` is
+refused; HAF enters a stage when the distance reaches its threshold (">="); the view-dependency
+helpers and `propagate_muted_parent_for_batch` are never called; deleting a post removes only its
+author's feed-cache row; a weight-0 vote has rshares 0 only from HF14 on and the pre-HF20 vote
+path returns early on a maximum payout time only from HF12; real-op timestamps are the previous
+block's time, not a fixed 3 s before their block.
 
-(Part 07's `get_profiles.sql:29-67` was also flagged; the range is correct -
-it covers both the field set (29-42) and the missing-account entries (48-60)
-named in the Purpose column.)
+## Final scan
 
-## Auditor-summary corrections
+- 12 KB files carry 1387 line ranges into hivemind. At 1.28.11: 1387 unchanged and attributed
+  to one file; 0 broken; 0 unparseable or unattributed. Findings part 08 also carries 26 ranges
+  into hived, which resolve at the hive-core anchor `523aafd5cd`, and 3 into HAF, which resolve
+  at the HAF anchor `a3da4ba931`.
+- Read by hand at 1.28.11 (files the scanner does not parse): 64 citations into `Dockerfile`
+  (25), `README.md` and `hive/db/sql_scripts/postgrest/README.md` (20),
+  `docker/hivemind_nginx.conf.template` (9), `rewrite_rules.conf` (5), `setup.cfg` (4) and
+  `.gitmodules` (1); all correct, two given their full path.
 
-Two subagents' one-line summaries miscounted their own tables (part 05 said
-"19 confirmed, 3 drifted" for a table with 18/4; part 07 said "4 confirmed,
-10 drifted" for a table with 12/7 including spot-checks). The Summary table
-above is recounted from the per-row classifications, which are consistent
-with the quoted evidence.
+## Limits
+
+- The scan proves that each citation points at the same code it pointed at, or at re-derived
+  code, not that the sentence around it is true. Content rests on the per-part reworks and audits;
+  an audit is a check, not a proof.
+- Nothing in this pass was run on a node or a database; behavior claims come from reading the
+  1.28.11 source and its tests, and, for "since" labels, the 1.28.6 and 1.28.8 sources and the
+  1.28.10 tag. Statements that rest on PostgreSQL or PostgREST semantics are labelled inferred.
+- The HAF 1.28.11 pairing rests on the release line (haf_api_node 1.28.11 runs every image at
+  1.28.11); nothing in the hivemind tree names a HAF release. "PostgREST v12.0.2" rests on the
+  repository's README and the pinned image's Dockerfile as read in the 1.28.6 pass.
+- Open after this pass: which `home` overload PostgREST runs for `GET /` after the rewriter turns
+  it into a POST.
+
+## Bottom line
+
+The hivemind KB is re-anchored to `1.28.11` (`b3353882bb`). Every citation into hivemind, and the
+hived and HAF citations of the hivemind files, resolves at its anchor; all eight findings parts and
+the reference layer were reworked and independently audited on Opus, and every planted error was
+caught.

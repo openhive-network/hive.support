@@ -49,7 +49,7 @@ app (`reference/haf/apps.md`), forks & reversibility (`reference/haf/forks.md`),
 (`reference/haf/filtering.md`).
 
 **Using Hivemind** (the social API: posts, follows, communities, notifications)?
-Start at `reference/hivemind/README.md` (anchored to hivemind `1.28.6`):
+Start at `reference/hivemind/README.md` (anchored to hivemind `1.28.11`):
 architecture & deployment (`reference/hivemind/architecture.md`), schema
 (`reference/hivemind/schema.md`), sync internals (`reference/hivemind/sync.md`),
 operation semantics (`reference/hivemind/operations.md`), API methods
@@ -208,18 +208,18 @@ own surface (SQL indexing + the app framework).
 
 ### Hivemind (Complete)
 8-part source-level analysis of the Hivemind social API layer, completed 2026-08-02.
-Anchored to hivemind `1.28.6` (`cab9e328bf`, tag == master == release/1.28.6), which paired
-with HAF `1.28.6` (the HAF KB's anchor before its 1.28.11 pass). Documents hivemind's own surface (the Python
+Anchored to hivemind `1.28.11` (`b3353882bb`, the same commit as 1.28.10), re-anchored 2026-12-22 from
+`1.28.6`; it pairs with HAF `1.28.11` (`a3da4ba931`), the HAF KB's anchor. Documents hivemind's own surface (the Python
 indexer, the `hivemind_app` schema, and the PL/pgSQL + PostgREST API); protocol and HAF
 mechanics are cross-referenced, not re-derived.
 
 | Part | Focus |
 |------|-------|
 | 01 | Architecture & deployment (indexer + PostgREST/rewriter serving; images; roles; HAF context) |
-| 02 | Schema & data model (21 core + staging tables, views, canonical post record, 41 HAF-managed indexes) |
+| 02 | Schema & data model (23 core + staging tables, views, canonical post record, 46 HAF-managed indexes) |
 | 03 | Sync internals (massive/live pipelines, two-counter model, crash-safety matrix, fills) |
 | 04 | Operation semantics (17-op map, follow machine, community gating, payout mirroring, notifications) |
-| 05 | Bridge API (25 methods; validator; the bridge post object; ranked-posts matrix) |
+| 05 | Bridge API (36 methods; validator; the bridge post object; ranked-posts matrix) |
 | 06 | Legacy namespaces (condenser/follow/tags/database - delegations, stubs, object differences) |
 | 07 | Serving internals (error contract, utility belt, REST + dynamic OpenAPI, search/BM25, hive.*) |
 | 08 | L1 consistency cross-check vs hive-core (re-derived protocol assumptions verified; treasury-accounts gap, legacy deviations) |
