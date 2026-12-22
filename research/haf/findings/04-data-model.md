@@ -50,9 +50,15 @@ transactions.
 ### `hafd.operations` (`irreversible_blocks.sql:103-112`)
 
 - `id BIGINT` - **encoded `|| 32b block_num | 32b seq ||`** (`irreversible_blocks.sql:104`), so
-  operation id sorts by block then position and embeds the block number.
+  operation id sorts by block then position and embeds the block number. Decode it with
+  `hafd.operation_id_to_block_num(id)` and `hafd.operation_id_to_pos(id)`, build one with
+  `hafd.operation_id(block_num, pos)` (`types/operation/operation_id.sql:3`, `:8`, `:14`); the views
+  compute their `block_num` from the id (`blocks_views_for_contexts.sql:526`).
 - `trx_in_block`, `op_type_id` (-> `operation_types`), `op_pos`, `body_value JSONB`
-  (`irreversible_blocks.sql:109` - the operation body as JSON), `custom_json_type_id`.
+  (`irreversible_blocks.sql:109` - the operation body as JSON), `custom_json_type_id`. There is no
+  binary body column; `operations_view` and `operations_view_extended` add `body` =
+  `{"type": <the operation_types name without the hive::protocol:: prefix>, "value": body_value}`
+  next to `body_value` (`blocks_views_for_contexts.sql:531-532`, `:615-616`).
 - Since 1.28.10 `op_pos` is not unique within a transaction. hived reports each effective RC
   delegation sent as an "rc" `custom_json` (from HF26 on, so on mainnet before HF29 too) as an
   operation 37, `delegate_rc_operation` (hive-core Part 04, section "1.6 Custom Operation
@@ -64,6 +70,26 @@ transactions.
   rows, so the later operations of such a block get higher ids than in a database synced by
   1.28.6. `hive.get_block_from_views` rebuilds each transaction from the first row of each
   `op_pos`, unless `_include_virtual` (`api_helpers/block_api_support.sql:99-124`).
+- **Per-type indexes, requested by apps.** HAF creates no index on `custom_json_type_id` by default
+  (comment `custom_json_type_schema_update.sql:39-41`); for operation types it creates one general
+  index, `hive_operations_op_type_id_block_num` on `(op_type_id, block number)`
+  (`irreversible_blocks.sql:206`). An app requests a partial index on `hafd.operations`, keyed on
+  block number, for its context:
+  `hive.register_custom_json_type_index(context, ARRAY['follow', ...])` for custom_json ids
+  (`custom_json_type_schema_update.sql:271-284`; registered once every requested id has a row in
+  `hafd.custom_json_types`, i.e. hived has met it in a block; a context has one such request, and
+  the index of a previous set is released once the new one exists) and, since 1.28.10,
+  `hive.register_op_type_partial_index(context, ARRAY[op_type_ids])` for operation types
+  (`custom_json_type_schema_update.sql:361-373`; much smaller than the general index for an app
+  that reads a few types over block ranges, comment `custom_json_type_schema_update.sql:361-363`;
+  contexts requesting the same set share one index). Both go through
+  `hive.register_index_dependency`, so hived builds the index itself (part 06, section
+  "Index & constraint management (`indexes_controler.h`)"). The planner uses such a partial index
+  only when the query's id condition is provable at plan time: write the ids as literals
+  (`custom_json_type_id IN (2, 5)`, comment `custom_json_type_schema_update.sql:46-48`). The older
+  `hive.create_custom_json_type_index(ARRAY[...])` and `hive.create_op_type_partial_index(...)` are
+  deprecated since 1.28.10 and raise a WARNING (`custom_json_type_schema_update.sql:50`,
+  `custom_json_type_schema_update.sql:423-429`).
 
 ### Catalog + status tables
 
@@ -130,7 +156,10 @@ sql_serializer fills the table without the SQL function: it computes the same se
 `operation_get_owner_impacted_accounts`, which runs the visitor the SQL function runs
 (`src/sql_serializer/accounts_collector.cpp:19`; `shared_lib/utilities.cpp:61`), and writes one
 row per impacted account: `account_id`, `transacting_account_id`, `account_op_seq_no` (a
-per-account counter), `operation_id`, `op_type_id` (`irreversible_blocks.sql:141-150`;
+per-account counter that hived increments for every operation impacting the account, also when no
+row is written for it, `src/sql_serializer/accounts_collector.cpp:125-155`; the serializer runs it
+for every operation before the filter's verdict, `src/sql_serializer/sql_serializer.cpp:807-809`,
+so on a filtered node the stored values keep the unfiltered numbering and can have gaps), `operation_id`, `op_type_id` (`irreversible_blocks.sql:141-150`;
 `src/sql_serializer/accounts_collector.cpp:141-155`), with `psql-enable-account-operations-dump`
 on (the default, `src/sql_serializer/sql_serializer.cpp:1066`) and, on a filtered node, only for
 tracked accounts (part 07, section "Application during indexing"). This is HAF's

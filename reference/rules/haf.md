@@ -1,6 +1,6 @@
 # Rules: haf (indexing framework)
 Anchor: HAF 1.28.11 (a3da4ba931f192194de9af0f42117f4dc79766ba), which embeds hived 1.28.11 (523aafd5cd), the hive-core KB's anchor: protocol facts are cross-referenced to that KB by part and section. Source paths are HAF-repo-relative (the KB cites most of them relative to src/hive_fork_manager/); "confirmed in worktree" marks citations verified in workspace/haf/a3da4ba931/ beyond the KB text.
-Each rule is derived from the cited hive.support KB sections (reference/haf/*, research/haf/findings/01-07, contrib/haf/2026-07-23) and is meant to be checked in code review of a HAF app.
+Each rule is derived from the cited hive.support KB sections (reference/haf/*, research/haf/findings/01-07) and is meant to be checked in code review of a HAF app.
 
 ## HAF-001: Read chain data only through the context's views
 

@@ -58,7 +58,7 @@ Each block-derived table has `hafd.X` (irreversible) + `hafd.X_reversible` (fork
 | `hafd.blocks` | `num`, `hash`, `prev`, producer, merkle root + **per-block DGPO** (supplies, vesting fund, interest) | `irreversible_blocks.sql:7` |
 | `hafd.transactions` | `block_num`, `trx_in_block`, `trx_hash`, `ref_block_*`, `expiration`, `signature`, `rc_cost` (since 1.28.8) | `irreversible_blocks.sql:63` |
 | `hafd.transactions_multisig` | `(trx_hash, signature)` | `irreversible_blocks.sql:79` |
-| `hafd.operations` | `id` (= `\|32b block\|32b seq\|`), `op_type_id`, `op_pos`, `body_value` JSONB | `irreversible_blocks.sql:103` |
+| `hafd.operations` | `id` (= `\|32b block\|32b seq\|`), `trx_in_block`, `op_type_id`, `op_pos`, `body_value` JSONB, `custom_json_type_id` | `irreversible_blocks.sql:103` |
 | `hafd.operation_types` | `id`, `name`, `is_virtual` (the 93-op catalog) | `irreversible_blocks.sql:87` |
 | `hafd.custom_json_types` | `id`, `custom_json_id` | `irreversible_blocks.sql:96` |
 | `hafd.applied_hardforks` | `hardfork_num`, `block_num`, `hardfork_vop_id` | `irreversible_blocks.sql:116` |
@@ -72,6 +72,17 @@ Reversible mirrors (carry `fork_id`): `reversible_blocks.sql:1`,`:14`,`:28`,`:42
 - `hafd.blocks`: `dhf_interval_ledger` holds the DGPO's `init_hbd_supply`; since 1.28.8 the serializer
   derives `total_reward_fund_hive`, the reward fund's balance before HF17 and 0 from HF17 on
   (`src/sql_serializer/sql_serializer.cpp:864-869`, `:894`).
+- `hafd.operations`: decode `id` with `hafd.operation_id_to_block_num(id)` and
+  `hafd.operation_id_to_pos(id)`, build it with `hafd.operation_id(block_num, pos)`
+  (`types/operation/operation_id.sql:3`, `:8`, `:14`); there is no binary body column, and the
+  operations views add `body` = `{"type", "value"}` next to `body_value`
+  (`blocks_views_for_contexts.sql:531-532`).
+- Per-type indexes: none on `custom_json_type_id` by default, and for operation types only the
+  general index on `(op_type_id, block number)` (`irreversible_blocks.sql:206`); an app requests a
+  partial index on `hafd.operations` for its context with `hive.register_custom_json_type_index(context, ids)` or, since 1.28.10,
+  `hive.register_op_type_partial_index(context, op_type_ids)`, and hived builds it
+  (`custom_json_type_schema_update.sql:271-284`, `:361-373`; the older `create_*` functions are
+  deprecated since 1.28.10; `findings/04-data-model.md`, section "1. Core tables (columns)").
 - `hafd.transactions.rc_cost` (`irreversible_blocks.sql:71`): the RC cost hived computed for the
   transaction while applying its block, NULL for blocks before HF20
   (`src/sql_serializer/sql_serializer.cpp:945`, `:959`; hive-core Part 15,
@@ -83,6 +94,10 @@ Reversible mirrors (carry `fork_id`): `reversible_blocks.sql:1`,`:14`,`:28`,`:42
   `trx_in_block` and `op_pos`, so `op_pos` is not unique within a transaction
   (`src/sql_serializer/sql_serializer.cpp:806`, `:832-842`; hive-core Part 02,
   section "RC Delegation Operation").
+- `hafd.account_operations.account_op_seq_no` counts every operation impacting the account, also
+  those for which no row is written, so on a filtered node the stored values can have gaps
+  (`src/sql_serializer/accounts_collector.cpp:125-155`; `findings/04-data-model.md`, section
+  "3. Impacted accounts & account-operations").
 - `hafd.account_operations`: since 1.28.10 a new database creates it range-partitioned by `account_id`
   (rows in the default partition `hafd.account_operations_default` until the reorder of hived's first
   post-replay index restore attaches sorted ranges; its foreign keys only on PostgreSQL 18 and later),

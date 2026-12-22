@@ -2,7 +2,7 @@
 
 How HAF reverts an app's derived data on a fork switch, with no app-side fork code. Deep
 detail: `findings/05-forks-reversibility.md`. Paths relative to
-`src/hive_fork_manager/context_rewind/`; `hived_api.sql` is in `src/hive_fork_manager/`.
+`src/hive_fork_manager/context_rewind/`; `hived_api.sql` and `app_api.sql` are in `src/hive_fork_manager/`.
 
 Applies only to **forking** contexts: non-forking/lite contexts get no capture triggers
 (since 1.28.10 also when a table is registered while the context is attached) and are never
@@ -11,7 +11,12 @@ rewound; in the full schema their tables still get the shadow table and revert f
 
 ## The undo log (set up at `app_register_table`)
 
-Per registered table, HAF creates:
+`app_register_table` adds a `hive_rowid` column (outside the lite schema) and makes the table
+inherit the context's base table; DDL event triggers then run `hive.register_table` for every table that inherits it, so a
+`CREATE TABLE ... INHERITS (<schema>.<context>)` is registered too, without that call
+(`app_api.sql:527-556`; `event_triggers.sql:188-224`; `findings/05-forks-reversibility.md`,
+section "2. Registration: shadow table + triggers + revert functions"). Per registered table, HAF
+creates:
 
 | Thing | What | File |
 |-------|------|------|

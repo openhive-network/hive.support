@@ -180,6 +180,11 @@ sync above the threshold and never in live sync.
 
 ## 7. Supporting machinery
 
+- Pruning - `psql-prune-blocks` (default 0, off) is the number of recent blocks to keep; older
+  processed blocks are pruned (`sql_serializer.cpp:1076`). The serializer passes it to
+  `hive.connect` at start (`sql_serializer.cpp:597-604`), which refuses to start a database that
+  is already pruned with 0, as non-pruned (`src/hive_fork_manager/hived_api.sql:765-766`): the pruned rows are gone, so
+  full history needs a new database and a full sync.
 - `accounts_collector` / `all_accounts_dumper` - collect each operation's new accounts and
   `account_operations` rows (with each account's operation counter) into the cache
   (`accounts_collector.cpp:115-156`) / with `psql-first-block` > 1, dump every account of
@@ -195,8 +200,8 @@ sync above the threshold and never in live sync.
   the two tables, or of every `hafd` table at a pruning multiple of 500,000, with no lock
   timeout. Application shadow tables are vacuumed by the application loop
   (`hive.app_perform_maintenance`; part 03, section "The stages state machine"); since they live
-  in `hafd` (`context_rewind/register_table.sql:123`), the pruning `VACUUM FULL` reaches them too
-  (`hived_api.sql:1195-1203`).
+  in `hafd` (`src/hive_fork_manager/context_rewind/register_table.sql:123`), the pruning `VACUUM FULL`
+  reaches them too (`src/hive_fork_manager/hived_api.sql:1195-1203`).
 - `blockchain_data_filter` / `filter_collector` - operation/account filtering of what gets
   indexed (part 07).
 - `end_massive_sync_processor` - once all of a batch is committed, commits

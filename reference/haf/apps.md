@@ -33,6 +33,7 @@ END LOOP;
 | `app_context_set_forking` / `_non_forking` | toggle fork rewind | `app_api.sql:429`,`:374` |
 | `app_get_irreversible_block(context)` | the context's irreversible block if it is forking, else the top block of `hafd.blocks` | `app_api.sql:584` (`:570` is the zero-argument overload returning `hafd.hive_state.consistent_block`; since 1.28.10 it returns 0 while that table has no row) |
 | `app_reset_data` / `app_remove_context` | wipe / delete (`app_reset_data(name)` removes the context if it exists, then drops the schema named like the context, `CASCADE`, whether or not that is the context's own schema, `app_api.sql:116-128`); since 1.28.8 removing a context also takes it out of its registered application, unregistering the application when it was its last context | `app_api.sql:116`,`:92` |
+| `register_custom_json_type_index(context, ids)` / `register_op_type_partial_index(context, op_type_ids)` | request a partial index on `hafd.operations`, keyed on block number, for the context's custom_json ids / operation types (the latter since 1.28.10); hived builds it; write the ids as literals in queries so the planner can use it (the `create_*` variants are deprecated since 1.28.10) | `custom_json_type_schema_update.sql:284`,`:373` |
 | `app_register(name, contexts, ...)` / `app_add_dependency(name, depends_on)` / `app_pause` / `app_resume` | optional application registry (since 1.28.8): a named group of contexts; a dependent app is never given a block its dependency has not committed (unless the caller passes its own `_block_limit`); pause / resume block delivery while the loop keeps running | `app_registry.sql:16`,`:172`,`:230`,`:245` |
 
 ## Stages (auto-scaling batches)
@@ -41,7 +42,8 @@ END LOOP;
 processing_alarm_threshold)` (`application_loop/stages.sql:8`). An app supplies an array;
 `app_next_iteration` picks the stage by distance-to-head, so batch size scales automatically:
 
-- far behind -> a big-batch stage (e.g. `hive.stage('MASSIVE',2,100)` = 100 blocks),
+- far behind -> a big-batch stage (e.g. `hive.stage('MASSIVE',2,100)` = 100 blocks; `hive.stage`
+  defaults the alarm threshold to `'5 seconds'`, `application_loop/stages_functions.sql:124-128`),
 - at head -> `hafd.live_stage()` = `('live',0,1,'3s')` (one block).
 
 A context created without stages (the `app_create_context` overload without `_stages`) gets

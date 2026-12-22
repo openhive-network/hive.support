@@ -143,11 +143,11 @@ the mechanism), check the rules, verify with the recipe. Paths starting with `re
 
 ## T14: Index app custom_json in HAF (custom_json type index)
 
-- Read: `haf/schema.md` (Core tables: operations columns) -> `haf/filtering.md` ->
-  `contrib/haf/2026-07-23-expand-custom-json-type-index.md` (pending addition:
-  `hafd.custom_json_types`, `custom_json_type_id`, `hive.create_custom_json_type_index`, deprecated
-  since 1.28.10 for `hive.register_custom_json_type_index`) ->
-  `hivemind/operations.md` (The op filter: how hivemind uses it)
+- Read: `haf/schema.md` (Core tables: operations columns, per-type indexes) -> `haf/apps.md` (App
+  API: `hive.register_custom_json_type_index`; the older `hive.create_custom_json_type_index` is
+  deprecated since 1.28.10) -> `research/haf/findings/04-data-model.md` (1. Core tables (columns):
+  per-type indexes) -> `haf/filtering.md` -> `hivemind/operations.md` (The op filter: how hivemind
+  uses it)
 - Rules: HAF-001, HAF-004 (`rules/haf.md`); HM-006 (`rules/hivemind.md`)
 - Verify: `verify.md` section 7
 

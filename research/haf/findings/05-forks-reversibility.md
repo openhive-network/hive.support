@@ -30,9 +30,14 @@ tables and revert functions; section 2).
 
 ## 2. Registration: shadow table + triggers + revert functions
 
-`app_register_table` (part 03) wires three things per app table (`register_table.sql`,
-`triggers.sql`) in the full schema; the lite schema creates none of them
-(`register_table.sql:233-271`):
+`app_register_table` (part 03) adds a `hive_rowid` column (outside the lite schema,
+`app_api.sql:539-546`) and makes the table inherit the
+context's base table `<schema>.<context>` (`app_api.sql:527-556`); DDL event triggers on
+`CREATE TABLE` and `ALTER TABLE` then run `hive.register_table` for every table that inherits a
+context's base table (`context_rewind/event_triggers.sql:77-117`, `:188-209`, `:212-224`), so a
+`CREATE TABLE ... INHERITS (<schema>.<context>)` is registered with no `app_register_table` call.
+`hive.register_table` wires three things per app table (`register_table.sql`, `triggers.sql`) in
+the full schema; the lite schema creates none of them (`register_table.sql:233-271`):
 
 ### Shadow table (the undo log) - `create_shadow_table`
 

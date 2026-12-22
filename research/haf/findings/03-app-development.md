@@ -153,14 +153,15 @@ Stages let one app process **fast when behind, carefully when live**.
 | `name` | stage name |
 | `min_head_block_distance` | minimum distance-to-head at which this stage applies |
 | `blocks_limit_in_group` | max blocks returned per iteration in this stage |
-| `processing_alarm_threshold` | warn (a `SLOW_PROCESSING` context event) when the time since the previous `app_next_iteration` call reaches it; since 1.28.8 only with `_wait` (`application_loop/loop.sql:428-439`) |
+| `processing_alarm_threshold` | warn (a `SLOW_PROCESSING` context event) when the time since the previous `app_next_iteration` call reaches it; since 1.28.8 only with `_wait` (`application_loop/loop.sql:428-439`). Inferred from the code and PostgreSQL semantics, not run: the time is measured with `NOW()`, the start time of the transaction the call runs in (`application_loop/loop.sql:313`, `:351-358`); the test `__lead_context_state IS NOT NULL` (`application_loop/loop.sql:434`) holds for a composite only when all its fields are set, while `last_shadow_vacuum_block` stays NULL until the first live-sync shadow vacuum (`application_loop/loop.sql:246-275`), so the alarm cannot fire before that and never on the lite schema |
 
 Built-ins: `hafd.live_stage()` = `('live', 0, 1, '3 seconds')` (`application_loop/stages.sql:15`) -
 at head, **one block at a time**; `hafd.wait_for_haf_stage()` = distance `INT_MAX`
 (`application_loop/stages.sql:26`) - park until HAF has data. An app supplies an **array** of
 stages (`hafd.application_stages`, `application_loop/stages.sql:42`); the example
 uses `ARRAY[ hive.stage('MASSIVE',2,100), hafd.live_stage() ]` - i.e. when >= 2 blocks
-behind, batch up to 100 blocks; once at head, 1 block per iteration.
+behind, batch up to 100 blocks; once at head, 1 block per iteration. `hive.stage(name, distance, limit)` defaults
+`processing_alarm_threshold` to `'5 seconds'` (`application_loop/stages_functions.sql:124-128`).
 
 While HAF is not ready for the group, `app_next_iteration` parks it in `wait_for_haf` and returns
 NULL (after 0.5 s with `_wait`; `application_loop/loop.sql:399-411`); the helpers behind

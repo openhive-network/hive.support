@@ -66,8 +66,8 @@
       ],
       "evidence": {
         "kb": [
-          "contrib/haf/2026-07-23-expand-custom-json-type-index.md (Description)",
-          "contrib/haf/2026-07-23-expand-custom-json-type-index.md (Evidence)",
+          "reference/haf/apps.md (App API)",
+          "reference/haf/schema.md (Core tables (irreversible / reversible pairs))",
           "research/haf/findings/04-data-model.md (1. Core tables (columns))"
         ],
         "source": [
@@ -287,7 +287,10 @@
         "Accounts outside the tracked ranges are not written to hafd.accounts."
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "reference/haf/filtering.md (How it applies)",
+          "research/haf/findings/07-filtering.md (4. Application during indexing)"
+        ],
         "source": [
           "src/sql_serializer/blockchain_data_filter.cpp:11-32",
           "src/sql_serializer/filter_collector.cpp:9-39",
@@ -319,7 +322,10 @@
         "account_op_seq_no is one global sequence shared by all accounts."
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "research/haf/findings/04-data-model.md (3. Impacted accounts & account-operations)",
+          "reference/haf/schema.md (Core tables (irreversible / reversible pairs))"
+        ],
         "source": [
           "src/sql_serializer/include/hive/plugins/sql_serializer/sql_serializer_objects.hpp:283-288",
           "src/sql_serializer/accounts_collector.cpp:125-156",
@@ -407,7 +413,10 @@
         "Exceeding the processing alarm threshold aborts the iteration with an exception."
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "reference/haf/apps.md (Stages (auto-scaling batches))",
+          "research/haf/findings/03-app-development.md (4. The stages state machine)"
+        ],
         "source": [
           "src/hive_fork_manager/application_loop/stages.sql:4-24",
           "src/hive_fork_manager/types/operation/compatibility_with_old_haf_apps.sql:9-18",
@@ -435,7 +444,10 @@
         "The type in body keeps the 'hive::protocol::' prefix (for example hive::protocol::transfer_operation)."
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "research/haf/findings/04-data-model.md (1. Core tables (columns))",
+          "reference/haf/schema.md (Core tables (irreversible / reversible pairs))"
+        ],
         "source": [
           "src/hive_fork_manager/irreversible_blocks.sql:103-112",
           "src/sql_serializer/tables_descriptions.cpp:85-102",
@@ -459,7 +471,9 @@
         "Pruning only hides old rows from the views, so switching it off makes them visible again."
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "research/haf/findings/06-indexing-internals.md (7. Supporting machinery)"
+        ],
         "source": [
           "src/sql_serializer/sql_serializer.cpp:1076",
           "src/sql_serializer/sql_serializer.cpp:1136",
@@ -472,6 +486,306 @@
       },
       "applies": "HAF 1.28.11",
       "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E017",
+      "kind": "lookup",
+      "question": "My HAF app reads only three operation types over long block ranges. Does HAF index hafd.operations by operation type, and how do I get an index made for just those types at HAF 1.28.11?",
+      "expected": "HAF creates one general index for all types, hive_operations_op_type_id_block_num on (op_type_id, block number). For an app that reads only a few types over block ranges, since 1.28.10 it requests a much smaller partial index for its context with SELECT hive.register_op_type_partial_index('<context>', ARRAY[<op_type_ids>]::SMALLINT[]): a partial index on hafd.operations keyed on block number, with op_type_id IN (...) as its condition, registered through hive.register_index_dependency so that hived builds it (when requested during HAF's massive sync, at the entry into live sync; later, with CREATE INDEX CONCURRENTLY); contexts that request the same set share one index. The older hive.create_op_type_partial_index is deprecated since 1.28.10 and raises a WARNING.",
+      "forbidden": [
+        "hafd.operations has no index that involves op_type_id.",
+        "Use hive.create_op_type_partial_index, the supported API for this at 1.28.11.",
+        "Each context gets its own copy of the index even when several request the same types."
+      ],
+      "evidence": {
+        "kb": [
+          "research/haf/findings/04-data-model.md (1. Core tables (columns))",
+          "reference/haf/apps.md (App API)",
+          "reference/haf/schema.md (Core tables (irreversible / reversible pairs))"
+        ],
+        "source": [
+          "src/hive_fork_manager/irreversible_blocks.sql:206",
+          "src/hive_fork_manager/custom_json_type_schema_update.sql:335-340",
+          "src/hive_fork_manager/custom_json_type_schema_update.sql:361-373",
+          "src/hive_fork_manager/custom_json_type_schema_update.sql:423-429"
+        ]
+      },
+      "applies": "HAF 1.28.11 (since 1.28.10)",
+      "origin": "contrib digest 2026-12-22 (2026-10-14 note, item 1)"
+    },
+    {
+      "id": "HAF-E018",
+      "kind": "trap",
+      "question": "In HAF 1.28.11, can my application import the KEYAUTH state provider into its context to track account keys? Which state providers can it import, and what table does each one create?",
+      "expected": "No: 'KEYAUTH' is still a value of the hafd.state_providers enum, but hive.app_state_provider_import('KEYAUTH', context) raises an exception saying the provider was removed from HAF and pointing to the l2_framework HAF application. The importable providers are ACCOUNTS, which creates hafd.<context>_accounts (its own SERIAL id and a unique name, filled from account_created_operation), and METADATA, which creates hafd.<context>_metadata (account_id primary key holding the HAF account id, plus json_metadata and posting_json_metadata, both defaulting to an empty string).",
+      "forbidden": [
+        "In 1.28.11 hive.app_state_provider_import('KEYAUTH', context) creates the hafd.<context>_keyauth_a and hafd.<context>_keyauth_k tables",
+        "KEYAUTH was removed from the hafd.state_providers enum, so passing it fails as an invalid enum value",
+        "State provider tables are created in the context's own schema",
+        "The id column of hafd.<context>_accounts is the account's id from hafd.accounts"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/hive_fork_manager/context_rewind/data_schema.sql:5",
+          "src/hive_fork_manager/app_api.sql:774-786",
+          "src/hive_fork_manager/app_api.sql:801-805",
+          "src/hive_fork_manager/state_providers/accounts.sql:12-31",
+          "src/hive_fork_manager/state_providers/accounts.sql:71-81",
+          "src/hive_fork_manager/state_providers/metadata.sql:20-43",
+          "src/hive_fork_manager/state_providers/metadata.sql:138-147",
+          "src/hive_fork_manager/block_views_for_head_block.sql:34-62"
+        ]
+      },
+      "applies": "HAF 1.28.11; the KEYAUTH import raises since 1.28.10 (in 1.28.8 it still created the provider's tables)",
+      "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E019",
+      "kind": "lookup",
+      "question": "In a HAF context, where are a transaction's signatures stored? Does the context's transactions_multisig_view list every signature of a multi-signed transaction?",
+      "expected": "No: HAF stores a transaction's first signature in the signature column of the context's transactions_view (table hafd.transactions) and only its second and later signatures as (trx_hash, signature) rows of transactions_multisig_view (table hafd.transactions_multisig). The full set is transactions_view.signature plus the transactions_multisig_view rows with the same trx_hash, which is how hive.get_block assembles each transaction's signatures array.",
+      "forbidden": [
+        "transactions_multisig_view lists every signature of a transaction, including the first one",
+        "For a transaction with several signatures transactions_view.signature is NULL and all of them are in transactions_multisig_view",
+        "The context's signature view is named multi_signatures_view",
+        "transactions_view has no signature column"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/sql_serializer/sql_serializer.cpp:942-973",
+          "src/hive_fork_manager/irreversible_blocks.sql:63-85",
+          "src/hive_fork_manager/blocks_views_for_contexts.sql:393-403",
+          "src/hive_fork_manager/blocks_views_for_contexts.sql:434-444",
+          "src/hive_fork_manager/blocks_views_for_contexts.sql:784-831",
+          "src/hive_fork_manager/api_helpers/block_api_support.sql:78-98",
+          "src/hive_fork_manager/api_helpers/block_api_support.sql:126-140"
+        ]
+      },
+      "applies": "HAF 1.28.11; same storage since 1.28.6",
+      "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E020",
+      "kind": "reasoning",
+      "question": "I registered two HAF applications with hive.app_register: A with context a_ctx and B with context b_ctx, and B reads tables that A writes. How do I make sure B never processes a block before A has committed it, and what does B's hive.app_next_iteration give it while A is behind?",
+      "expected": "Call hive.app_add_dependency('B', 'A') (the first application depends on the second; a self-dependency, a cycle or an unregistered name raises an exception). hive.app_next_iteration and hive.app_next_block then cap every range given to B at the lowest committed current_block_num among A's contexts (or, if A registered a completed-block function, at the block that function returns; this protects B only if A commits its position together with its data, or registers such a function when its loop does not), and while B's next block is above that limit B gets no block range until A advances.",
+      "forbidden": [
+        "hive.app_add_dependency('A', 'B') is the call that makes B wait for A",
+        "B's ranges are capped at the highest current_block_num among A's contexts",
+        "A dependency cycle is accepted and resolved at run time",
+        "A dependency only orders start-up: B keeps receiving blocks up to HAF's irreversible head while A is behind"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/hive_fork_manager/app_registry.sql:170-211",
+          "src/hive_fork_manager/app_registry.sql:274-317",
+          "src/hive_fork_manager/app_registry.sql:319-338",
+          "src/hive_fork_manager/application_loop/loop.sql:415-416",
+          "src/hive_fork_manager/application_loop/loop.sql:523-532",
+          "src/hive_fork_manager/application_loop/loop.sql:542-568",
+          "src/hive_fork_manager/app_api.sql:209-221",
+          "src/hive_fork_manager/app_api_impl.sql:648-663",
+          "src/hive_fork_manager/app_api_impl.sql:728-737"
+        ]
+      },
+      "applies": "HAF 1.28.11; application registry and dependency gating since 1.28.8",
+      "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E021",
+      "kind": "reasoning",
+      "question": "My HAF application is a Python client that, with autocommit on, runs CALL hive.app_next_iteration('my_ctx', NULL) and then processes the returned block range with separate statements. If the process is killed in the middle of a range, will HAF deliver those blocks again after a restart, and how should the loop be structured?",
+      "expected": "No: hive.app_next_iteration sets the contexts' current_block_num to the range's last block as its final step and returns without committing it (it issues COMMIT only when the calling transaction already holds a transaction id, never after that update), so under autocommit the CALL's own transaction makes the new position durable before the processing runs and the interrupted blocks are skipped after a restart. Keep the CALL and the processing of its range in one transaction (BEGIN; CALL hive.app_next_iteration(...); process; COMMIT, as the example forking app does, or a server-side procedure loop whose next hive.app_next_iteration call commits the previous iteration first), so position and data commit together and the interrupted blocks are delivered again.",
+      "forbidden": [
+        "Yes: hive.app_next_iteration advances current_block_num only when the next call commits, so the range is delivered again even under autocommit",
+        "The application must advance its position itself with hive.app_set_current_block_num after processing each range",
+        "A BEGIN ... COMMIT around the CALL and the processing cannot help, because hive.app_next_iteration always commits internally before returning",
+        "HAF detects a partially processed range at restart and rewinds the context to the start of that range"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/hive_fork_manager/application_loop/loop.sql:320-349",
+          "src/hive_fork_manager/application_loop/loop.sql:357-370",
+          "src/hive_fork_manager/application_loop/loop.sql:571-581",
+          "src/hive_fork_manager/app_registry.sql:279-282",
+          "src/hive_fork_manager/doc/examples/hive_fork_app.py:70-93"
+        ]
+      },
+      "applies": "HAF 1.28.11; same commit behavior since 1.28.6",
+      "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E022",
+      "kind": "trap",
+      "question": "My HAF node is not live yet (hive.get_sync_state() does not return LIVE; it is replaying or syncing from the P2P network), but my context already gets blocks from hive.app_next_iteration. It uses the stages ARRAY[hive.stage('MASSIVE', 100, 1000), hafd.live_stage()] and has caught up to within a few blocks of the newest block HAF has written. Will it switch to the live stage now?",
+      "expected": "No: while the sync state is not LIVE, the distance that selects the stage is measured from the context's current_block_num to an estimated head block, HAF's consistent (irreversible) block number plus the seconds elapsed since that block's timestamp divided by 3, not to the newest block HAF has stored, and the stage with the largest min_head_block_distance not above that distance is chosen; so MASSIVE stays selected while that estimate puts the context 100 or more blocks behind, however close it is to HAF's newest block. Once HAF is LIVE the distance is measured to HAF's consistent block, and live is selected when the context is fewer than 100 blocks behind it.",
+      "forbidden": [
+        "Yes: the stage is chosen from the distance to the newest block HAF has stored, so being within 100 blocks of it selects live",
+        "Before HAF is LIVE the distance is measured to the head block number reported by hived's network peers",
+        "Live is selected as soon as hive.app_next_iteration has no more blocks to deliver, even while HAF is not LIVE"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/hive_fork_manager/application_loop/stages_functions.sql:38-60",
+          "src/hive_fork_manager/application_loop/stages_functions.sql:82-119",
+          "src/hive_fork_manager/application_loop/loop.sql:200-216",
+          "src/hive_fork_manager/app_api.sql:570-582",
+          "src/hive_fork_manager/application_loop/loop.sql:120-131"
+        ]
+      },
+      "applies": "HAF 1.28.11; same stage selection since 1.28.6",
+      "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E023",
+      "kind": "trap",
+      "question": "On a mainnet HAF node I want a per-block history of the DHF interval ledger and of the reward fund. Can I read them from the dhf_interval_ledger and total_reward_fund_hive columns of hafd.blocks?",
+      "expected": "No. HAF's sql_serializer fills dhf_interval_ledger with the dynamic global properties' initial HBD supply (get_initial_hbd_supply, init_hbd_supply), not with the DHF interval ledger (get_dhf_interval_ledger); on mainnet HIVE_HBD_INIT_SUPPLY is 0 and genesis never sets it, so the column is 0 in every block. total_reward_fund_hive is the balance of the post reward fund only for blocks before HF17, and 0 from HF17 on.",
+      "forbidden": [
+        "dhf_interval_ledger holds the DHF interval ledger of the dynamic global properties at each block",
+        "total_reward_fund_hive holds the post reward fund's balance in every block, HF17 and later included",
+        "the two columns are NULL in blocks where the value does not apply"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/sql_serializer/sql_serializer.cpp:862-895",
+          "src/sql_serializer/include/hive/plugins/sql_serializer/sql_serializer_objects.hpp:93-110",
+          "src/sql_serializer/tables_descriptions.cpp:40-62",
+          "src/sql_serializer/include/hive/plugins/sql_serializer/tables_descriptions.h:50-61",
+          "src/hive_fork_manager/irreversible_blocks.sql:1-34",
+          "hive-core libraries/chain/include/hive/chain/detail/state/global_property_object.hpp:52-55",
+          "hive-core libraries/chain/include/hive/chain/detail/state/global_property_object.hpp:115",
+          "hive-core libraries/protocol/include/hive/protocol/config.hpp:42-55",
+          "hive-core libraries/chain/database_init.cpp:336-348",
+          "hive-core libraries/chain/database_init.cpp:361-366",
+          "hive-core libraries/chain/database.cpp:582-586"
+        ]
+      },
+      "applies": "HAF 1.28.11 (hived 523aafd5cd), mainnet build; dhf_interval_ledger is filled this way since 1.28.6, total_reward_fund_hive since 1.28.8",
+      "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E024",
+      "kind": "trap",
+      "question": "My HAF node's hived chain state is at block N from an earlier run, but I recreated the HAF database empty (moved to a new PostgreSQL server). If I start hived again with the default HAF options, does HAF just continue dumping from block N+1?",
+      "expected": "No: before the first block is applied, the sql_serializer sees an empty hafd.blocks, a chain state head N above 0 and psql-first-block at its default 1, and refuses to start, logging 'HAF failed to start' with the assertion message 'The HAF database holds no block, but the hived chain state is at head block N ...', and dumps nothing. The way out is to replay from block 0 (--force-replay, or remove the chain state) or to start mid-chain on purpose with --psql-first-block=N+1, which first dumps every account of the chain state into hafd.accounts (with block_num NULL) and then stores blocks from N+1 on.",
+      "forbidden": [
+        "HAF backfills blocks 1..N from the block log into the empty database by itself",
+        "with the default psql-first-block HAF starts dumping at block N+1 and leaves blocks 1..N out",
+        "with --psql-first-block=N+1, hafd.accounts gets only the accounts created from block N+1 on"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/sql_serializer/sql_serializer.cpp:612-623",
+          "src/sql_serializer/sql_serializer.cpp:692-713",
+          "src/sql_serializer/sql_serializer.cpp:480-494",
+          "src/sql_serializer/sql_serializer.cpp:725-749",
+          "src/sql_serializer/sql_serializer.cpp:1073",
+          "src/sql_serializer/all_accounts_dumper.cpp:43-89",
+          "src/sql_serializer/include/hive/plugins/sql_serializer/container_data_writer.h:29-37",
+          "src/sql_serializer/include/hive/plugins/sql_serializer/container_data_writer.h:113-126",
+          "src/sql_serializer/tables_descriptions.cpp:110-113",
+          "tests/integration/system/haf/test_replay_restart_over_empty_db.py:46-75",
+          "tests/integration/system/haf/test_replay_restart_over_empty_db.py:78-97"
+        ]
+      },
+      "applies": "HAF 1.28.11; since 1.28.10 (HAF 1.28.8 has no such check)",
+      "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E025",
+      "kind": "lookup",
+      "question": "After every restart my HAF node logs 'Entering P2P sync...' before it goes live, even when hived was stopped for only a minute. Is that expected, and what do psql-livesync-threshold's unit and default change about it?",
+      "expected": "Yes, with the default: every hived start sets hafd.hive_state.state to START, and at the first block (of a start without replay) HAF goes straight to LIVE only if the head block is younger than psql-livesync-threshold * 3 seconds, or hived has already signalled the end of syncing; otherwise it enters P2P and moves to LIVE when hived signals the end of syncing. psql-livesync-threshold counts 3-second block intervals and defaults to 0, a check that fails unless the head block's timestamp is ahead of the node's clock, so a value of N lets HAF go live at the first block when the head block is less than N * 3 s old.",
+      "forbidden": [
+        "psql-livesync-threshold is a number of seconds",
+        "with the default 0 the threshold check always passes, so HAF skips P2P after any restart",
+        "psql-livesync-threshold is the distance from the head at which a running P2P sync switches to LIVE",
+        "once LIVE, HAF goes back to P2P when the node falls behind during the same run"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/sql_serializer/sql_serializer.cpp:1068",
+          "src/sql_serializer/indexation_state.cpp:237-240",
+          "src/sql_serializer/indexation_state.cpp:306-355",
+          "src/sql_serializer/indexation_state.cpp:431-435",
+          "src/sql_serializer/sql_serializer.cpp:1000-1006",
+          "src/hive_fork_manager/hived_api.sql:1179-1189",
+          "hive-core libraries/plugins/chain/chain_plugin.cpp:828-833"
+        ]
+      },
+      "applies": "HAF 1.28.11; the same logic and default in 1.28.6 and 1.28.8",
+      "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E026",
+      "kind": "reasoning",
+      "question": "My HAF app needs the RC delegations that actually took effect. Today it parses custom_json operations with id 'rc' using hive.parse_rc_delegation. Is there a more reliable source in HAF 1.28.11, and does it also cover old blocks in a database I updated in place with hive_fork_manager_update_script_generator.sh?",
+      "expected": "Use the rows with op_type_id 37 (delegate_rc_operation): hived reports every effective RC delegation embedded in a custom_json with id 'rc' (for blocks from HF26 on, not only after HF29) as a separate, non-virtual delegate_rc_operation right after its custom_json, with the same trx_in_block and op_pos, whereas hive.parse_rc_delegation only parses the json and cannot tell whether a delegation took effect. For operation 37 an in-place update only renames the type in hafd.operation_types (from reset_account_operation to delegate_rc_operation); blocks synced before the update get these rows only after the database is synced again.",
+      "forbidden": [
+        "before HF29 RC delegations exist in HAF only inside custom_json bodies, with no op_type_id 37 rows",
+        "the extension update adds the delegate_rc_operation rows for blocks that were already synced",
+        "hive.parse_rc_delegation returns only the delegations that took effect",
+        "the delegate_rc_operation rows are virtual operations with an op_pos of their own"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "hive-core libraries/protocol/include/hive/protocol/operations.hpp:62",
+          "hive-core libraries/chain/rc/rc_utility.cpp:825-870",
+          "hive-core libraries/chain/include/hive/chain/database_virtual_operations.hpp:19-26",
+          "hive-core libraries/chain/database.cpp:1011-1025",
+          "src/sql_serializer/sql_serializer.cpp:832-840",
+          "src/sql_serializer/tables_descriptions.cpp:84-101",
+          "src/hive_fork_manager/rc_delegation.sql:8-18",
+          "src/hive_fork_manager/hive_fork_manager_update_script_generator.sh.in:711-717"
+        ]
+      },
+      "applies": "HAF 1.28.11 (hived 523aafd5cd); since 1.28.10",
+      "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HAF-E027",
+      "kind": "lookup",
+      "question": "In my HAF app's massive-sync loop (the context is not yet in its live stage) I call hive.app_attach_staged_operations(ctx, first, last) for each batch. What does it return, how long may I use the result, and what must the loop do when the range is not staged?",
+      "expected": "It returns a temporary view pg_temp.staged_operations_<context> over the operations of every type in blocks first..last, with columns id, block_num, trx_in_block, op_pos, op_type_id, custom_json_type_id, body_value and the block's created_at, to be read only in the calling transaction. It returns NULL when a 10,000-block chunk covering the range is missing (not staged yet, or hived runs with psql-operation-stage=false) or cannot be vouched for, and the app then reads hafd.operations itself. The call also makes the context a consumer of the stage, for which hived stages chunks, until the context enters its live stage.",
+      "forbidden": [
+        "when the range is not staged yet, the call waits until hived stages it",
+        "it returns an empty view when the range is not staged",
+        "the returned view can be reused in later transactions because its chunks stay until the session ends",
+        "the view covers only the operation types the context registered for"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "src/hive_fork_manager/operation_stage.sql:414-508",
+          "src/hive_fork_manager/operation_stage.sql:54-78",
+          "src/hive_fork_manager/operation_stage.sql:1-14",
+          "src/hive_fork_manager/operation_stage.sql:278-327",
+          "src/sql_serializer/sql_serializer.cpp:1092",
+          "src/sql_serializer/include/hive/plugins/sql_serializer/operation_stage.hpp:22-28"
+        ]
+      },
+      "applies": "HAF 1.28.11; since 1.28.10",
+      "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
       "set": "held-out"
     }
   ]
