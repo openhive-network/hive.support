@@ -43,7 +43,7 @@ transaction lifecycle (`reference/wax/transactions.md`), assets & `waxify`
 (`reference/wax/assets.md`), signing & signers (`reference/wax/signing.md`).
 
 **Using HAF** (the SQL indexing layer / building a HAF app)? Start at
-`reference/haf/README.md` (anchored to HAF `1.28.6`): architecture & indexing
+`reference/haf/README.md` (anchored to HAF `1.28.11`): architecture & indexing
 (`reference/haf/internals.md`), schema & data model (`reference/haf/schema.md`), building an
 app (`reference/haf/apps.md`), forks & reversibility (`reference/haf/forks.md`), filtering
 (`reference/haf/filtering.md`).
@@ -192,10 +192,9 @@ protocol semantics rather than re-deriving them.
 
 ### HAF (Complete)
 7-part source-level analysis of the Hive Application Framework, completed 2026-06-24.
-Anchored to HAF `1.28.6` (`222c848355`), whose embedded protocol layer is hive-core `1.28.6`
-(`10ac0ce94`), an earlier hive-core KB anchor; the hive-core KB moved to `1.28.7` (a maintenance release
-that left HAF's embedded protocol unchanged), then to `1.28.8`, and to `1.28.11` (through 1.28.10), which change the protocol layer (for example, they
-define HF29). Documents HAF's own surface (SQL indexing + the app framework).
+Anchored to HAF `1.28.11` (`a3da4ba931`), re-anchored 2026-12-22 from `1.28.6`; its embedded
+protocol layer is hived `1.28.11` (`523aafd5cd`), exactly the hive-core KB's anchor. Documents HAF's
+own surface (SQL indexing + the app framework).
 
 | Part | Focus |
 |------|-------|
@@ -209,8 +208,8 @@ define HF29). Documents HAF's own surface (SQL indexing + the app framework).
 
 ### Hivemind (Complete)
 8-part source-level analysis of the Hivemind social API layer, completed 2026-08-02.
-Anchored to hivemind `1.28.6` (`cab9e328bf`, tag == master == release/1.28.6), which pairs
-with the HAF KB's anchor (HAF `1.28.6`). Documents hivemind's own surface (the Python
+Anchored to hivemind `1.28.6` (`cab9e328bf`, tag == master == release/1.28.6), which paired
+with HAF `1.28.6` (the HAF KB's anchor before its 1.28.11 pass). Documents hivemind's own surface (the Python
 indexer, the `hivemind_app` schema, and the PL/pgSQL + PostgREST API); protocol and HAF
 mechanics are cross-referenced, not re-derived.
 

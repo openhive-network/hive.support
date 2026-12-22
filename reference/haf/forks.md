@@ -2,9 +2,12 @@
 
 How HAF reverts an app's derived data on a fork switch, with no app-side fork code. Deep
 detail: `findings/05-forks-reversibility.md`. Paths relative to
-`src/hive_fork_manager/context_rewind/`.
+`src/hive_fork_manager/context_rewind/`; `hived_api.sql` is in `src/hive_fork_manager/`.
 
-Applies only to **forking** contexts; non-forking/lite contexts skip all of this.
+Applies only to **forking** contexts: non-forking/lite contexts get no capture triggers
+(since 1.28.10 also when a table is registered while the context is attached) and are never
+rewound; in the full schema their tables still get the shadow table and revert functions below
+(the lite schema creates none of it, `register_table.sql:233-271`).
 
 ## The undo log (set up at `app_register_table`)
 
@@ -12,8 +15,8 @@ Per registered table, HAF creates:
 
 | Thing | What | File |
 |-------|------|------|
-| **Shadow table** | `CREATE TABLE hafd.<shadow> AS TABLE <origin>` + `hive_block_num` + `hive_operation_type` + `hive_operation_id` (bigserial) | `register_table.sql:118-122` (`create_shadow_table`, `:105`) |
-| **Capture triggers** | statement-level `AFTER INSERT/UPDATE/DELETE` + `BEFORE TRUNCATE`, using transition tables (`NEW/OLD TABLE`) | `triggers.sql:23`,`:34`,`:45`,`:56` |
+| **Shadow table** | `CREATE TABLE hafd.<shadow> AS TABLE <origin> WITH NO DATA` (since 1.28.8; no rows copied) + `hive_block_num` + `hive_operation_type` + `hive_operation_id` (bigserial) | `register_table.sql:123-126` (`create_shadow_table`, `register_table.sql:105`) |
+| **Capture triggers** | statement-level `AFTER INSERT/UPDATE/DELETE` using transition tables (`NEW/OLD TABLE`) + `BEFORE TRUNCATE`; installed only on an attached forking context (`register_table` checks the forking mode since 1.28.10) | `triggers.sql:23`, `triggers.sql:34`, `triggers.sql:45`, `triggers.sql:56`; installed at `register_table.sql:453-456`, `detach_table.sql:98-101` |
 | **Revert functions** | `<schema>_<table>_revert_insert/_delete/_update` | `register_table.sql` (`create_revert_functions`) |
 
 As the app modifies its tables, the triggers batch-record each change (block + op type +
@@ -21,8 +24,9 @@ old/new data) into the shadow table.
 
 ## The rewind (`back_from_fork.sql`)
 
-1. hived switches forks -> records `hafd.fork` row + enqueues a `BACK_FROM_FORK` event
-   (with `block_num_before_fork`).
+1. hived switches forks -> outside lite mode `hive.back_from_fork` records a `hafd.fork` row
+   (`block_num` = `block_num_before_fork`) + enqueues a `BACK_FROM_FORK` event whose
+   `block_num` is that row's id (`hived_api.sql:50-55`).
 2. The forking context consumes that event -> `context_back_from_fork(ctx, block_num_before_fork)`
    (`rewind_api.sql`) -> `back_from_fork_one_table(...)` per registered table.
 3. Replay the shadow **in reverse**:
@@ -35,21 +39,35 @@ old/new data) into the shadow table.
        WHEN 'UPDATE' THEN ..._revert_update(...)                  -- restore old values
    DELETE FROM shadow WHERE hive_block_num > block_num_before_fork;
    ```
-   The app's tables are restored to the pre-fork state; processing resumes on the new branch.
+   The app's tables get their pre-fork rows back (sequences, such as the one behind
+   `hive_rowid`, are not rewound; `register_table.sql:301-306`); processing resumes on the new
+   branch.
+
+Detaching a forking context (`app_context_detach`) runs the same rewind down to the context's
+irreversible block, then deletes the remaining undo records and drops the triggers
+(`rewind_api.sql:223-235`).
 
 ## Bounding the log
 
 You can never fork below an irreversible block, so when a block becomes irreversible:
-- its reversible rows move to the irreversible tables, and
-- `remove_obsolete_operations(shadow, irreversible_block)` (`irreversible.sql`) drops the
-  shadow undo records at/below it.
+- its reversible rows move to the irreversible tables (when hived deletes the reversible rows:
+  `findings/02-fork-manager-schema.md`, section
+  "Core data tables: the irreversible / reversible split"), and
+- `remove_obsolete_operations(shadow, irreversible_block)` (`irreversible.sql:1-55`) drops the
+  shadow undo records at/below it; outside the lite schema each context runs it whenever its
+  app's `app_next_block` call sets the context's irreversible block (`rewind_api.sql:320-327`)
+  and on detach. Since 1.28.8 it then also `TRUNCATE`s the shadow table when no row is left,
+  its file is larger than 1 MiB and the caller may truncate it (`irreversible.sql:41-52`).
 
-So the undo log stays bounded to the reversible window (~last-irreversible distance).
+So the undo log's rows stay bounded to the reversible window (~last-irreversible distance); the
+`TRUNCATE` also gives the disk space of an emptied, oversized shadow table back.
 
 ## Why it matters
 
 - **Generic** - any app table becomes fork-safe by registration; zero app fork code.
 - **Cheap capture** - statement-level triggers + transition tables record once per statement,
-  not per row (matters during massive sync).
-- **Event-driven** - each forking context rewinds independently when it reaches the
-  `BACK_FROM_FORK` event.
+  not per row (matters for statements that change many rows; `hive.app_next_iteration` keeps a
+  context detached, so without triggers, until its live stage and a ready instance: `findings/05-forks-reversibility.md`,
+  section "6. Notable findings").
+- **Event-driven** - each forking context runs its fork rewind independently when it reaches the
+  `BACK_FROM_FORK` event (a detach also rewinds it to its irreversible block).

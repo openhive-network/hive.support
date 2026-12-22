@@ -75,7 +75,7 @@ python3 mcp/hive_support_mcp.py            # stdio, no dependencies, read-only
 |-------|--------|-------|
 | **hive-core** (hived: protocol, consensus, economics, RC, API, hardforks) | release `1.28.11` | 18 findings parts + 8 reference docs |
 | **wax** (client library, TypeScript-first) | `2.0.2` | 7 findings parts + 5 reference docs |
-| **HAF** (Hive Application Framework, SQL indexing) | `1.28.6` | 7 findings parts + 5 reference docs |
+| **HAF** (Hive Application Framework, SQL indexing) | `1.28.11` | 7 findings parts + 5 reference docs |
 | **hivemind** (social API: posts, follows, communities, notifications) | `1.28.6` | 8 findings parts + 6 reference docs |
 
 Not yet covered: P2P protocol.

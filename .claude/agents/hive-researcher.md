@@ -15,7 +15,7 @@ The knowledge base covers four topics, each anchored to a pinned release and cit
 |-------|------------------------|------------------|--------|
 | hive-core (hived: protocol, consensus, economics, RC, API, hardforks) | `reference/*.md` (hub: `reference/README.md`) | `research/hive-core/findings/` (18 parts) | `1.28.11` |
 | wax (client library, TypeScript-first, Python noted) | `reference/wax/` (hub: `README.md`) | `research/wax/findings/` (7 parts) | `2.0.2` |
-| HAF (SQL indexing framework) | `reference/haf/` (hub: `README.md`) | `research/haf/findings/` (7 parts) | `1.28.6` |
+| HAF (SQL indexing framework) | `reference/haf/` (hub: `README.md`) | `research/haf/findings/` (7 parts) | `1.28.11` |
 | hivemind (social API layer) | `reference/hivemind/` (hub: `README.md`) | `research/hivemind/findings/` (8 parts) | `1.28.6` |
 
 Agent helpers, read before anything else when they apply:
