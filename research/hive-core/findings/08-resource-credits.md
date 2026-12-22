@@ -2,7 +2,7 @@
 
 ## Summary
 
-Resource Credits (RC) are Hive's rate-limiting mechanism, introduced at HF20 to replace the legacy bandwidth system. RC determines whether an account can broadcast a transaction based on its stake (VESTS). Instead of transaction fees, Hive uses a regenerating mana system: each transaction consumes RC proportional to its resource usage across 5 resource types, and RC regenerates linearly over 5 days. The system is **non-consensus** until HF29 (defined in 1.28.8, inactive on mainnet): nodes enforce it only for transactions they validate or re-apply for their mempool and for blocks they produce; blocks containing transactions from RC-depleted accounts are still accepted during block processing and replay. The HF29 switch `HIVE_HARDFORK_1_29_RC_IS_CONSENSUS` makes RC part of consensus (see "Non-Consensus Status" below).
+Resource Credits (RC) are Hive's rate-limiting mechanism, introduced at HF20 to replace the legacy bandwidth system. RC determines whether an account can broadcast a transaction based on its stake (VESTS). Instead of transaction fees, Hive uses a regenerating mana system: each transaction consumes RC proportional to its resource usage across 5 resource types, and RC regenerates linearly over 5 days. The system is **non-consensus** until HF29 (defined since 1.28.8, inactive on mainnet): nodes enforce it only for transactions they validate or re-apply for their mempool and for blocks they produce; blocks containing transactions from RC-depleted accounts are still accepted during block processing and replay. The HF29 switch `HIVE_HARDFORK_1_29_RC_IS_CONSENSUS` makes RC part of consensus (see "Non-Consensus Status" below), and under HF29 blocks also commit the RC stats stamps (see "Rolling Hash (Stamp)").
 
 Key characteristics:
 - **No transaction fees**: RC is consumed but not destroyed; it regenerates
@@ -22,45 +22,45 @@ Key characteristics:
 
 1. Every account has an **RC mana bar** (`account_object.rc_manabar`) tracking current RC and last update time.
 2. Maximum RC is derived from effective VESTS (plus `rc_adjustment` and `received_rc`, minus `delegated_rc`).
-3. When a transaction is applied, the core flow is (step a in `resource_credits::reset_tx_info` before the operations run, `rc_utility.cpp:884-890`; steps b-d in `resource_credits::finalize_transaction` after them, `rc_utility.cpp:830-862`):
+3. When a transaction is applied, the core flow is (step a in `resource_credits::reset_tx_info` before the operations run, which since 1.28.10 copies the payer computed once per transaction and cached in the full transaction, `rc_utility.cpp:1028-1035`, `full_transaction.cpp:270-286`; steps b-d in `resource_credits::finalize_transaction` after them, `rc_utility.cpp:974-1006`):
    a. **Identify the payer** — first operation's required authority (`resource_user.cpp:49-65`)
-   b. **Count resources** consumed by each of 5 resource types (`resource_count.cpp:582-631`)
-   c. **Compute RC cost** using per-resource price curves and current pool levels (`rc_utility.cpp:299-329`)
-   d. **Deduct RC** from the payer's mana bar; reject transaction if insufficient and in enforcement context (`rc_utility.cpp:501-609`)
+   b. **Count resources** consumed by each of 5 resource types (`resource_count.cpp:583-632`)
+   c. **Compute RC cost** using per-resource price curves and current pool levels (`rc_utility.cpp:353-383`)
+   d. **Deduct RC** from the payer's mana bar; reject transaction if insufficient and in enforcement context (`rc_utility.cpp:555-647`)
 4. RC regenerates linearly from current level toward max over 5 days, via a shared `manabar` implementation with voting mana.
 
 ### Non-Consensus Status — Three Enforcement Paths
 
-RC is non-consensus until HF29, which is defined in 1.28.8 and inactive on mainnet. Before HF29, enforcement differs by context, per `rc_utility.cpp:565-602` (transaction statuses and predicates: `database.hpp:146-176`):
+RC is non-consensus until HF29, which is defined since 1.28.8 and inactive on mainnet. Before HF29, enforcement differs by context, per `rc_utility.cpp:603-640` (transaction statuses and predicates: `database.hpp:149-179`):
 
 | Context | `db.is_in_control()` or `db.is_reapplying_one_tx()` | otherwise (`db.is_processing_block()`) |
 |---------|-----------------------------------------------------|------------------------------|
-| Meaning | A new tx from API or P2P (`TX_STATUS_UNVERIFIED`), the node producing a block (`TX_STATUS_GEN_BLOCK`), or a pending or popped tx re-applied outside a block (`TX_STATUS_PENDING`) | Tx inside a block being applied (`TX_STATUS_P2P_BLOCK`, also the node's own produced block, which it pushes and applies like any other: `block_producer.cpp:77`, `chain_plugin.cpp:1141`, `database.cpp:2140-2147`) or replayed (`TX_STATUS_BLOCK`) |
+| Meaning | A new tx from API or P2P (`TX_STATUS_UNVERIFIED`), the node producing a block (`TX_STATUS_GEN_BLOCK`), or a pending or popped tx re-applied outside a block (`TX_STATUS_PENDING`) | Tx inside a block being applied (`TX_STATUS_P2P_BLOCK`, also the node's own produced block, which it pushes and applies like any other: `block_producer.cpp:79`, `chain_plugin.cpp:1424`, `database.cpp:2377-2384`) or replayed (`TX_STATUS_BLOCK`) |
 | Enforcement | **Strict**: `HIVE_ASSERT(has_mana, not_enough_rc_exception, ...)` throws `not_enough_rc_exception` | **Permissive**: Logs `ilog("Accepting transaction by ${account}, has ${rc_current} RC, needs ${rc_needed} RC, block ${b}, witness ${w}.")` and continues |
-| When added | HF20 | HF20; the log line only from HF26 (`db.has_hardfork( HIVE_HARDFORK_1_26 )` in its condition, `rc_utility.cpp:584`) |
-| Surcharge | Computed if `blocks_in_mempool > flood_level`, only for a new tx or a re-applied pending tx (`is_validating_one_tx()` or `is_reapplying_one_tx()`, `rc_utility.cpp:530`), not during block production | Never applied (no mempool notion) |
+| When added | HF20 | HF20; the log line only from HF26 (`db.has_hardfork( HIVE_HARDFORK_1_26 )` in its condition, `rc_utility.cpp:622`) |
+| Surcharge | Computed if `blocks_in_mempool > flood_level`, only for a new tx or a re-applied pending tx (`is_validating_one_tx()` or `is_reapplying_one_tx()`, `rc_utility.cpp:584`), not during block production | Never applied (no mempool notion) |
 
-The surcharge-aware assertion is a separate message showing both `rc` and `surcharge` so users understand why they're rejected during flood (`rc_utility.cpp:569-576`).
+The surcharge-aware assertion is a separate message showing both `rc` and `surcharge` so users understand why they're rejected during flood (`rc_utility.cpp:607-614`).
 
-HF29 switch `HIVE_HARDFORK_1_29_RC_IS_CONSENSUS` (`hardfork.d/1_29.hf:27-28`; Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet)): the RC payer and balance checks assert in every mode, which makes RC part of consensus. The balance check condition is `db.is_in_control() || db.is_reapplying_one_tx() || db.has_hardfork( HIVE_HARDFORK_1_29_RC_IS_CONSENSUS )` (`rc_utility.cpp:567`): under HF29 the strict column applies in every context, so a block with a transaction whose payer has too little RC fails to apply (`database.cpp:2309-2319`), while replaying blocks from before HF29 keeps the permissive path, since `has_hardfork` counts the hardforks applied so far (`database_hardfork.cpp:151-154`). The surcharge stays limited to new and re-applied pending transactions (`rc_utility.cpp:530`), and `custom_json_evaluator` still swallows exceptions from the `rc` interpreter when the node is not in control (`hive_evaluator.cpp:361-368`; Part 04, section custom_json_evaluator and its Discrepancy 3), so a failing `delegate_rc` does not invalidate a block. The switch has five sites, all in `rc_utility.cpp`: the balance check (`rc_utility.cpp:567`), the missing-payer check (`:507-508`) and three invariant checks of mainnet builds (`:354`, `:391`, `:419`; see "Testnet-Only Strict Assertions" below). At 1.28.7 the balance check carried `FC_TODO( "Add || db.has_hardfork( X ) to make RC part of consensus since X" )`; since 1.28.8 it reads:
+HF29 switch `HIVE_HARDFORK_1_29_RC_IS_CONSENSUS` (`hardfork.d/1_29.hf:27-28`; Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): the RC payer and balance checks assert in every mode, which makes RC part of consensus. The balance check condition is `db.is_in_control() || db.is_reapplying_one_tx() || db.has_hardfork( HIVE_HARDFORK_1_29_RC_IS_CONSENSUS )` (`rc_utility.cpp:605`): under HF29 the strict column applies in every context, so a block with a transaction whose payer has too little RC fails to apply (`database.cpp:2551-2561`), while replaying blocks from before HF29 keeps the permissive path, since `has_hardfork` counts the hardforks applied so far (`database_hardfork.cpp:152-155`). The surcharge stays limited to new and re-applied pending transactions (`rc_utility.cpp:584`), and `custom_json_evaluator` still swallows exceptions from the `rc` interpreter when the node is not in control (`hive_evaluator.cpp:396-403`; Part 04, section custom_json_evaluator and its Discrepancy 3), so a failing `delegate_rc` sent as `"rc"` custom_json does not invalidate a block; operation 37 (`delegate_rc_operation` as a regular operation, HF29) is not swallowed: an exception from it fails its transaction in every mode, and a block containing such a transaction fails to apply (`database.cpp:2944-2948`, `:2551-2561`; see "RC Delegation"). The switch has five sites, all in `rc_utility.cpp`: the balance check (`rc_utility.cpp:605`), the missing-payer check (`:561-562`) and three invariant checks of mainnet builds (`:408`, `:445`, `:473`; see "Testnet-Only Strict Assertions" below). At 1.28.7 the balance check carried `FC_TODO( "Add || db.has_hardfork( X ) to make RC part of consensus since X" )`; since 1.28.8 it reads:
 ```cpp
 FC_TODO( "Leave only hardfork condition after it triggers" ); //we might want to activate consensus retroactively (HF27 perhaps?) - test it once HF29 triggers
   //we should also replace all NOTIFYALERT warnings in RC with assertions, since they can't ever happen
 ```
-at `rc_utility.cpp:565-566`, and the other four sites carry `FC_TODO( "Make it an unconditional assertion after HF29" ); // <- needs to be checked with replay` (`rc_utility.cpp:348`, `:386`, `:414`, `:506`). Part 15 traces each context in detail (sections "Node-state predicates and what RC does in each" and "What it would take to flip the switch").
+at `rc_utility.cpp:603-604`, and the other four sites carry `FC_TODO( "Make it an unconditional assertion after HF29" ); // <- needs to be checked with replay` (`rc_utility.cpp:402`, `:440`, `:468`, `:560`). Part 15 traces each context in detail (sections "Node-state predicates and what RC does in each" and "What it would take to flip the switch").
 
 The `last_max_rc` account field is described in code as "for bug catching with RC code, can be removed once RC becomes part of consensus" — it detects drift between computed and stored max RC.
 
 ### Testnet-Only Strict Assertions (`USE_ALTERNATE_CHAIN_ID`)
 
-Three invariant checks assert unconditionally on testnet and mirrornet builds (`USE_ALTERNATE_CHAIN_ID`); mainnet builds log them as `NOTIFYALERT` and assert them only under HF29, which a 1.28.8 mainnet build cannot activate (see "Non-Consensus Status" above; Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet)):
-- Drift of `max_rc` vs `last_max_rc` between RC-affecting operations (`rc_utility.cpp:344-360`)
-- Missing pre-op regeneration before RC delegation change (`rc_utility.cpp:382-396`)
-- Missing pre-op regeneration before vest change (`rc_utility.cpp:410-424`)
+Three invariant checks assert unconditionally on testnet and mirrornet builds (`USE_ALTERNATE_CHAIN_ID`); mainnet builds log them as `NOTIFYALERT` and assert them only under HF29, which mainnet builds from 1.28.8 through 1.28.11 cannot activate (`hardfork.d/0-preamble.hf:15-20`; see "Non-Consensus Status" above; Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)):
+- Drift of `max_rc` vs `last_max_rc` between RC-affecting operations (`rc_utility.cpp:398-414`)
+- Missing pre-op regeneration before RC delegation change (`rc_utility.cpp:436-450`)
+- Missing pre-op regeneration before vest change (`rc_utility.cpp:464-478`)
 
-The missing-payer check is not testnet-only: on every network a transaction without an RC payer fails when the node is in control, and under HF29 in every context; otherwise no account is charged (`rc_utility.cpp:504-510`). At 1.28.7 alternate-chain builds also had `configuration_data.allow_not_enough_rc` to bypass enforcement entirely; since 1.28.8 the field, its `alternate-chain-spec` key and the bypass are gone with no replacement, and a spec file that still has the key is accepted with the key ignored (`rc_utility.cpp:565-581`, `chain_plugin.cpp:1723-1835`).
+The missing-payer check is not testnet-only: on every network a transaction without an RC payer fails when the node is in control, and under HF29 in every context; otherwise no account is charged (`rc_utility.cpp:558-564`). At 1.28.7 alternate-chain builds also had `configuration_data.allow_not_enough_rc` to bypass enforcement entirely; since 1.28.8 the field, its `alternate-chain-spec` key and the bypass are gone with no replacement, and a spec file that still has the key is accepted with the key ignored (`rc_utility.cpp:603-619`, `chain_plugin.cpp:2100-2218`).
 
-**Source**: `rc_utility.cpp:344-424`, `:501-609`
+**Source**: `rc_utility.cpp:398-478`, `:555-647`
 
 ---
 
@@ -80,7 +80,7 @@ enum rc_resource_types {
 
 ### Raw JSON Source vs Runtime Values
 
-The source file `libraries/jsonball/data/resource_parameters.json` contains **human-readable parameters** (budget, half-life, base/exponent for resource_unit). A build-time Python script (`rc_generate_resource_parameters.py`) transforms these into the runtime `rd_dynamics_params` and price curve parameters that hived loads at HF20 activation (`database_hardfork.cpp:364-379`).
+The source file `libraries/jsonball/data/resource_parameters.json` contains **human-readable parameters** (budget, half-life, base/exponent for resource_unit). A build-time Python script (`rc_generate_resource_parameters.py`) transforms these into the runtime `rd_dynamics_params` and price curve parameters that hived loads at HF20 activation (`database_hardfork.cpp:365-380`).
 
 Source parameters (as written in the JSON):
 
@@ -99,28 +99,28 @@ Source parameters (as written in the JSON):
 The Python transform computes (all per block, since `time_unit = "blocks"` and `block_interval = 3`):
 - `budget_per_time_unit = (budget / budget_time_sec) * resource_unit * 3`
 - `pool_eq = int(budget_per_sec / decay_per_sec + 1)`, with `budget_per_sec` in resource units, `decay_per_sec = -expm1(-1 / tau)` and `tau = half_life_sec / ln(2)` (`rc_generate_resource_parameters.py:44-45`, `:78`, `:84-85`; equilibrium where decay equals budget)
-- `max_pool_size = int(2 * budget_per_sec / decay_per_sec + 0.5)`, about twice `pool_eq` (`rc_generate_resource_parameters.py:86`); only `resource_new_accounts` ends up with `max_pool_size = pool_eq`: at HF20 its JSON-derived params are replaced by the witness-driven ones (`database_hardfork.cpp:380-381`), which `rd_setup_dynamics_params` builds with `pool_eq = ceil((budget << 36) / decay_per_time_unit)` and `max_pool_size = pool_eq` (`rd.cpp:94-99`)
+- `max_pool_size = int(2 * budget_per_sec / decay_per_sec + 0.5)`, about twice `pool_eq` (`rc_generate_resource_parameters.py:86`); only `resource_new_accounts` ends up with `max_pool_size = pool_eq`: at HF20 its JSON-derived params are replaced by the witness-driven ones (`database_hardfork.cpp:381-382`), which `rd_setup_dynamics_params` builds with `pool_eq = ceil((budget << 36) / decay_per_time_unit)` and `max_pool_size = pool_eq` (`rd.cpp:94-99`)
 - `decay_per_time_unit = round(decay_per_time_unit_float * 2^shift)`, where `decay_per_time_unit_float = -expm1(-3 * ln(2) / half_life_sec)` and the shift is chosen per resource as `floor(log2((2^32 - 1) / decay_per_time_unit_float))` (`rc_generate_resource_parameters.py:127`, `:143-148`); the witness-driven `resource_new_accounts` params use the fixed `HIVE_RD_DECAY_DENOM_SHIFT = 36` instead (`rd.cpp:78`)
-- Curve parameters (`coeff_a`, `coeff_b`, `shift`) from `A = tau_in_blocks / k` and `B = pool_eq / 128` (`rc_generate_resource_parameters.py:88-125`); for `resource_new_accounts` hived computes them with `generate_rc_curve_params` (`rc_curve.cpp:33-99`) whenever it installs witness params (`rc_utility.cpp:864-882`)
+- Curve parameters (`coeff_a`, `coeff_b`, `shift`) from `A = tau_in_blocks / k` and `B = pool_eq / 128` (`rc_generate_resource_parameters.py:88-125`); for `resource_new_accounts` hived computes them with `generate_rc_curve_params` (`rc_curve.cpp:33-99`) whenever it installs witness params (`rc_utility.cpp:1008-1026`)
 
 ### Resource Measurement Details
 
-Per-operation counting is done by `count_operation_visitor` (`resource_count.cpp:170-570`), which dispatches on each operation type; `count_resources` adds the per-transaction parts (transaction size, the transaction's own state bytes, transaction and signature time) and folds everything into the usage array (`resource_count.cpp:582-631`).
+Per-operation counting is done by `count_operation_visitor` (`resource_count.cpp:170-571`), which dispatches on each operation type; `count_resources` adds the per-transaction parts (transaction size, the transaction's own state bytes, transaction and signature time) and folds everything into the usage array (`resource_count.cpp:583-632`).
 
 #### history_bytes
-Set to `tx_size` (serialized transaction size) for every transaction that is not subsidized (`resource_count.cpp:614`); a subsidized transaction returns before any resource is counted (`resource_count.cpp:606-612`, see Step 1). Applies to all operations uniformly.
+Set to `tx_size` (serialized transaction size) for every transaction that is not subsidized (`resource_count.cpp:615`); a subsidized transaction returns before any resource is counted (`resource_count.cpp:607-613`, see Step 1). Applies to all operations uniformly.
 
 #### new_accounts
-Incremented by 1 only when `claim_account_operation` has `fee.amount == 0` (i.e. subsidized claim); paid claims cost no `new_accounts` (`resource_count.cpp:425-430`, `resource_count.cpp:616`). The `resource_new_accounts` pool is the only resource whose pool dynamics are **witness-controlled** (via `account_subsidy_rd` in the witness schedule, pushed into the RC params each witness rotation by `resource_credits::set_pool_params`, `rc_utility.cpp:864-882`).
+Incremented by 1 only when `claim_account_operation` has `fee.amount == 0` (i.e. subsidized claim); paid claims cost no `new_accounts` (`resource_count.cpp:425-430`, `resource_count.cpp:617`). The `resource_new_accounts` pool is the only resource whose pool dynamics are **witness-controlled** (via `account_subsidy_rd` in the witness schedule, pushed into the RC params each witness rotation by `resource_credits::set_pool_params`, `rc_utility.cpp:1008-1026`).
 
 #### market_bytes
-If `market_op_count > 0` in a transaction, the full `tx_size` is charged as `market_bytes` (`resource_count.cpp:618-619`). Market operations are:
+If `market_op_count > 0` in a transaction, the full `tx_size` is charged as `market_bytes` (`resource_count.cpp:619-620`). Market operations are:
 - `transfer_operation`
 - `transfer_to_vesting_operation`
 - `limit_order_create_operation` / `limit_order_create2_operation`
 - `recurrent_transfer_operation`
 
-Because the size is counted **once per transaction** regardless of how many market ops it contains, multiple market ops in one tx is cheaper than one per tx. A `// TODO:` comment at `resource_count.cpp:564-569` lists operations (withdraw_vesting, convert, escrow_*, savings_*, etc.) that "should [they] be market ops?"; of those, only `limit_order_create2` already is one (`resource_count.cpp:309-315`).
+Because the size is counted **once per transaction** regardless of how many market ops it contains, multiple market ops in one tx is cheaper than one per tx. A `// TODO:` comment at `resource_count.cpp:565-570` lists operations (withdraw_vesting, convert, escrow_*, savings_*, etc.) that "should [they] be market ops?"; of those, only `limit_order_create2` already is one (`resource_count.cpp:309-315`).
 
 #### state_bytes
 Measured in **hour-bytes**: `object_size × expected_lifetime_in_hours`. From `resource_sizes.cpp:45-165`, three durability tiers:
@@ -138,7 +138,7 @@ Representative costs (after applying tiers, from `resource_sizes.cpp`):
 | `create_proposal` | `(336 + char × chars) × TEMPORARY × lifetime_hours` (variable) |
 | `recurrent_transfer` | `(200 + memo) × TEMPORARY × recurrence × executions` |
 
-The transaction itself is charged `transaction_base_size × expiration_hours` (128 × 1 × ceil(expiration_sec/3600)) (`resource_count.cpp:621-623`, `resource_sizes.cpp:121-122`).
+The transaction itself is charged `transaction_base_size × expiration_hours` (128 × 1 × ceil(expiration_sec/3600)) (`resource_count.cpp:622-624`, `resource_sizes.cpp:121-122`).
 
 **Metadata exclusion** (`resource_count.cpp:200-207`, `:270-275`, `:403-405`): `json_metadata` and `posting_json_metadata` are explicitly NOT charged for state bytes. Reason (from code comments): whether metadata is stored depends on the optional `metadata` plugin, so a differential charge (new size minus the stored old size) could differ between nodes and is not used for it (`resource_count.cpp:63-64`, `:83-84`); without it, charging the full size on every update would overcharge: "API nodes should use it... which means it is not possible to handle it with differential usage counter, which finally leads to massive overcharge" (`resource_count.cpp:204-207`). This is a deliberate loophole: users can store json_metadata without paying state bytes for it (the transaction size still counts as history bytes).
 
@@ -148,7 +148,7 @@ Pre-measured benchmark times (in nanoseconds) hardcoded in `resource_sizes.cpp:1
 validate_time + exec_time + pre_rc_time + post_rc_time [+ automatic_processing_time]
 ```
 
-Plus per-transaction overhead (`resource_count.cpp:627-628`):
+Plus per-transaction overhead (`resource_count.cpp:628-629`):
 - `transaction_time = 2821 + 386 + 3415 = 6622 ns` (dupe check + tapos + post-rc per-tx overhead)
 - `verify_authority_time = 94165 ns` — multiplied by `tx.signatures.size()`
 
@@ -161,7 +161,7 @@ Representative times (from `resource_sizes.cpp:181-241`):
 | `account_create` | 498 + 31575 + 236 + 6401 | 38,710 |
 | `custom_json` | 859 + 162 + 321 + 167 | 1,509 |
 | `custom_binary` | 0 + 0 + 0 + 0 + 100000 (artificial) | 100,000 |
-| `delegate_rc` | 75000 (over custom_json) | +75,000 |
+| `delegate_rc` | 75000 (sent as `"rc"` custom_json: on top of the `custom_json` row; as operation 37, HF29: without it; `resource_count.cpp:437-442`, `:548-555`) | +75,000 (custom_json form) / 75,000 (operation 37) |
 | `withdraw_vesting` | 376 + 6524 + 2068 + 567 + 16307 × HIVE_VESTING_WITHDRAW_INTERVALS | variable |
 | `recurrent_transfer` | 914 + 12426 + 330 + 238 + 14347 × executions | variable |
 
@@ -175,7 +175,7 @@ The toggle mechanism for validating size constants (`resource_sizes.cpp:28-43`) 
 
 ### Step-by-Step Formula
 
-For a transaction, the RC cost is computed as follows (`rc_utility.cpp:299-329`, `:256-297`):
+For a transaction, the RC cost is computed as follows (`rc_utility.cpp:353-383`, `:310-351`):
 
 #### Step 1: Count Resources Per Type
 
@@ -183,7 +183,7 @@ The `count_operation_visitor` dispatches over all operations in the transaction,
 - `state_bytes_count`, `execution_time_count`, `market_op_count`, `new_account_op_count`
 - Also sets `subsidized_op` / `subsidized_signatures` for `recover_account_operation`
 
-Result folded into the 5-element `usage` array (`resource_count.cpp:582-631`):
+Result folded into the 5-element `usage` array (`resource_count.cpp:583-632`):
 ```
 usage[history_bytes] = tx_serialized_size
 usage[new_accounts]  = count of subsidized claim_account_operations
@@ -192,9 +192,9 @@ usage[state_bytes]   = sum(object_size × lifetime_hours) + tx_base_size × expi
 usage[execution_time]= sum(op_times) + transaction_time + verify_authority_time × num_signatures
 ```
 
-After counting, `prevent_negative(result)` clamps any resource that went negative (due to differential discount) to 0 (`resource_count.cpp:599-603`, `:630`). Negative usage for one resource cannot subsidize positive usage for another; they are clamped independently.
+After counting, `prevent_negative(result)` clamps any resource that went negative (due to differential discount) to 0 (`resource_count.cpp:600-604`, `:631`). Negative usage for one resource cannot subsidize positive usage for another; they are clamped independently.
 
-**Subsidized transactions short-circuit all counting**: If the visitor flagged `subsidized_op` AND there is exactly one operation AND signature count ≤ `subsidized_signatures`, the function returns before charging anything (`resource_count.cpp:606-612`). Currently only `recover_account_operation` with a single owner-authority entry (key or account) and ≤ 2 signatures qualifies.
+**Subsidized transactions short-circuit all counting**: If the visitor flagged `subsidized_op` AND there is exactly one operation AND signature count <= `subsidized_signatures`, the function returns before charging anything (`resource_count.cpp:607-613`). At 1.28.11 only `recover_account_operation` with a single owner-authority entry (key or account) and <= 2 signatures qualifies (`resource_count.cpp:536-537`).
 
 #### Step 2: Apply Differential Discount (Pre-Op)
 
@@ -218,7 +218,7 @@ The discount is stored as **negative initial usage** in `tx_info.usage[resource_
 
 #### Step 3: Apply Resource Units
 
-Each raw usage is multiplied by the resource's `resource_unit` (`rc_utility.cpp:318`):
+Each raw usage is multiplied by the resource's `resource_unit` (`rc_utility.cpp:372`):
 ```cpp
 usage_info->usage[i] *= int64_t( params.resource_dynamics_params.resource_unit );
 ```
@@ -234,22 +234,22 @@ int64_t rc_regen = total_vests / (HIVE_RC_REGEN_TIME / HIVE_BLOCK_INTERVAL);
 // = total_vests / 144000  (RC regenerated per block globally)
 ```
 
-This is the total RC the network gains each block (`rc_utility.cpp:306`). It equals `total_vesting_shares / 144000` because in 5 days (144,000 blocks) every VEST-equivalent regenerates exactly once.
+This is the total RC the network gains each block (`rc_utility.cpp:360`). It equals `total_vesting_shares / 144000` because in 5 days (144,000 blocks) every VEST-equivalent regenerates exactly once.
 
-**Edge case**: If `rc_regen == 0` (only possible pre-genesis or in degenerate testnet), the entire transaction is free (`rc_utility.cpp:311`); a resource whose `pool_regen_share` is 0 is skipped and costs nothing (`rc_utility.cpp:320`). The per-resource `compute_cost` asserts that the regen value it is passed, that `pool_regen_share`, is positive (`FC_ASSERT( rc_regen > 0 )`, `rc_utility.cpp:270`).
+**Edge case**: If `rc_regen == 0` (only possible pre-genesis or in degenerate testnet), the entire transaction is free (`rc_utility.cpp:365`); a resource whose `pool_regen_share` is 0 is skipped and costs nothing (`rc_utility.cpp:374`). The per-resource `compute_cost` asserts that the regen value it is passed, that `pool_regen_share`, is positive (`FC_ASSERT( rc_regen > 0 )`, `rc_utility.cpp:324`).
 
 #### Step 5: Per-Resource Regen Share
 
 ```cpp
 int64_t pool_regen_share = (rc_regen * pool_obj.get_weight(i)) / pool_obj.get_weight_divisor();
 ```
-(`rc_utility.cpp:319`)
+(`rc_utility.cpp:373`)
 
 The weight divisor is `sum_of_resource_weights`. Weights are recalculated each block (see "Resource Weights" below).
 
 #### Step 6: Price Curve
 
-The per-resource RC cost is computed via `resource_credits::compute_cost(curve_params, current_pool, resource_count, rc_regen)` (`rc_utility.cpp:256-297`):
+The per-resource RC cost is computed via `resource_credits::compute_cost(curve_params, current_pool, resource_count, rc_regen)` (`rc_utility.cpp:310-351`):
 
 ```cpp
 uint128_t num = uint128_t(rc_regen) * curve_params.coeff_a;
@@ -272,11 +272,11 @@ Where:
 - When `current_pool >> coeff_b`, price is low: `cost ≈ (rc_regen × coeff_a × count) / (2^shift × current_pool)`
 - When `current_pool → 0`, price approaches maximum: `cost → (rc_regen × coeff_a × count) / (coeff_b × 2^shift)`
 - When `current_pool < 0` (already in deficit), the code clamps `coeff_b + current_pool` to `coeff_b`, so the price saturates at p_max (no further increase)
-- The `+1` at the end ensures `cost >= 1` for any positive usage; zero usage costs 0 (`rc_utility.cpp:276`)
+- The `+1` at the end ensures `cost >= 1` for any positive usage; zero usage costs 0 (`rc_utility.cpp:330`)
 
-**Numerical robustness**: `compute_cost` uses `uint128_t` throughout. The comment at `rc_utility.cpp:280-282` notes "rc_regen * coeff_a is already risking overflowing 128 bits, so shift it immediately before multiplying by resource_count."
+**Numerical robustness**: `compute_cost` uses `uint128_t` throughout. The comment at `rc_utility.cpp:334-336` notes "rc_regen * coeff_a is already risking overflowing 128 bits, so shift it immediately before multiplying by resource_count."
 
-**Negative usage handled**: `if (resource_count < 0) return -compute_cost(...,-resource_count,...)`. Cost is antisymmetric under sign flip: negative usage gets the negated cost of the same positive amount, and zero usage costs 0 (`rc_utility.cpp:272-276`).
+**Negative usage handled**: `if (resource_count < 0) return -compute_cost(...,-resource_count,...)`. Cost is antisymmetric under sign flip: negative usage gets the negated cost of the same positive amount, and zero usage costs 0 (`rc_utility.cpp:326-330`).
 
 #### Step 7: Sum All Resource Costs and Apply Flood Surcharge
 
@@ -284,7 +284,7 @@ Where:
 total_cost = sum(cost[i] for i in resources)
 ```
 
-Then in `use_account_rcs` (`rc_utility.cpp:529-562`), a **flood surcharge** may be added:
+Then in `use_account_rcs` (`rc_utility.cpp:583-600`), a **flood surcharge** may be added:
 
 ```cpp
 blocks_in_mempool = db._pending_tx_size / dgpo.get_maximum_block_size();
@@ -300,10 +300,11 @@ Where:
 - `flood_level` defaults to 20 (20 blocks of pending tx = ~60 seconds of backlog)
 - `flood_surcharge` defaults to `HIVE_100_PERCENT = 10000` (one blocks-over-threshold multiplies cost by 100%)
 - Surcharge is ONLY applied when `is_validating_one_tx() || is_reapplying_one_tx()` — never during block processing
-- **Privileged operations bypass surcharge**: a single-operation transaction with `feed_publish_operation`, `witness_update_operation` or `witness_set_properties_operation` is privileged IF the payer's witness object has `schedule == witness_object::elected`, the mark each schedule update gives the top voted witnesses, 20 since HF17 (`rc_utility.cpp:538-551`, `witness_schedule.cpp:162-171`, `database_hardfork.cpp:276`). These are essential for chain operation during congestion.
+- **Privileged operations bypass surcharge**: a single-operation transaction with `feed_publish_operation`, `witness_update_operation` or `witness_set_properties_operation` is privileged IF the payer's witness object has `schedule == witness_object::elected`, the mark each schedule update gives the top voted witnesses, 20 since HF17 (`rc_utility.cpp:589`, `:663-680`, `witness_schedule.cpp:228-237`, `database_hardfork.cpp:277`). These are essential for chain operation during congestion.
 - Surcharge config is controlled via `resource_credits::set_flood_limiters()` — configurable per-node (not consensus) via command-line flags
+- Since 1.28.10 the node also uses the flood level and the same privilege test to decide whether a transaction received from a P2P peer is relayed at once or held in pending: `resource_credits::flood_pending_size()` gives `(flood_level + 1) * maximum_block_size` and `is_privileged_transaction()` runs the test on a whole transaction (`rc_utility.cpp:649-661`); node option `rc-flood-relay-percent`, default 75 (`chain_plugin.cpp:1895-1898`); node policy, not consensus (Part 06, section Pending Transaction Reapplication)
 
-The assertion `FC_ASSERT(sc <= max - rc)` prevents surcharge overflow (`rc_utility.cpp:558`). If a transaction has `rc` RC cost and enough mana for `rc` but not `rc + surcharge`, a specific message explains the flood situation (`rc_utility.cpp:569-576`).
+The assertion `FC_ASSERT(sc <= max - rc)` prevents surcharge overflow (`rc_utility.cpp:596`). If a transaction has `rc` RC cost and enough mana for `rc` but not `rc + surcharge`, a specific message explains the flood situation (`rc_utility.cpp:607-614`).
 
 ---
 
@@ -357,10 +358,10 @@ void regenerate_mana(const manabar_params& params, uint32_t now) {
 ### Key Properties
 
 - **Regeneration is linear**, proportional to max. Full regen (0 → max) takes exactly 5 days for RC (432,000 seconds).
-- **Lazy evaluation**: regeneration runs on demand before RC mana is used or changed: through `regenerate_rc_mana()` (`rc_utility.cpp:331-367`) before VEST and RC delegation changes, through the `regenerate_mana` flag of `update_account_after_rc_delegation` (`rc_utility.cpp:376-379`), and inline for the payer in `use_account_rcs` (`rc_utility.cpp:527`).
+- **Lazy evaluation**: regeneration runs on demand before RC mana is used or changed: through `regenerate_rc_mana()` (`rc_utility.cpp:385-421`) before VEST and RC delegation changes, through the `regenerate_mana` flag of `update_account_after_rc_delegation` (`rc_utility.cpp:430-433`), and inline for the payer in `use_account_rcs` (`rc_utility.cpp:581`).
 - **Early-out clamp has a side-effect**: If `current_mana > max_mana` (e.g. because `max_mana` just dropped due to delegation change), the early-out **reduces** `current_mana` to `max_mana`. This is the "apparent mana loss" after a max reduction that's not a true regeneration.
-- **`skip_cap_regen = true` for RC** (`rc_utility.cpp:364`, `:378`, `:527`): skips `dt = min(dt, regen_time)` (`manabar.hpp:57-58`).
-- **Voting mana uses `skip_cap_regen = false`** — the default. See `manabar.hpp:109-138`.
+- **`skip_cap_regen = true` for RC** (`rc_utility.cpp:418`, `:432`, `:581`): skips `dt = min(dt, regen_time)` (`manabar.hpp:57-58`).
+- **Voting mana uses `skip_cap_regen = false`**, the default. See `manabar.hpp:118-138`.
 - **Mana floors at 0**: `use_mana` (`manabar.hpp:87-95`) uses `signed_sat_sub` then clamps to `min_mana` (default `std::numeric_limits<uint64_t>::min()` = 0). No RC call site passes an explicit `min_mana`. An account force-charged in a block (permissive path) ends at exactly 0, never negative. `has_mana(needed)` returns true iff `mana_needed <= 0 || current_mana >= mana_needed`.
 
 ### Maximum RC Calculation
@@ -393,7 +394,7 @@ Both use the same `manabar` struct and `HIVE_VOTING_MANA_REGENERATION_SECONDS = 
 | Consensus? | Non-consensus until HF29, which makes RC part of consensus (see "Non-Consensus Status") | **Consensus** | **Consensus** |
 | Reduced on vote delegation change | Receiver's mana "immediately adjusted" per `update_account_after_rc_delegation` | Uses different accounting (`update_manabar`) | |
 
-The code comment at `rc_utility.cpp:333-336` explicitly notes the consensus dependency:
+The code comment at `rc_utility.cpp:387-390` explicitly notes the consensus dependency:
 ```cpp
 // Since RC tracking is non-consensus, we must rely on consensus to forbid
 // transferring / delegating VESTS that haven't regenerated voting power.
@@ -408,7 +409,7 @@ Because voting mana is consensus and has the same or longer regen time than RC, 
 
 ### Operation
 
-Broadcast as `custom_json_operation` with id `"rc"` (`hive_custom_operations.hpp:23`):
+Broadcast as `custom_json_operation` with id `"rc"` (`hive_custom_operations.hpp:16`) or, under HF29, as operation 37 (see below). The struct, declared since 1.28.10 in `hive_operations.hpp:865-874` (at 1.28.8 in `hive_custom_operations.hpp`; at 1.28.11 that file keeps only the variant `rc_custom_operation` and the id, `hive_custom_operations.hpp:12-16`):
 
 ```cpp
 struct delegate_rc_operation : public base_operation {
@@ -420,20 +421,20 @@ struct delegate_rc_operation : public base_operation {
 };
 ```
 
-Dispatched through the `generic_custom_operation_interpreter<rc_custom_operation>` registered by `resource_credits::initialize_evaluators` (`rc_utility.cpp:748-763`).
+Dispatched, in the custom_json form, through `rc_custom_operation_interpreter`, a subclass of `generic_custom_operation_interpreter<rc_custom_operation>` (`rc_utility.cpp:835-891`), created and registered by `resource_credits::initialize_evaluators` (`rc_utility.cpp:893-907`). Since 1.28.10 that interpreter reports each effective embedded delegation (from HF26, not tied to HF29, so a replay also reports those of past blocks) to plugins, account history among them, as a `delegate_rc_operation` placed right after its custom_json, with the same `op_in_trx` and with `from` and every delegatee as impacted accounts: a notification, not an operation of the block (`rc_utility.cpp:848-870`, `database.cpp:1011-1025`, `forward_impacted.cpp:289-296`; Part 04, section 1.6 Custom Operation Dispatch). HF29 switch `DELEGATE_RC_OPERATION`, since 1.28.10 (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): operation 37 is `delegate_rc_operation` (`libraries/protocol/include/hive/protocol/operations.hpp:62`; before 1.28.10 that slot held the never-used `reset_account_operation` placeholder), the delegation of the `"rc"` custom_json as a regular operation, signed with the posting authority of `from` (`libraries/protocol/include/hive/protocol/hive_operations.hpp:865-874`); its evaluator rejects it before HF29 (`rc/rc_utility.cpp:163-170`). That evaluator, `delegate_rc_operation_evaluator`, is registered in the main evaluator registry by `register_rc_evaluators` (`rc_utility.cpp:173-176`, `database_init.cpp:41`; Part 02, section RC Delegation Operation).
 
 ### Semantics (HF26+)
 
-Implemented in `delegate_rc_evaluator::do_apply` (`rc_utility.cpp:38-122`). A failed check below fails the transaction only when the node is in control; otherwise `custom_json_evaluator` swallows the exception and the failed `rc` operation leaves no state change (Part 04, section custom_json_evaluator and its Discrepancy 3):
+Implemented in `do_delegate_rc` (`rc_utility.cpp:50-144`), the core both forms share: `delegate_rc_evaluator::do_apply` runs it for the `"rc"` custom_json (`rc_utility.cpp:148-161`) and, since 1.28.10, `delegate_rc_operation_evaluator::do_apply` for operation 37 (`rc_utility.cpp:163-171`). In the custom_json form a failed check below fails the transaction only when the node is in control; otherwise `custom_json_evaluator` swallows the exception and the failed `rc` operation leaves no state change (Part 04, section custom_json_evaluator and its Discrepancy 3). HF29 switch `REVERT_RC_USAGE_OF_FAILED_CUSTOM_OPS`, since 1.28.10 (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): when an `"rc"` custom_json fails, the RC usage collected by the operations inside it is reverted together with their state changes (`rc/rc_utility.cpp:878-889`). In operation 37 a failed check fails its transaction in every mode, as for any regular operation (`database.cpp:2944-2948`; Part 04, section delegate_rc_operation_evaluator):
 
-1. **Hardfork gate**: Pre-HF26, the operation is accepted but ineffective — a `dlog` records "Ineffective RC delegation" and the function returns (`rc_utility.cpp:40-44`)
+1. **Hardfork gate**: Pre-HF26, the custom_json form is accepted but ineffective: a `dlog` records "Ineffective RC delegation" and the function returns (`rc_utility.cpp:150-154`); operation 37 meets `HIVE_CHAIN_HARDFORK_ASSERT( _db.has_hardfork( HIVE_HARDFORK_1_29_DELEGATE_RC_OPERATION ), ... )` first (`rc_utility.cpp:165-167`; see "Operation")
 2. **Requires posting authority** of `from`
-3. **Minimum delegation** (checked only when `max_rc != 0` and the node is in control, i.e. for a new transaction from API or P2P and in block production; not when re-applying pending transactions, applying a block or replaying): `(account_creation_fee / 3) * vesting_share_price` -> converts account_creation_fee/3 HIVE into VESTS-equivalent. Applied per individual delegation, not per op (`rc_utility.cpp:49-55`)
+3. **Minimum delegation** (checked only when `max_rc != 0` and `strict_rules = db.is_in_control() || db.has_hardfork( HIVE_HARDFORK_1_29_STRICT_RC_DELEGATION_RULES )` holds, `rc_utility.cpp:54`; the node is in control for a new transaction from API or P2P and in block production): `(account_creation_fee / 3) * vesting_share_price` -> converts account_creation_fee/3 HIVE into VESTS-equivalent. Applied per individual delegation, not per op (`rc_utility.cpp:57-63`). HF29 switch `STRICT_RC_DELEGATION_RULES`, since 1.28.10 (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): the minimum RC delegation and the refusal to delegate while the account still has expired delegations awaiting removal (`rc_expired_delegation_object`, `rc/rc_objects.hpp:200-207`) apply to RC delegations in blocks as well as to new transactions (`rc/rc_utility.cpp:54-68`).
 4. **`max_rc = 0` removes the delegation** (only valid if delegation already exists; new-creation with 0 throws)
 5. **Already-same-value is rejected**: `FC_ASSERT(delegation->delegated_rc != uint64_t(op.max_rc), ...)` prevents no-op tx from consuming RC
-6. **Expired-delegation block**: while the delegator has a `rc_expired_delegation_object`, every `delegate_rc` from it (creating, changing or removing a delegation) fails when the node is in control (`rc_utility.cpp:60-63`). The comment explains: "we want to discourage users from using the scheme to temporarily 'pump' amount of RC, also if it is not intentional they might be confused about fresh delegations disappearing right after being formed (which might happen if we allow fresh delegations while previous were not yet cleared)."
-7. **Delta can be negative** (reducing delegation): in a single operation with multiple delegatees, reductions can appear before the final check; the final assertion happens once at the end (`rc_utility.cpp:104-107`).
-8. **Delegator's current_mana is deducted IMMEDIATELY for increases**, unchanged for decreases (`rc_utility.cpp:109-119`):
+6. **Expired-delegation block**: while the delegator has a `rc_expired_delegation_object`, every `delegate_rc` from it (creating, changing or removing a delegation) fails when `strict_rules` holds (`rc_utility.cpp:68-71`; item 3). The comment explains: "we want to discourage users from using the scheme to temporarily 'pump' amount of RC, also if it is not intentional they might be confused about fresh delegations disappearing right after being formed (which might happen if we allow fresh delegations while previous were not yet cleared)."
+7. **Delta can be negative** (reducing delegation): in a single operation with multiple delegatees, reductions can appear before the final check; the final assertion `from_delegable_rc >= delta_total` happens once at the end (`rc_utility.cpp:130-131`), with `from_delegable_rc` taken before the loop (`rc_utility.cpp:73-74`). For a positive delta two assertions run in the loop before the delegatee is updated: the delta must not exceed `INT64_MAX` minus the delegatee's maximum RC, and the running total must not exceed `INT64_MAX` minus the delta; both fail with an "insufficient RC" message (`rc_utility.cpp:115-125`).
+8. **Delegator's current_mana is deducted IMMEDIATELY for increases**, unchanged for decreases (`rc_utility.cpp:133-143`):
    ```cpp
    if (delta_total > 0)
      acc.rc_manabar.current_mana -= delta_total;
@@ -441,29 +442,29 @@ Implemented in `delegate_rc_evaluator::do_apply` (`rc_utility.cpp:38-122`). A fa
    acc.last_max_rc = acc.get_maximum_rc();
    ```
    The mana reduction on increase is capped by `from_delegable_rc = min(get_maximum_rc(only_delegable=true), current_mana)`, so it can't drive current_mana negative.
-9. **Receiver's mana is adjusted by the full delta** (both increase and decrease): after `regenerate_rc_mana( to_account, now )` (`rc_utility.cpp:69`) the evaluator calls `update_account_after_rc_delegation( to_account, now, delta )` with the default `regenerate_mana = false` (`rc_utility.cpp:100`, default at `rc_utility.hpp:113`; function at `rc_utility.cpp:369-405`):
+9. **Receiver's mana is adjusted by the full delta** (both increase and decrease): after `regenerate_rc_mana( to_account, now )` (`rc_utility.cpp:80`) the evaluator calls `update_account_after_rc_delegation( to_account, now, delta )` with the default `regenerate_mana = false` (`rc_utility.cpp:126`, default at `rc_utility.hpp:123`; function at `rc_utility.cpp:423-459`):
    ```cpp
    acc.rc_manabar.current_mana = max(acc.rc_manabar.current_mana + delta, 0);
    acc.last_max_rc = max_rc + delta;
    acc.received_rc += delta;
    ```
    Receiver's current_mana clamps to 0 (cannot go negative from decrease).
-10. **Pump-prevention asymmetry explained**: increases deduct from delegator, but decreases do NOT restore mana to delegator. If they did, delegator could give, receiver spends, delegator takes back → both have spent same pool once. Comment at `rc_utility.cpp:111-112`: "Do not give mana back when deleting/reducing rc delegation (note that regular delegations behave differently)." The asymmetry is load-bearing.
+10. **Pump-prevention asymmetry explained**: increases deduct from delegator, but decreases do NOT restore mana to delegator. If they did, delegator could give, receiver spends, delegator takes back → both have spent same pool once. Comment at `rc_utility.cpp:135-136`: "Do not give mana back when deleting/reducing rc delegation (note that regular delegations behave differently)." The asymmetry is load-bearing.
 
 ### Delegation Overflow
 
-When a VESTS change makes `delegated_rc > effective_vesting_shares`, the system handles overflow in `update_account_after_vest_change` (`rc_utility.cpp:407-490`) if the caller passes `_check_for_rc_delegation_overflow = true` (default `false`, `rc_utility.hpp:115-119`):
+When a VESTS change makes `delegated_rc > effective_vesting_shares`, the system handles overflow in `update_account_after_vest_change` (`rc_utility.cpp:461-544`) if the caller passes `_check_for_rc_delegation_overflow = true` (default `false`, `rc_utility.hpp:125-129`):
 
 1. Compute `delegation_overflow = -get_maximum_rc(only_delegable=true).value` (negative of delegable RC)
-2. If overflow > 0, iterate the delegator's direct delegations in `by_from_to` order, i.e. by delegatee account id (`rc_utility.cpp:661-666`), and reduce/remove them until overflow is cleared
-3. Removals are limited to `db.get_remove_threshold()` per VEST change, through a `remove_guard` created in each call (`rc_utility.cpp:436-438`); reducing a delegation does not count (`rc_utility.cpp:675-687`). This keeps one account's VEST change from spawning an unbounded work blob
+2. If overflow > 0, iterate the delegator's direct delegations in `by_from_to` order, i.e. by delegatee account id (`rc_utility.cpp:732-737`), and reduce/remove them until overflow is cleared
+3. Removals are limited to `db.get_remove_threshold()` per VEST change, through a `remove_guard` created in each call (`rc_utility.cpp:490-492`); reducing a delegation does not count (`rc_utility.cpp:746-758`). This keeps one account's VEST change from spawning an unbounded work blob
 4. If overflow remains after the limit, create or augment a `rc_expired_delegation_object` holding the leftover amount
-5. At the end of each block, including the block that created the expired object (it runs after the block's transactions and after `process_vesting_withdrawals`, `database.cpp:2355`, `:2370`), `handle_expired_delegations()` (`rc_utility.cpp:617-656`) continues removing delegations until the expired object is exhausted, then deletes it
-6. While the expired object exists, **every `delegate_rc` from the delegator fails when the node is in control**, enforced at evaluator level (`rc_utility.cpp:60`)
+5. At the end of each block, including the block that created the expired object (it runs after the block's transactions and after `process_vesting_withdrawals`, `database.cpp:2597`, `:2612`), `handle_expired_delegations()` (`rc_utility.cpp:688-727`) continues removing delegations until the expired object is exhausted, then deletes it
+6. While the expired object exists, **every `delegate_rc` from the delegator fails when `strict_rules` holds** (the node is in control, or HF29 is active), enforced at evaluator level (`rc_utility.cpp:54`, `:68`; see "Semantics (HF26+)", items 3 and 6)
 
-The reduction per delegation uses `update_account_after_rc_delegation(to, now, -delta_rc, regenerate=true)` which does regenerate the receiver's mana first (pre-delta), then applies the delta (`rc_utility.cpp:692`).
+The reduction per delegation uses `update_account_after_rc_delegation(to, now, -delta_rc, regenerate=true)` which does regenerate the receiver's mana first (pre-delta), then applies the delta (`rc_utility.cpp:763`).
 
-**Iteration order is by delegatee account id (`by_from_to`), not by size**: comment at `rc_utility.cpp:662-663`: "Maybe add a new index to sort by from / amount delegated so it's always the bigger delegations that is modified first instead of the id order ?" This is a noted TODO: iteration order may cause many small delegations to be reduced before one large one.
+**Iteration order is by delegatee account id (`by_from_to`), not by size**: comment at `rc_utility.cpp:733-734`: "Maybe add a new index to sort by from / amount delegated so it's always the bigger delegations that is modified first instead of the id order ?" This is a noted TODO: iteration order may cause many small delegations to be reduced before one large one.
 
 ### State Objects
 
@@ -480,7 +481,7 @@ class rc_expired_delegation_object {
 };
 ```
 
-Indices: `by_from_to` composite on `rc_direct_delegation_object`; `by_account` on `rc_expired_delegation_object` (by_from). Classes at `rc_objects.hpp:182-218`; the index typedefs are in `rc_objects_multiindex.hpp:35-59` since 1.28.8 (in `rc_objects.hpp` at 1.28.7).
+Indices: `by_from_to` composite on `rc_direct_delegation_object`; `by_account` on `rc_expired_delegation_object` (by_from). Classes at `rc_objects.hpp:184-220`; the index typedefs are in `rc_objects_multiindex.hpp:35-59` since 1.28.8 (in `rc_objects.hpp` at 1.28.7).
 
 ---
 
@@ -488,13 +489,13 @@ Indices: `by_from_to` composite on `rc_direct_delegation_object`; `by_account` o
 
 ### Pool System
 
-Each resource has an independent pool (`rc_pool_object.pool_array[5]`). Pool is mutated once per block in `resource_credits::finalize_block` (`rc_utility.cpp:765-828`):
+Each resource has an independent pool (`rc_pool_object.pool_array[5]`). Pool is mutated once per block in `resource_credits::finalize_block` (`rc_utility.cpp:909-972`):
 
 ```
 new_pool = pool - decay + budget - usage
 ```
 
-Per-block components (exact order in code, `rc_utility.cpp:789-814`):
+Per-block components (exact order in code, `rc_utility.cpp:933-958`):
 1. `int64_t pool = pool_obj.get_pool(i);`
 2. `pool_obj.set_budget(i, params.budget_per_time_unit);` — records the budget for stats
 3. `int64_t decay = rd_compute_pool_decay(params.decay_params, pool - block_info.usage[i], 1);` — decay is computed on **pool minus usage** (usage is virtually deducted before decay is computed)
@@ -528,9 +529,9 @@ The `rd_setup_dynamics_params` function asserts its own correctness (`rd.cpp:109
 
 The only resource whose dynamics are NOT from the JSON file at runtime. Two special paths:
 
-1. **Witness override** at hardfork or on witness schedule change: `resource_credits::set_pool_params(wso)` (`rc_utility.cpp:864-882`). If `wso.account_subsidy_rd` differs from the current params, it overwrites `resource_param_array[resource_new_accounts].resource_dynamics_params` and regenerates the curve params.
+1. **Witness override** at hardfork or on witness schedule change: `resource_credits::set_pool_params(wso)` (`rc_utility.cpp:1008-1026`). If `wso.account_subsidy_rd` differs from the current params, it overwrites `resource_param_array[resource_new_accounts].resource_dynamics_params` and regenerates the curve params.
 
-2. **Consensus-value sync each block**: In `finalize_block` (`rc_utility.cpp:801-810`):
+2. **Consensus-value sync each block**: In `finalize_block` (`rc_utility.cpp:945-954`):
    ```cpp
    if (i == resource_new_accounts) {
      int64_t new_consensus_pool = dgpo.get_available_account_subsidies();
@@ -559,7 +560,7 @@ for (int i = 0; i < HIVE_RC_NUM_RESOURCE_TYPES; ++i) {
 resource_weights[resource_new_accounts] = sum_of_resource_weights;  // always 100%
 ```
 
-Each pool's regen share is then computed per-pool in `rc_utility.cpp:319`:
+Each pool's regen share is then computed per-pool in `rc_utility.cpp:373`:
 
 ```cpp
 pool_regen_share = ( rc_regen * pool_obj.get_weight(i) ) / pool_obj.get_weight_divisor();
@@ -571,13 +572,13 @@ with `get_weight(i) = resource_weights[i]` and `get_weight_divisor() = sum_of_re
 
 So **`resource_new_accounts` regenerates at the full `rc_regen` rate (100%), additively** - it does not compete with the other resources for one 100% budget. The other resources separately split a full `rc_regen` by last-24h popularity. This matches the source comment at `rc_objects.hpp:40-42`: "resource_new_accounts is treated as luxury item - its share is always [100%] and it is excluded from share calculation of other resources." The assignment `weight[new_accounts] = sum_of_others`, together with the divisor also being `sum_of_others`, is exactly what yields 100% - there is no `2 x sum` divisor.
 
-**Consequence**: `compute_cost` scales roughly linearly with the regen reference it is handed (`num = rc_regen * coeff_a >> shift; num *= resource_count`, `rc_utility.cpp:278-285`). Since new_accounts' `pool_regen_share` is the **full** `rc_regen` rather than half, the `resource_new_accounts` part of the RC cost of a subsidized account-creation claim (the only kind that uses `resource_new_accounts`, `resource_count.cpp:425-430`) is about **2x** what a 50% share would imply (`rc_utility.cpp:322` passes `pool_regen_share` as that reference). Subsidized account creation is therefore held persistently expensive, independent of how many accounts are currently being created.
+**Consequence**: `compute_cost` scales roughly linearly with the regen reference it is handed (`num = rc_regen * coeff_a >> shift; num *= resource_count`, `rc_utility.cpp:332-339`). Since new_accounts' `pool_regen_share` is the **full** `rc_regen` rather than half, the `resource_new_accounts` part of the RC cost of a subsidized account-creation claim (the only kind that uses `resource_new_accounts`, `resource_count.cpp:425-430`) is about **2x** what a 50% share would imply (`rc_utility.cpp:376` passes `pool_regen_share` as that reference). Subsidized account creation is therefore held persistently expensive, independent of how many accounts are currently being created.
 
 ### Usage Buckets (24h Sliding Window)
 
-Usage is tracked in 24 hourly buckets (`HIVE_RC_BUCKET_TIME_LENGTH = 3600`, `HIVE_RC_WINDOW_BUCKET_COUNT = 24`) (`rc_objects.hpp:221-261`).
+Usage is tracked in 24 hourly buckets (`HIVE_RC_BUCKET_TIME_LENGTH = 3600`, `HIVE_RC_WINDOW_BUCKET_COUNT = 24`) (`rc_objects.hpp:223-263`).
 
-In `finalize_block` (`rc_utility.cpp:777-827`):
+In `finalize_block` (`rc_utility.cpp:921-971`):
 1. `active_bucket` = last (newest) bucket in `by_timestamp` index
 2. If `active_bucket.timestamp + 3600 <= now`, the oldest bucket is selected for reset (`reset_bucket = true`)
 3. Before adding current-block usage, subtract the to-be-reset bucket's usage from `rc_pool_object.usage_in_window` (a running sum)
@@ -591,7 +592,7 @@ So `rc_pool_object.usage_in_window` is a rolling 24-hour total. This is what the
 
 ### Relationship to Voting Mana
 
-The `static_assert` noted earlier says `HIVE_RC_REGEN_TIME <= HIVE_VOTING_MANA_REGENERATION_SECONDS`. Currently they're equal. Its code comment gives the reason (see "Relation to Voting Mana"): RC tracking is non-consensus (until HF29), so the code relies on consensus to forbid transferring or delegating VESTS that have not regenerated voting power, and the bound keeps RC regeneration no slower than voting mana regeneration, so that this consensus rule also covers RC.
+The `static_assert` noted earlier says `HIVE_RC_REGEN_TIME <= HIVE_VOTING_MANA_REGENERATION_SECONDS`. At 1.28.11 they are equal (`HIVE_RC_REGEN_TIME` is defined as `HIVE_VOTING_MANA_REGENERATION_SECONDS`, 5 days, `protocol/config.hpp:483`, `:239`). Its code comment gives the reason (see "Relation to Voting Mana"): RC tracking is non-consensus (until HF29), so the code relies on consensus to forbid transferring or delegating VESTS that have not regenerated voting power, and the bound keeps RC regeneration no slower than voting mana regeneration, so that this consensus rule also covers RC.
 
 ---
 
@@ -599,39 +600,39 @@ The `static_assert` noted earlier says `HIVE_RC_REGEN_TIME <= HIVE_VOTING_MANA_R
 
 ### Two Paths
 
-1. **Paid creation** (`claim_account` with `fee.amount > 0`, `hive_evaluator_account.cpp:394-453`):
-   - Fee must equal `wso.median_props.account_creation_fee` exactly, the median of the scheduled witnesses' fee properties (`hive_evaluator_account.cpp:441-443`, `witness_schedule.cpp:61-72`, `:132`)
+1. **Paid creation** (`claim_account` with `fee.amount > 0`, `hive_evaluator_account.cpp:392-451`):
+   - Fee must equal `wso.median_props.account_creation_fee` exactly, the median of the scheduled witnesses' fee properties (`hive_evaluator_account.cpp:439-441`, `witness_schedule.cpp:127-138`, `:198`)
    - Increments `pending_claimed_accounts` on creator (consumed later by `create_claimed_account_operation`)
    - Fee goes to null account (burned)
-   - When `create_claimed_account` later creates the account, the account creation fee in force at that moment (not the fee paid here) is converted to VESTS and stored as its `rc_adjustment`, for subsidized claims too (`hive_evaluator_account.cpp:473-474`, `:144-149`)
+   - When `create_claimed_account` later creates the account, the account creation fee in force at that moment (not the fee paid here) is converted to VESTS and stored as its `rc_adjustment`, for subsidized claims too (`hive_evaluator_account.cpp:471-472`, `:142-147`)
    - No RC cost on the `resource_new_accounts` resource
 
 2. **Subsidized creation** (`claim_account` with `fee.amount == 0`):
    - Consumes from `resource_new_accounts` pool (via RC cost) AND from `dgpo.available_account_subsidies` (consensus)
-   - Witness-subsidy tracking: a global subsidy (`available_account_subsidies >= HIVE_ACCOUNT_SUBSIDY_PRECISION`) is required in every context; while the transaction is part of a block (applied, produced or replayed, `is_processing_block()`) the block's witness must also have a per-witness subsidy; each pool checked is decremented by `HIVE_ACCOUNT_SUBSIDY_PRECISION` (`hive_evaluator_account.cpp:407-438`; Part 17, Key Discoveries 1 and 5)
-   - In a block the block's witness must also be `elected` (`hive_evaluator_account.cpp:417-421`; the dgpo's current witness is the block's witness while its transactions run, `database.cpp:2291-2294`, `block_producer.cpp:139-143`), and only elected witnesses' per-witness pools are replenished (`database_witness.cpp:207-217`)
-   - The RC pool and the consensus pool are synced by the forced-assignment at `rc_utility.cpp:801-810`
+   - Witness-subsidy tracking: a global subsidy (`available_account_subsidies >= HIVE_ACCOUNT_SUBSIDY_PRECISION`) is required in every context; while the transaction is part of a block (applied, produced or replayed, `is_processing_block()`) the block's witness must also have a per-witness subsidy; each pool checked is decremented by `HIVE_ACCOUNT_SUBSIDY_PRECISION` (`hive_evaluator_account.cpp:405-436`; Part 17, Key Discoveries 1 and 5)
+   - In a block the block's witness must also be `elected` (`hive_evaluator_account.cpp:415-419`; the dgpo's current witness is the block's witness while its transactions run, `database.cpp:2533-2536`, `block_producer.cpp:156-160`), and only elected witnesses' per-witness pools are replenished (`database_witness.cpp:235-245`)
+   - The RC pool and the consensus pool are synced by the forced-assignment at `rc_utility.cpp:945-954`
 
 ### `rc_adjustment`
 
-When a new account is created post-HF20 via paid or create_claimed path, the creation fee is converted to VESTS equivalent and stored permanently as `rc_adjustment` on the new account (`hive_evaluator_account.cpp:130-153`). This gives new accounts RC capacity equivalent to having that VESTS stake — but only for RC purposes; it doesn't contribute to governance weight, voting power, or HIVE conversion.
+When a new account is created post-HF20 via paid or create_claimed path, the creation fee is converted to VESTS equivalent and stored permanently as `rc_adjustment` on the new account (`hive_evaluator_account.cpp:128-151`). This gives new accounts RC capacity equivalent to having that VESTS stake — but only for RC purposes; it doesn't contribute to governance weight, voting power, or HIVE conversion.
 
 For accounts existing before HF20:
 ```cpp
 account.rc_adjustment = HIVE_RC_HISTORICAL_ACCOUNT_CREATION_ADJUSTMENT;  // 2020748973
 // = 2020.748973 VESTS ≈ 1.000 HIVE at HF20 activation
 ```
-(`database_hardfork.cpp:401-409`, `config.hpp:491`)
+(`database_hardfork.cpp:402-410`, `protocol/config.hpp:494`)
 
-The historical value was chosen so every pre-HF20 account received roughly 1 HIVE worth of RC adjustment at HF20. Their full `current_mana` was set to `get_maximum_rc().value` at HF20 (`database_hardfork.cpp:403-408`).
+The historical value was chosen so every pre-HF20 account received roughly 1 HIVE worth of RC adjustment at HF20. Their full `current_mana` was set to `get_maximum_rc().value` at HF20 (`database_hardfork.cpp:404-409`).
 
 ### `resource_new_accounts` Pool Integration
 
-Budget and decay for `resource_new_accounts` come from `wso.account_subsidy_rd`, built from the scheduled witnesses' median `account_subsidy_budget` and `account_subsidy_decay` (`witness_schedule.cpp:88-100`, `:138`); a witness sets these with `witness_set_properties_operation` only (`hive_evaluator.cpp:156-164`), since the legacy chain props of `witness_update_operation` carry only the fee, block size and HBD interest rate (`hive_evaluator.cpp:55-60`). Defaults (`protocol/config.hpp:416-418`):
+Budget and decay for `resource_new_accounts` come from `wso.account_subsidy_rd`, built from the scheduled witnesses' median `account_subsidy_budget` and `account_subsidy_decay` (`witness_schedule.cpp:154-166`, `:204`); a witness sets these with `witness_set_properties_operation` only (`hive_evaluator.cpp:190-198`), since the legacy chain props of `witness_update_operation` carry only the fee, block size and HBD interest rate (`hive_evaluator.cpp:89-94`). Defaults (`protocol/config.hpp:416-418`):
 - `HIVE_DEFAULT_ACCOUNT_SUBSIDY_DECAY = 347321`: the code comment says "347321 corresponds to a 5-day halflife" (`protocol/config.hpp:415`); with the decay applied once per 3-second block at shift 36 (`rd.cpp:23-41`, `dt = 1` at `:45-46`), 347321 / 2^36 per block gives a half-life of about 4.76 days (Part 17, section The rd math)
 - `HIVE_DEFAULT_ACCOUNT_SUBSIDY_BUDGET = 797`: the code comment says "Default rate is 0.5 accounts per block", but with `HIVE_ACCOUNT_SUBSIDY_PRECISION` = 10000 units per account (`witness_objects.hpp:51-54`) 797 is 0.0797 accounts per block (Part 17, Key Discovery 8)
 
-Precision: `HIVE_ACCOUNT_SUBSIDY_PRECISION = HIVE_100_PERCENT = 10000`: the subsidy budget is in basis points of an account (`witness_objects.hpp:51-54`). With `resource_unit = 10^4 = 10000` (from the Python transform, and `HIVE_ACCOUNT_SUBSIDY_PRECISION` in the witness-driven params, `witness_schedule.cpp:110`), one claim = 10000 resource units.
+Precision: `HIVE_ACCOUNT_SUBSIDY_PRECISION = HIVE_100_PERCENT = 10000`: the subsidy budget is in basis points of an account (`witness_objects.hpp:51-54`). With `resource_unit = 10^4 = 10000` (from the Python transform, and `HIVE_ACCOUNT_SUBSIDY_PRECISION` in the witness-driven params, `witness_schedule.cpp:176`), one claim = 10000 resource units.
 
 ---
 
@@ -699,7 +700,7 @@ Two stats objects:
 - `RC_PENDING_STATS_ID = 0` — accumulates stats for current reporting window
 - `RC_ARCHIVE_STATS_ID = 1` — holds previous window's finalized stats (what the API returns)
 
-Each stats object tracks (`rc_stats.hpp`, `rc_objects.hpp:130-178`):
+Each stats object tracks (`rc_stats.hpp`, `rc_objects.hpp:130-180`):
 
 ```cpp
 struct rc_stats_object {
@@ -755,28 +756,28 @@ Per-rank stats:
 
 ### Rolling Hash (Stamp)
 
-`stamp.update(&tx_info.rc, sizeof(tx_info.rc))` after every transaction of an applied or replayed block (`rc_objects.cpp:32`, `rc_utility.cpp:852-861`). This is a `restartable_sha256` over payer's post-tx RC mana. At the end of each reporting window `handle_auto_report` calls `finalize_stats()` on the pending object, which finishes the hash (`stamp.finish()`, no return value), before the report and the archiving (`rc_utility.cpp:701-708`, `rc_objects.hpp:139`); the hex digest is read with `get_stamp()` (`stamp.hexdigest()`, `rc_objects.hpp:150`). Purpose: fingerprint for comparing RC state across nodes: two nodes running independent replays should produce identical stamps for each block window. **This is how non-consensus divergence can be detected out-of-band** without making RC a hard consensus rule.
+`stamp.update(&tx_info.rc, sizeof(tx_info.rc))` after every transaction of an applied or replayed block (`rc_objects.cpp:32`, `rc_utility.cpp:996-1005`). This is a `restartable_sha256` over payer's post-tx RC mana. At the end of each reporting window `handle_auto_report` calls `finalize_stats()` on the pending object, which finishes the hash (`stamp.finish()`, no return value), before the report and the archiving (`rc_utility.cpp:772-779`, `rc_objects.hpp:139`); the hex digest is read with `get_stamp()` (`stamp.hexdigest()`, `rc_objects.hpp:150`). Since 1.28.10 `handle_auto_report` then publishes the same digest in binary form (`get_stamp_digest()`, i.e. `stamp.to_sha256()`, `rc_objects.hpp:152`) into the singleton `state_stamp_data_object`, at each report from HF20 on, whatever the report options and also before HF29 (`rc_utility.cpp:780-785`; Part 05, section state_stamp_data_object (Singleton, since 1.28.10)). Purpose: fingerprint for comparing RC state across nodes: two nodes running independent replays should produce identical stamps for each block window. Before HF29 the published digests only accumulate in state, so **non-consensus divergence can be detected only out-of-band**. HF29 switch `STAMP_BLOCK_EXTENSION`, since 1.28.10 (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): a block carries a `state_stamp` header extension with the merkle root of the state stamps published since the previous block that carried one, and every node checks that root against its own collection; a block with no stamps to publish carries none (`database_witness.cpp:291-298, 308-327`; producer `libraries/plugins/witness/block_producer.cpp:113-126`). Before HF29 a block with this extension is rejected (`database_witness.cpp:293-294`). Stamps and their state object: Part 05. The digests published before HF29 are committed by the first block after HF29 activation (code comments `rc_utility.cpp:780-781`, `state_stamp_data_object.hpp:27-30`).
 
 ### Reports
 
-Auto-report frequency: `HIVE_RC_STATS_REPORT_FREQUENCY = HIVE_BLOCKS_PER_DAY` on mainnet; testnet and mirrornet builds use `configuration_data.rc_stats_report_frequency`, a build default of 400 blocks on testnet and 28800 on mirrornet that no node option or `alternate-chain-spec` key changes (`protocol/config.hpp:485-489`, `testnet_blockchain_configuration.hpp:277-282`). Report types:
+Auto-report frequency: `HIVE_RC_STATS_REPORT_FREQUENCY = HIVE_BLOCKS_PER_DAY` on mainnet; testnet and mirrornet builds use `configuration_data.rc_stats_report_frequency`, a build default of 400 blocks on testnet and 28800 on mirrornet that no node option or `alternate-chain-spec` key changes (`protocol/config.hpp:488-492`, `testnet_blockchain_configuration.hpp:293-298`). Report types:
 
 | Type | Includes |
 |------|----------|
 | `NONE` | (suppressed) |
 | `MINIMAL` | block, stamp, regen, budget, pool, share, avg vote/comment/transfer cost |
 | `REGULAR` | `MINIMAL` + per-op average cost, per-rank counters |
-| `FULL` | `REGULAR`, but per-op the full cost/usage arrays instead of the average cost, and per-rank the cost/usage arrays in addition to the counters (`rc_utility.cpp:184-192`, `:217-222`) |
+| `FULL` | `REGULAR`, but per-op the full cost/usage arrays instead of the average cost, and per-rank the cost/usage arrays in addition to the counters (`rc_utility.cpp:238-246`, `:271-276`) |
 
-Output: `DLOG`, `ILOG`, `NOTIFY` (app notification `"rc_stats"`), `BOTH` (NOTIFY + ILOG; option value `BOTH` or `LOG_NOTIFY`) or, since 1.28.8, `JSONL` (each report appended as one JSON line to `rc_stats.jsonl`, a relative file name, so the file is created in the working directory of the node process, `rc_utility.cpp:24-30`, `:724-730`). Set by the node options `rc-stats-report-type` and `rc-stats-report-output` (defaults `REGULAR` and `ILOG`, `chain_plugin.cpp:1533-1534`) through `set_auto_report` (`rc_utility.cpp:124-154`).
+Output: `DLOG`, `ILOG`, `NOTIFY` (app notification `"rc_stats"`), `BOTH` (NOTIFY + ILOG; option value `BOTH` or `LOG_NOTIFY`) or, since 1.28.8, `JSONL` (each report appended as one JSON line to `rc_stats.jsonl`, a relative file name, so the file is created in the working directory of the node process, `rc_utility.cpp:29-35`, `:801-807`). Set by the node options `rc-stats-report-type` and `rc-stats-report-output` (defaults `REGULAR` and `ILOG`, `chain_plugin.cpp:1890-1891`) through `set_auto_report` (`rc_utility.cpp:178-208`).
 
-**Source**: `rc_utility.cpp:156-243`, `:698-746`
+**Source**: `rc_utility.cpp:210-297`, `:769-823`
 
 ---
 
 ## Key Discoveries
 
-1. **Non-consensus until HF29, with three distinct enforcement paths before it**: `is_in_control()` (a new tx from API or P2P, or the node producing a block) and `is_reapplying_one_tx()` (a pending or popped tx re-applied outside a block) are strict; applying or replaying a block is permissive from HF20 and logs the shortfall only from HF26 (`rc_utility.cpp:565-602`). Under HF29 every context is strict (`rc_utility.cpp:567`; see "Non-Consensus Status"). The `last_max_rc` field is explicitly designed to detect drift pending the consensus migration; its drift check asserts under HF29 in mainnet builds (`rc_utility.cpp:354`).
+1. **Non-consensus until HF29, with three distinct enforcement paths before it**: `is_in_control()` (a new tx from API or P2P, or the node producing a block) and `is_reapplying_one_tx()` (a pending or popped tx re-applied outside a block) are strict; applying or replaying a block is permissive from HF20 and logs the shortfall only from HF26 (`rc_utility.cpp:603-640`). Under HF29 every context is strict (`rc_utility.cpp:605`; see "Non-Consensus Status"). The `last_max_rc` field is explicitly designed to detect drift pending the consensus migration; its drift check asserts under HF29 in mainnet builds (`rc_utility.cpp:408`).
 
 2. **Resource units are `[1, 10000, 10, 1, 1]`**, not `[10, 100000, 100, 10, 10]`. Only `resource_new_accounts` (10000) and `resource_market_bytes` (10) have scaling factors; the others are raw. A comment at `rc_api.cpp:269` documents this exact sequence, next to the divisions by 10000 and 10 at `rc_api.cpp:272` and `:274`.
 
@@ -786,11 +787,11 @@ Output: `DLOG`, `ILOG`, `NOTIFY` (app notification `"rc_stats"`), `BOTH` (NOTIFY
 
 5. **Metadata is deliberately not charged for state bytes**: because the `metadata` plugin is optional, a differential charge for `json_metadata` could differ between nodes, and charging its full size on every update would overcharge, so it is not counted (see "Metadata exclusion" under state_bytes). This is intentional and documented in comments at `resource_count.cpp:63-64` and `:200-207`.
 
-6. **Recovery ops are fully subsidized only for simple cases**: `recover_account_operation` is free only if (a) it is the transaction's only operation, (b) its new_owner_authority has a single entry (one account OR one key, not multisig) AND (c) the transaction has at most 2 signatures (`resource_count.cpp:536-537`, `:606`). Multisig stolen accounts are NOT subsidized: users must still pay RC to recover them. Comment at `resource_count.cpp:538-540`: "circumventing cost of setting up new multisig is also not allowed."
+6. **Recovery ops are fully subsidized only for simple cases**: `recover_account_operation` is free only if (a) it is the transaction's only operation, (b) its new_owner_authority has a single entry (one account OR one key, not multisig) AND (c) the transaction has at most 2 signatures (`resource_count.cpp:536-537`, `:607`). Multisig stolen accounts are NOT subsidized: users must still pay RC to recover them. Comment at `resource_count.cpp:538-540`: "circumventing cost of setting up new multisig is also not allowed."
 
-7. **Delegation asymmetry is load-bearing anti-pump**: Increasing a delegation deducts current_mana from delegator immediately. Decreasing/removing does NOT restore mana. Otherwise, an attacker could delegate -> receiver spends -> delegator un-delegates -> both have spent same pool. Receiver always gets immediate delta (both ways); the code comment: "if negative delta was not taking away delegated mana it would be easy to pump RC" (`rc_utility.cpp:398-401`).
+7. **Delegation asymmetry is load-bearing anti-pump**: Increasing a delegation deducts current_mana from delegator immediately. Decreasing/removing does NOT restore mana. Otherwise, an attacker could delegate -> receiver spends -> delegator un-delegates -> both have spent same pool. Receiver always gets immediate delta (both ways); the code comment: "if negative delta was not taking away delegated mana it would be easy to pump RC" (`rc_utility.cpp:452-455`).
 
-8. **Flood surcharge has an elected-witness privileged override**: When the mempool holds more than `flood_level` blocks of transactions (default 20), new and re-applied pending transactions are surcharged (`rc_utility.cpp:530-533`). But a single-operation transaction with `feed_publish`, `witness_update` or `witness_set_properties` bypasses it if the payer's witness object has `schedule == witness_object::elected`, the mark each schedule update gives the top voted witnesses, 20 since HF17 (`rc_utility.cpp:538-551`, `:888-889`, `witness_schedule.cpp:162-171`, `database_hardfork.cpp:276`). Justification: these ops are essential for chain operation (unblocking congestion, setting block sizes), so they must go through even when users are being throttled.
+8. **Flood surcharge has an elected-witness privileged override**: When the mempool holds more than `flood_level` blocks of transactions (default 20), new and re-applied pending transactions are surcharged (`rc_utility.cpp:584-587`). But a single-operation transaction with `feed_publish`, `witness_update` or `witness_set_properties` bypasses it if the payer's witness object has `schedule == witness_object::elected`, the mark the schedule update sets on the top voted witnesses, 20 since HF17 (`rc_utility.cpp:589`, `:663-680`, `:1033-1034`, `witness_schedule.cpp:228-237`, `database_hardfork.cpp:277`); the field keeps how the witness was scheduled the last time it was scheduled (`detail/state/witness_objects.hpp:121`), and after genesis (`database_init.cpp:288`) only the schedule update sets it (`witness_schedule.cpp:236`, `:257`, `:294`). Justification: these ops are essential for chain operation (unblocking congestion, setting block sizes), so they must go through even when users are being throttled.
 
 9. **`resource_new_accounts` pool is force-synced to consensus each block**: `dgpo.available_account_subsidies` is consensus-tracked; the RC pool passively adopts it each block via `finalize_block`. Any divergence is logged as `ilog` for operator visibility. This is the only pool where an explicit consensus-to-non-consensus bridge exists.
 
@@ -798,11 +799,11 @@ Output: `DLOG`, `ILOG`, `NOTIFY` (app notification `"rc_stats"`), `BOTH` (NOTIFY
 
 11. **Payer-rank statistics use log10(max_rc)**: 8 ranks span max_rc from <10B (rank 0) to ≥10^16 (rank 7). This groups payers by order-of-magnitude stake.
 
-12. **Rolling SHA-256 stamp over payer mana fingerprints RC state across nodes**: Stored per reporting window. Two nodes replaying independently should produce the same stamp — a divergence indicator without requiring consensus on RC itself.
+12. **Rolling SHA-256 stamp over payer mana fingerprints RC state across nodes**: Stored per reporting window; since 1.28.10 each closed stamp's digest is also published into `state_stamp_data_object` (`rc_utility.cpp:780-785`). Two nodes replaying independently should produce the same stamp. Before HF29 it is a divergence indicator without requiring consensus on RC itself; under HF29 the switch `STAMP_BLOCK_EXTENSION` makes the published digests part of consensus (see "Rolling Hash (Stamp)").
 
-13. **Testnet-only strict assertions**: Under `USE_ALTERNATE_CHAIN_ID` (testnet and mirrornet builds), the checks for max_rc drift and for missing regeneration before RC/VEST changes are hard asserts; mainnet builds log them as `NOTIFYALERT` until HF29 and assert them under HF29 (`rc_utility.cpp:344-360`, `:382-396`, `:410-424`). The missing-payer check is not testnet-only: it fails on every network when the node is in control, and under HF29 in every context (`rc_utility.cpp:504-510`; see "Testnet-Only Strict Assertions"). This allows thorough correctness testing without forking mainnet.
+13. **Testnet-only strict assertions**: Under `USE_ALTERNATE_CHAIN_ID` (testnet and mirrornet builds), the checks for max_rc drift and for missing regeneration before RC/VEST changes are hard asserts; mainnet builds log them as `NOTIFYALERT` until HF29 and assert them under HF29 (`rc_utility.cpp:398-414`, `:436-450`, `:464-478`). The missing-payer check is not testnet-only: it fails on every network when the node is in control, and under HF29 in every context (`rc_utility.cpp:558-564`; see "Testnet-Only Strict Assertions"). This allows thorough correctness testing without forking mainnet.
 
-14. **`skip_cap_regen = true` for RC**: the RC call sites (`rc_utility.cpp:364`, `:378`, `:527`) call `regenerate_mana< true >`, which skips `dt = min(dt, regen_time)` (`manabar.hpp:57-58`); voting and downvote mana use the default `false` (`manabar.hpp:110`, `:137`).
+14. **`skip_cap_regen = true` for RC**: the RC call sites (`rc_utility.cpp:418`, `:432`, `:581`) call `regenerate_mana< true >`, which skips `dt = min(dt, regen_time)` (`manabar.hpp:57-58`); voting and downvote mana use the default `false` (`manabar.hpp:124`, `:134`).
 
 15. **Early-out in `regenerate_mana` can reduce current_mana**: If `current_mana > max_mana` (e.g. after a delegation loss shrinks max), the early-out path clamps down to `max_mana`. Users observe this as "mana dropped on its own" after losing incoming delegations.
 
@@ -830,47 +831,48 @@ Output: `DLOG`, `ILOG`, `NOTIFY` (app notification `"rc_stats"`), `BOTH` (NOTIFY
 | `rc/resource_user.cpp` | RC payer determination (first-authority rule with special cases) |
 | `rc/rc_objects.cpp` | Stats aggregation and archive rotation |
 | `util/rd.cpp` | `rd_apply()`, `rd_compute_pool_decay()`, `rd_setup_dynamics_params()` |
-| `database_hardfork.cpp:331-411` | HF20 RC initialization |
+| `database_hardfork.cpp:332-412` | HF20 RC initialization |
 | `libraries/jsonball/data/resource_parameters.json` | Source parameters (human-readable) |
 | `programs/build_helpers/hive_build_helpers/rc_generate_resource_parameters.py` | Build-time transform to runtime params |
 | `libraries/jsonball/CMakeLists.txt` | Build-time pipeline for resource parameter generation |
 | `plugins/apis/rc_api/rc_api.cpp` | RC API implementation |
-| `protocol/include/hive/protocol/hive_custom_operations.hpp` | `delegate_rc_operation`; `HIVE_RC_CUSTOM_OPERATION_ID = "rc"` |
-| `protocol/include/hive/protocol/config.hpp:389-493` | RC-related constants |
+| `protocol/include/hive/protocol/hive_custom_operations.hpp` | `rc_custom_operation` (the variant of operations embedded in the `"rc"` custom_json); `HIVE_RC_CUSTOM_OPERATION_ID = "rc"`; `delegate_rc_operation` itself here at 1.28.8 |
+| `protocol/include/hive/protocol/hive_operations.hpp` | `delegate_rc_operation`, since 1.28.10 (also operation 37) |
+| `protocol/include/hive/protocol/config.hpp:389-496` | RC-related constants |
 
 ---
 
 ## Discrepancies and Potential Issues
 
-1. **Non-consensus enforcement gap (until HF29)**: before HF29 a node that applies or replays a block containing a transaction whose payer has too little RC accepts the transaction and, from HF26, logs "Accepting transaction by ..." (`rc_utility.cpp:582-602`); of the block contexts only block production is strict (see "Non-Consensus Status"). Under HF29 the balance check applies in every context, so such a block fails to apply (`rc_utility.cpp:567`, `database.cpp:2309-2319`). The 1.28.7 TODO for this ("Add || db.has_hardfork( X ) to make RC part of consensus since X") is replaced since 1.28.8 by that HF29 term and a new FC_TODO, followed by the same comment on replacing the RC NOTIFYALERT warnings with assertions (`rc_utility.cpp:565-567`; both texts quoted in "Non-Consensus Status").
+1. **Non-consensus enforcement gap (until HF29)**: before HF29 a node that applies or replays a block containing a transaction whose payer has too little RC accepts the transaction and, from HF26, logs "Accepting transaction by ..." (`rc_utility.cpp:620-640`); of the block contexts only block production is strict (see "Non-Consensus Status"). Under HF29 the balance check applies in every context, so such a block fails to apply (`rc_utility.cpp:605`, `database.cpp:2551-2561`). The 1.28.7 TODO for this ("Add || db.has_hardfork( X ) to make RC part of consensus since X") is replaced since 1.28.8 by that HF29 term and a new FC_TODO, followed by the same comment on replacing the RC NOTIFYALERT warnings with assertions (`rc_utility.cpp:603-605`; both texts quoted in "Non-Consensus Status").
 
-2. **`last_max_rc` drift detection is after-the-fact**: testnet and mirrornet builds assert it; mainnet builds only `wlog` NOTIFYALERT until HF29 and assert it under HF29 (`rc_utility.cpp:344-360`). The missing-regeneration warnings before RC and VEST changes follow the same pattern (`:382-396`, `:410-424`). Until HF29 none of them is a consensus rejection in mainnet builds (see "Testnet-Only Strict Assertions").
+2. **`last_max_rc` drift detection is after-the-fact**: testnet and mirrornet builds assert it; mainnet builds only `wlog` NOTIFYALERT until HF29 and assert it under HF29 (`rc_utility.cpp:398-414`). The missing-regeneration warnings before RC and VEST changes follow the same pattern (`:436-450`, `:464-478`). Until HF29 none of them is a consensus rejection in mainnet builds (see "Testnet-Only Strict Assertions").
 
-3. **`delegate_rc_time = 75000` ns is a one-shot estimate**: Comment at `resource_sizes.cpp:227-229`: "this is cost over custom json processing (difference between RC delegation and dummy custom json of the same size); while it depends on number of delegatees, the differences should be neglegible so it was collected for 10 delegatees / once we have real uses of RC delegation we can correct actual average time consumption." The value was measured for 10 delegatees and applied uniformly.
+3. **`delegate_rc_time = 75000` ns is a one-shot estimate**: Comment at `resource_sizes.cpp:227-229`: "this is cost over custom json processing (difference between RC delegation and dummy custom json of the same size); while it depends on number of delegatees, the differences should be neglegible so it was collected for 10 delegatees / once we have real uses of RC delegation we can correct actual average time consumption." The value was measured for 10 delegatees and applied uniformly. The same constant is charged for operation 37 (HF29), which carries no custom_json (`resource_count.cpp:548-555`).
 
 4. **Metadata not charged is a consensus loophole**: Because whether `json_metadata` is stored depends on the optional `metadata` plugin, a differential charge for it could differ between nodes, and a full charge on every update would overcharge (`resource_count.cpp:63-64`, `:204-207`). Result: users can store metadata without paying state bytes for it. Mitigation would require HAF migration or making metadata consensus-storable.
 
 5. **Fixed vs dynamic object sizes**: `#define USE_FIXED_SIZE` (`resource_sizes.cpp:26`) hardcodes all state object sizes. With it undefined, `SIZE` still yields the fixed value and a `validate_size` template is meant to `static_assert` that `sizeof(type)` equals it (`resource_sizes.cpp:28-43`); this is only enabled during hardfork development to flag when chain object layout changes. In production, adding a field to a state object silently leaves the RC cost computed using the old size.
 
-6. **Execution time benchmarks are stale by design**: Times from `https://gitlab.syncad.com/hive/hive/-/issues/205` are baked into `resource_sizes.cpp:167-242`. Improvements in hived's internal implementation over time could make these values inaccurate (overestimates vs actual CPU cost). No automated re-measurement cadence exists. Before HF29 these costs decide only whether a node rejects a transaction when it is in control or re-applies pending transactions; under HF29 they also decide whether a block applies (`rc_utility.cpp:567`; see "Non-Consensus Status").
+6. **Execution time benchmarks are stale by design**: Times from `https://gitlab.syncad.com/hive/hive/-/issues/205` are baked into `resource_sizes.cpp:167-242`. Improvements in hived's internal implementation over time could make these values inaccurate (overestimates vs actual CPU cost). No automated re-measurement cadence exists. Before HF29 these costs decide only whether a node rejects a transaction when it is in control or re-applies pending transactions; under HF29 they also decide whether a block applies (`rc_utility.cpp:605`; see "Non-Consensus Status").
 
-7. **`max_pool_size` is unused for the RC pool update**: The RC pool update in `finalize_block` (`rc_utility.cpp:799`) is manual: `new_pool = pool - decay + budget - usage`, clamped only to `>= 0`. It does NOT apply `rd_apply()` which would clamp to `max_pool_size`. So the JSON-provided `max_pool_size = 2 * pool_eq` is effectively a dead field for RC resources. `rd_apply` is only used in the consensus subsidy paths (`database.cpp:1877` for global, `database_witness.cpp:214` for per-witness). For `resource_new_accounts`, witness-driven `rd_setup_dynamics_params` (`database_init.cpp:330-331`, `witness_schedule.cpp:138-139`) sets `max_pool_size = pool_eq`, but again this only matters for the witness-subsidy `rd_apply` path, not for the RC pool itself which syncs from `dgpo.available_account_subsidies`.
+7. **`max_pool_size` is unused for the RC pool update**: The RC pool update in `finalize_block` (`rc_utility.cpp:943`) is manual: `new_pool = pool - decay + budget - usage`, clamped only to `>= 0`. It does NOT apply `rd_apply()` which would clamp to `max_pool_size`. So the JSON-provided `max_pool_size = 2 * pool_eq` is effectively a dead field for RC resources. `rd_apply` is only used in the consensus subsidy paths (`database.cpp:2105` for global, `database_witness.cpp:242` for per-witness). For `resource_new_accounts`, witness-driven `rd_setup_dynamics_params` (`database_init.cpp:394-395`, `witness_schedule.cpp:204-205`) sets `max_pool_size = pool_eq`, but again this only matters for the witness-subsidy `rd_apply` path, not for the RC pool itself which syncs from `dgpo.available_account_subsidies`.
 
-8. **Delegation overflow iteration is by delegatee account id, not by size**: `remove_delegations` walks the `by_from_to` index from `(delegator_id, account_id_type::start_id())`, i.e. the delegator's delegations in delegatee account id order (`rc_utility.cpp:661-666`). A TODO comment at `rc_utility.cpp:662-663` notes this may cause many small delegations to be reduced before one large one.
+8. **Delegation overflow iteration is by delegatee account id, not by size**: `remove_delegations` walks the `by_from_to` index from `(delegator_id, account_id_type::start_id())`, i.e. the delegator's delegations in delegatee account id order (`rc_utility.cpp:732-737`). A TODO comment at `rc_utility.cpp:733-734` notes this may cause many small delegations to be reduced before one large one.
 
 9. **`market_op_count` is once-per-tx, not once-per-op**: If a tx contains 5 market ops, it's charged full `tx_size` as market bytes ONCE (not 5x). Possibly intentional batching discount; not documented as such.
 
-10. **`decay_per_time_unit_denom_shift` is not actually user-settable**: The `rd_setup_dynamics_params` asserts `system_params.decay_per_time_unit_denom_shift == HIVE_RD_DECAY_DENOM_SHIFT` (`rd.cpp:78`). The struct `rd_system_params` suggests it's configurable, but the implementation rejects anything other than 36. Comment at `rd.cpp:73-77`: "TLDR, if you trigger this FC_ASSERT(), you've created a bug." The assertion covers only the params `rd_setup_dynamics_params` builds, `account_subsidy_rd` (also installed as the `resource_new_accounts` RC params) and `account_subsidy_witness_rd` (`witness_schedule.cpp:138-139`); the four JSON-derived resources carry the per-resource shift of the Python transform, which `rd_compute_pool_decay` applies as given (`rd.cpp:34`; see "Pool System").
+10. **`decay_per_time_unit_denom_shift` is not actually user-settable**: The `rd_setup_dynamics_params` asserts `system_params.decay_per_time_unit_denom_shift == HIVE_RD_DECAY_DENOM_SHIFT` (`rd.cpp:78`). The struct `rd_system_params` suggests it's configurable, but the implementation rejects anything other than 36. Comment at `rd.cpp:73-77`: "TLDR, if you trigger this FC_ASSERT(), you've created a bug." The assertion covers only the params `rd_setup_dynamics_params` builds, `account_subsidy_rd` (also installed as the `resource_new_accounts` RC params) and `account_subsidy_witness_rd` (`witness_schedule.cpp:204-205`); the four JSON-derived resources carry the per-resource shift of the Python transform, which `rd_compute_pool_decay` applies as given (`rd.cpp:34`; see "Pool System").
 
 ---
 
 ## Open Questions
 
-1. **How to migrate RC to consensus**: Since 1.28.8 the code has the switch: HF29 (defined in 1.28.8, inactive on mainnet) makes RC part of consensus (see "Non-Consensus Status"; Part 15, section "What it would take to flip the switch"); at 1.28.7 only a TODO without a hardfork marked the place. The requirements listed here at 1.28.7, as they stand at 1.28.8:
+1. **How to migrate RC to consensus**: Since 1.28.8 the code has the switch: HF29 (defined since 1.28.8, inactive on mainnet) makes RC part of consensus (see "Non-Consensus Status"; Part 15, section "What it would take to flip the switch"); at 1.28.7 only a TODO without a hardfork marked the place. The requirements listed here at 1.28.7, as they stand at 1.28.11:
    - Fully deterministic state evolution across all nodes: metadata exclusion and the fixed-vs-dynamic sizes, given here at 1.28.7 as non-deterministic corner cases, do not differ between nodes: metadata is excluded from RC counting on every node (`resource_count.cpp:63-64`, `:200-207`), and `SIZE` yields the fixed value whether `USE_FIXED_SIZE` is defined or not (`resource_sizes.cpp:29`, `:40-42`)
-   - Handling the historical non-consensus blocks during replay: the HF29 term is a `has_hardfork` check, so replaying blocks from before HF29 keeps the permissive path (`rc_utility.cpp:567`, `database_hardfork.cpp:151-154`; the code comments on a retroactive activation are quoted in "Non-Consensus Status")
-   - Agreement on what happens to pre-activation accounts whose current_mana may differ between independent replays of the same history: HF29 runs no one-time migration (`database_hardfork.cpp:505-511`; Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet))
-   - Possibly deprecating some non-determinism sources (e.g., making metadata mandatory in state): metadata is still excluded at 1.28.8 (as above)
+   - Handling the historical non-consensus blocks during replay: the HF29 term is a `has_hardfork` check, so replaying blocks from before HF29 keeps the permissive path (`rc_utility.cpp:605`, `database_hardfork.cpp:152-155`; the code comments on a retroactive activation are quoted in "Non-Consensus Status")
+   - Agreement on what happens to pre-activation accounts whose current_mana may differ between independent replays of the same history: HF29's case in `apply_hardfork()` changes no RC state; its only step belongs to `FIX_DHF_DAILY_PAY_OVERFLOW` (`database_hardfork.cpp:511-528`; Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)). The RC stats stamp digests published before HF29 are committed by the first block after its activation (see "Rolling Hash (Stamp)")
+   - Possibly deprecating some non-determinism sources (e.g., making metadata mandatory in state): metadata is still excluded at 1.28.11 (as above)
 
 2. **Execution time measurement refresh**: No automated CI job re-measures the benchmarks from GitLab issue #205. When hived is optimized or new operations are added, the benchmarks grow stale. Would require a reproducible benchmark harness and a policy for when to update them (with hardfork implications).
 

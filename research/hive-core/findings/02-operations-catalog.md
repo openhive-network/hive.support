@@ -2,12 +2,12 @@
 
 ## Summary
 
-The Hive blockchain protocol defines **50 regular (broadcastable) operations** (IDs 0-49) and **43 virtual operations** (IDs 50-92, i.e. `last_regular+1` ... `last_regular+43`). Operations are encoded as an `fc::static_variant` where the index position is the numeric operation ID; positional stability is consensus-critical. The protocol also defines a custom-operation framework (`custom_operation`, `custom_json_operation`, `custom_binary_operation`) for higher-level protocols to embed structured data. All structs verified directly from `libraries/protocol/` at release 1.28.8 (`274384a8a`).
+The Hive blockchain protocol defines **50 regular (broadcastable) operations** (IDs 0-49) and **43 virtual operations** (IDs 50-92, i.e. `last_regular+1` ... `last_regular+43`). Operations are encoded as an `fc::static_variant` where the index position is the numeric operation ID; positional stability is consensus-critical. The protocol also defines a custom-operation framework (`custom_operation`, `custom_json_operation`, `custom_binary_operation`) for higher-level protocols to embed structured data. All structs verified directly from `libraries/protocol/` at release 1.28.11 (`523aafd5cd`).
 
 Three facts that span the protocol *and* chain layers are worth stating up front, because the protocol-layer structs alone are misleading without them:
 
 1. **Of the three custom-operation types, only `custom_json_operation` with `id == "rc"` is acted upon by consensus.** `custom_operation` (15) is inert except for a size cap; `custom_binary_operation` (35) is **hard-disabled** — its evaluator unconditionally throws.
-2. **There is no central pre-hardfork gate for new operations.** Each evaluator self-guards. Twelve operations carry an explicit blocking `has_hardfork(...)` guard; the rest became usable when their defining release shipped (any historical guard has since been removed, per standard practice).
+2. **There is no central pre-hardfork gate for new operations.** Each evaluator self-guards. Since 1.28.10 thirteen operations carry an explicit blocking `has_hardfork(...)` guard (twelve at 1.28.8; the thirteenth is operation 37, `delegate_rc_operation`, blocked before HF29); the rest became usable when their defining release shipped (any historical guard has since been removed, per standard practice).
 3. **There is no per-transaction operation-count limit** - only ">= 1 operation" and the transaction-size limit on the push path (the witness-voted `maximum_block_size` minus 256 bytes; the 64 KiB `HIVE_MAX_TRANSACTION_SIZE` is not applied to transactions). The push path also limits custom operations to 5 per account across a node's pending transactions (not a block-validity rule; see Transaction-Level Constraints).
 
 > Scope note: this part catalogs the *protocol-layer* definition of every operation (fields, types, declared authority, `validate()`), plus the *minimal* chain-layer facts needed to state whether/when an operation is usable. Full evaluator state-change semantics are Part 04; RC cost pricing is Part 08; hardfork block heights are Part 09.
@@ -56,7 +56,7 @@ typedef fc::static_variant<
     cancel_transfer_from_savings_operation,     // 34
     custom_binary_operation,                    // 35
     decline_voting_rights_operation,            // 36
-    reset_account_operation,                    // 37
+    delegate_rc_operation,                      // 37  (since 1.28.10; reset_account_operation placeholder at 1.28.8)
     set_reset_account_operation,                // 38
     claim_reward_balance_operation,             // 39
     delegate_vesting_shares_operation,          // 40
@@ -152,16 +152,16 @@ Operations override `get_required_*_authorities()` to declare which authority le
 
 These bound how operations may be combined and answer two recurring questions (max ops per tx; authority mixing).
 
-**Maximum operations per transaction — there is no explicit count limit.** `transaction::validate()` (`transaction.cpp:40-45`) asserts only:
+**Maximum operations per transaction - there is no explicit count limit.** `transaction::validate()` (`transaction.cpp:40-46`) asserts only:
 
 ```cpp
 HIVE_PROTOCOL_NUMBER_ASSERT( operations.size() > 0, "A transaction must have at least one operation", ... );
 for( const auto& op : operations ) operation_validate(op);
 ```
 
-The only upper bound is the serialized transaction size. The transaction push path (API or P2P) rejects a transaction larger than the witness-voted `maximum_block_size` minus 256 bytes (`process_non_fast_confirm_transaction`, `database.cpp:566-572`), and a block as a whole must fit in `maximum_block_size` (since HF12, `database.cpp:2284-2286`). `HIVE_MAX_TRANSACTION_SIZE = 1024*64` (64 KiB, `config.hpp:363`) is not checked against transactions: in the code it serves only as `HIVE_MIN_BLOCK_SIZE_LIMIT` (`config.hpp:364`), the floor that validation applies to the voted `maximum_block_size` (`hive_operations.cpp:317`, `hive_operations.hpp:430`); the `get_config` API still reports it, like every `config.hpp` constant (`generate_get_config.cmake:53-59`). So the practical op-per-tx ceiling is "as many as fit in the voted block size minus 256 bytes once serialized," not a fixed integer. The one count rule concerns custom operations, and only on the push path: a node accepts at most `HIVE_CUSTOM_OP_BLOCK_LIMIT` (5 on mainnet) `custom`, `custom_json` and `custom_binary` operations per account named in their required authorities, counted across its pending transactions, so a single transaction with more of them for one account is rejected (`database.cpp:598-621`, `:636-646`; `config.hpp:472-476`; `forward_impacted.cpp:22-30`). The counter is cleared with the pending state (`database.cpp:743`); block production ignores it and block application does not run it (the producer's comment calls the check nonconsensus, `block_producer.cpp:156-158`).
+The only upper bound is the serialized transaction size. The transaction push path (API or P2P) rejects a transaction larger than the witness-voted `maximum_block_size` minus 256 bytes (`process_non_fast_confirm_transaction`, `database.cpp:670-676`), and a block as a whole must fit in `maximum_block_size` (since HF12, `database.cpp:2526-2528`). `HIVE_MAX_TRANSACTION_SIZE = 1024*64` (64 KiB, `protocol/config.hpp:363`) is not checked against transactions: in the code it serves only as `HIVE_MIN_BLOCK_SIZE_LIMIT` (`protocol/config.hpp:364`), the floor that validation applies to the voted `maximum_block_size` (`hive_operations.cpp:319`, `hive_operations.hpp:430`); the `get_config` API still reports it, like every `config.hpp` constant (`generate_get_config.cmake:53-59`). So the practical op-per-tx ceiling is "as many as fit in the voted block size minus 256 bytes once serialized," not a fixed integer. The one count rule concerns custom operations, and only on the push path: a node accepts at most `HIVE_CUSTOM_OP_BLOCK_LIMIT` (5 on mainnet) `custom`, `custom_json` and `custom_binary` operations per account named in their required authorities, counted across its pending transactions, so a single transaction with more of them for one account is rejected (`database.cpp:798-821`, `:836-847`; `protocol/config.hpp:475-479`; `forward_impacted.cpp:22-30`). The counter is cleared with the pending state (`database.cpp:953`); block production ignores it and block application does not run it (the producer's comment calls the check nonconsensus, `block_producer.cpp:173-175`). Since 1.28.10 the push path also refuses a transaction with more signatures than a bound computed from the authorities it requires, a limit on signatures, not on operations (`database.cpp:663`, `full_transaction.cpp:482-506`; Part 06, section Transaction Application Chain).
 
-**Posting authority cannot be mixed with active/owner in one transaction (before HF28).** In `transaction.cpp:150-176`, signature gathering enforces:
+**Posting authority cannot be mixed with active/owner in one transaction (before HF28).** In `transaction.cpp:149-176`, signature gathering enforces:
 
 ```cpp
 /** Up to HF28 posting authority cannot be mixed with active authority in same transaction */
@@ -174,7 +174,7 @@ if( required_posting.size() ) {
 }
 ```
 
-`allow_strict_and_mixed_authorities` is the HF28 switch. **Before HF28**, a transaction that requires any posting authority may *not* also require active or owner authority - so e.g. a `vote` (posting) and a `transfer` (active) could not be batched in one transaction. **From HF28**, mixed/strict authority sets are permitted. This is a transaction-level authority rule, which consensus authority verification applies as well (`verify_authority_impl()`, `transaction_util.cpp:60-75`, which before HF28 also excludes witness authorities and the explicit authorities some operations require (`other`) alongside posting; Part 01, Key Discovery 14); it does not change individual operation validation.
+`allow_strict_and_mixed_authorities` is the HF28 switch. **Before HF28**, a transaction that requires any posting authority may *not* also require active or owner authority - so e.g. a `vote` (posting) and a `transfer` (active) could not be batched in one transaction. **From HF28**, mixed/strict authority sets are permitted. This is a transaction-level authority rule, which consensus authority verification applies as well (`verify_authority_impl()`, `transaction_util.cpp:58-73`, which before HF28 also excludes witness authorities and the explicit authorities some operations require (`other`) alongside posting; Part 01, Key Discovery 14); it does not change individual operation validation.
 
 ---
 
@@ -189,7 +189,7 @@ Field lists below follow `FC_REFLECT` serialization order (bottom of `hive_opera
 | 0 | `vote_operation` | `voter`: account_name, `author`: account_name, `permlink`: string, `weight`: int16_t | **posting** (voter) | Weight range −10000…10000 (HIVE percent). `validate()` checks `abs(weight)` in 0–100% range. |
 | 1 | `comment_operation` | `parent_author`: account_name, `parent_permlink`: string, `author`: account_name, `permlink`: string, `title`: string, `body`: string, `json_metadata`: json_string | **posting** (author) | Post (empty parent_author) or comment. Body must be non-empty UTF-8; title ≤ `HIVE_COMMENT_TITLE_LIMIT−1` (255). |
 | 17 | `delete_comment_operation` | `author`: account_name, `permlink`: string | **posting** (author) | No blocking HF guard. Evaluator: from HF19 cannot delete a comment with net positive rshares (`hive_evaluator_social.cpp:69-70`). |
-| 19 | `comment_options_operation` | `author`: account_name, `permlink`: string, `max_accepted_payout`: asset (HBD, default 1,000,000.000 HBD, i.e. the raw amount 1,000,000,000 at 3 decimals, `hive_operations.hpp:139`), `percent_hbd`: uint16_t (default 100%), `allow_votes`: bool, `allow_curation_rewards`: bool, `extensions`: comment_options_extensions_type | **posting** (author) | Extensions can carry `comment_payout_beneficiaries`: >= 1 entry, **< `HIVE_BENEFICIARY_LIMIT` (128) -> max 127**, sorted strictly ascending by account, cumulative weight <= 100% (`hive_operations.cpp:150-175`). (Evaluator imposes a stricter soft-fork runtime cap: see reference/operations.md and Part 04.) |
+| 19 | `comment_options_operation` | `author`: account_name, `permlink`: string, `max_accepted_payout`: asset (HBD, default 1,000,000.000 HBD, i.e. the raw amount 1,000,000,000 at 3 decimals, `hive_operations.hpp:139`), `percent_hbd`: uint16_t (default 100%), `allow_votes`: bool, `allow_curation_rewards`: bool, `extensions`: comment_options_extensions_type | **posting** (author) | Extensions can carry `comment_payout_beneficiaries`: >= 1 entry, **< `HIVE_BENEFICIARY_LIMIT` (128) -> max 127**, sorted strictly ascending by account, cumulative weight <= 100% (`hive_operations.cpp:152-177`). (Evaluator imposes a stricter soft-fork runtime cap: see reference/operations.md and Part 04.) |
 
 ### Transfer/Financial Operations
 
@@ -203,7 +203,7 @@ Field lists below follow `FC_REFLECT` serialization order (bottom of `hive_opera
 | 33 | `transfer_from_savings_operation` | `from`: account_name, `request_id`: uint32_t, `to`: account_name, `amount`: asset, `memo`: string | **active** (from) | 3-day delay. HIVE or HBD. `amount > 0`. |
 | 34 | `cancel_transfer_from_savings_operation` | `from`: account_name, `request_id`: uint32_t | **active** (from) | Cancels pending savings withdrawal. |
 | 39 | `claim_reward_balance_operation` | `account`: account_name, `reward_hive`: asset, `reward_hbd`: asset, `reward_vests`: asset | **posting** (account) | Each amount ≥ 0 with correct symbol; at least one > 0. |
-| 49 | `recurrent_transfer_operation` | `from`, `to`: account_name, `amount`: asset, `memo`: string, `recurrence`: uint16_t, `executions`: uint16_t, `extensions`: recurrent_transfer_extensions_type | **active** (from) | **Blocked before HF25** (`hive_evaluator_transfer.cpp:954`). `from != to`; HIVE or HBD; `amount >= 0` (0 deletes); `recurrence >= HIVE_MIN_RECURRENT_TRANSFERS_RECURRENCE` (24h); `executions >= 1` in `validate()` since 1.28.8 (`hive_operations.cpp:820-824`; `>= 2` at 1.28.7). The evaluator requires `executions >= 2` on every path before HF29, and creation always does (`hive_evaluator_transfer.cpp:976-978, 991-996, 1011-1016`); HF29, defined in 1.28.8 and inactive on mainnet, allows `executions == 1` when an existing transfer is modified or deleted (Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet)). Extension: `recurrent_transfer_pair_id` (uint8_t). |
+| 49 | `recurrent_transfer_operation` | `from`, `to`: account_name, `amount`: asset, `memo`: string, `recurrence`: uint16_t, `executions`: uint16_t, `extensions`: recurrent_transfer_extensions_type | **active** (from) | **Blocked before HF25** (`hive_evaluator_transfer.cpp:954`). `from != to`; HIVE or HBD; `amount >= 0` (0 deletes); `recurrence >= HIVE_MIN_RECURRENT_TRANSFERS_RECURRENCE` (24h); `executions >= 1` in `validate()` since 1.28.8 (`hive_operations.cpp:849-853`; `>= 2` at 1.28.7). HF29 (defined since 1.28.8, inactive on mainnet) switch `ALLOW_MODIFY_LAST_RECURRENT_TRANSFER`: a recurrent transfer may be modified or deleted with `executions == 1`; before HF29 the evaluator requires at least 2 on every path, and creation always does (`hive_evaluator_transfer.cpp:976-978, 991-996, 1011-1016`; Part 12, section Hardfork-conditional behavior (verified evolution)). See Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet). Extension: `recurrent_transfer_pair_id` (uint8_t). |
 
 ### Market Operations
 
@@ -225,11 +225,11 @@ Field lists below follow `FC_REFLECT` serialization order (bottom of `hive_opera
 | ID | Operation | Fields (serialization order) | Required Authority | Notes |
 |----|-----------|-----|-------------------|-------|
 | 9 | `account_create_operation` | `fee`: asset, `creator`: account_name, `new_account_name`: account_name, `owner`/`active`/`posting`: authority, `memo_key`: public_key, `json_metadata`: json_string | **active** (creator) | Fee must be HIVE, ≥0, ≤ `HIVE_MAX_ACCOUNT_CREATION_FEE`. Each authority `validate_auth_size()` ≤ `HIVE_MAX_AUTHORITY_MEMBERSHIP` (40). |
-| 10 | `account_update_operation` | `account`: account_name, `owner`/`active`/`posting`: optional\<authority\>, `memo_key`: public_key, `json_metadata`: json_string | **owner** if `owner` set; else **active** | `validate()` deliberately cannot check auth size (comment at `hive_operations.cpp:99`). |
-| 22 | `claim_account_operation` | `creator`: account_name, `fee`: asset, `extensions`: extensions_type | **active** (creator) | **Blocked before HF20** (`hive_evaluator_account.cpp:396`). Fee HIVE (0 => use RC). `extensions` must be empty. Claims a creation ticket. |
-| 23 | `create_claimed_account_operation` | `creator`: account_name, `new_account_name`: account_name, `owner`/`active`/`posting`: authority, `memo_key`: public_key, `json_metadata`: json_string, `extensions`: extensions_type | **active** (creator) | **Blocked before HF20** (`hive_evaluator_account.cpp:457`). Consumes a claimed creation ticket. `extensions` must be empty. |
+| 10 | `account_update_operation` | `account`: account_name, `owner`/`active`/`posting`: optional\<authority\>, `memo_key`: public_key, `json_metadata`: json_string | **owner** if `owner` set; else **active** | `validate()` deliberately cannot check auth size (comment at `hive_operations.cpp:101`). |
+| 22 | `claim_account_operation` | `creator`: account_name, `fee`: asset, `extensions`: extensions_type | **active** (creator) | **Blocked before HF20** (`hive_evaluator_account.cpp:394`). Fee HIVE (0 => use RC). `extensions` must be empty. Claims a creation ticket. |
+| 23 | `create_claimed_account_operation` | `creator`: account_name, `new_account_name`: account_name, `owner`/`active`/`posting`: authority, `memo_key`: public_key, `json_metadata`: json_string, `extensions`: extensions_type | **active** (creator) | **Blocked before HF20** (`hive_evaluator_account.cpp:455`). Consumes a claimed creation ticket. `extensions` must be empty. |
 | 41 | `account_create_with_delegation_operation` | `fee`: asset, `delegation`: asset, `creator`: account_name, `new_account_name`: account_name, `owner`/`active`/`posting`: authority, `memo_key`: public_key, `json_metadata`: json_string, `extensions`: extensions_type | **active** (creator) | **Deprecated at HF20** (evaluator rejects). Fee HIVE, delegation VESTS. |
-| 43 | `account_update2_operation` | `account`: account_name, `owner`/`active`/`posting`: optional\<authority\>, `memo_key`: optional\<public_key\>, `json_metadata`: json_string, `posting_json_metadata`: json_string, `extensions`: extensions_type | **owner** if `owner` set; **active** if `active`/`posting`/`memo_key`/`json_metadata` set (no owner); **posting** if only `posting_json_metadata` set | **Blocked before HF21** (`hive_evaluator_account.cpp:354`). Three-tier authority depending on populated fields (`hive_operations.hpp:88-95`). |
+| 43 | `account_update2_operation` | `account`: account_name, `owner`/`active`/`posting`: optional\<authority\>, `memo_key`: optional\<public_key\>, `json_metadata`: json_string, `posting_json_metadata`: json_string, `extensions`: extensions_type | **owner** if `owner` set; **active** if `active`/`posting`/`memo_key`/`json_metadata` set (no owner); **posting** when none of those five is set (only `posting_json_metadata`, or nothing at all: `validate()` does not reject an empty update, `hive_operations.cpp:107-123`) | **Blocked before HF21** (`hive_evaluator_account.cpp:352`). Three-tier authority depending on populated fields (`hive_operations.hpp:88-95`). |
 
 ### Account Recovery Operations
 
@@ -252,62 +252,62 @@ Field lists below follow `FC_REFLECT` serialization order (bottom of `hive_opera
 
 | ID | Operation | Fields (serialization order) | Required Authority | Notes |
 |----|-----------|-----|-------------------|-------|
-| 7 | `feed_publish_operation` | `publisher`: account_name, `exchange_rate`: price | **active** (publisher) | Price must be a HIVE/HBD pair (either ordering). |
+| 7 | `feed_publish_operation` | `publisher`: account_name, `exchange_rate`: price | **active** (publisher) | Price must be a HIVE/HBD pair (either ordering). Since 1.28.10 a node in control (a new transaction from API or P2P, or a block it produces) refuses a feed more than 100 times above or below the market median of the feed history (builds without `IS_TEST_NET`; testnet builds: configurable, off by default), also as the `hbd_exchange_rate` (or legacy `sbd_exchange_rate`) of `witness_set_properties`; it is not a rule for blocks of other producers (`hive_evaluator.cpp:36-57, 213, 642`; Part 04, section feed_publish_evaluator). |
 | 11 | `witness_update_operation` | `owner`: account_name, `url`: string, `block_signing_key`: public_key, `props`: legacy_chain_properties, `fee`: asset | **active** (owner) | Null signing key removes witness. URL 1…`HIVE_MAX_WITNESS_URL_LENGTH` (2048) UTF-8. `props.validate<false>()` (non-canonical fee allowed). |
 | 12 | `account_witness_vote_operation` | `account`, `witness`: account_name, `approve`: bool (default true) | **active** (account) | |
 | 13 | `account_witness_proxy_operation` | `account`: account_name, `proxy`: account_name (default `HIVE_PROXY_TO_SELF_ACCOUNT` = "") | **active** (account) | Empty proxy clears. Cannot proxy to self. |
 | 16 | `witness_block_approve_operation` | `witness`: account_name, `block_id`: block_id_type | **witness signature** (witness) | Internal; only operation declaring a witness signature. |
-| 42 | `witness_set_properties_operation` | `owner`: account_name, `props`: flat_map\<string, vector\<char\>\>, `extensions`: extensions_type | **custom**: `authority(1, signing_key, 1)` built from `props["key"]` (`hive_operations.hpp:475-487`) | **Blocked before HF20** (`hive_evaluator.cpp:115`). `validate()` requires `props["key"]`. Recognized props below. |
+| 42 | `witness_set_properties_operation` | `owner`: account_name, `props`: flat_map\<string, vector\<char\>\>, `extensions`: extensions_type | **custom**: `authority(1, signing_key, 1)` built from `props["key"]` (`hive_operations.hpp:475-487`) | **Blocked before HF20** (`hive_evaluator.cpp:149`). `validate()` requires `props["key"]`. Recognized props below. |
 
 **`legacy_chain_properties`** (`hive_operations.hpp:400-437`; used in `witness_update`/`pow`/`pow2`):
 - `account_creation_fee`: legacy_hive_asset (≥ `HIVE_MIN_ACCOUNT_CREATION_FEE`, ≤ `HIVE_MAX_ACCOUNT_CREATION_FEE`)
 - `maximum_block_size`: uint32_t (`HIVE_MIN_BLOCK_SIZE_LIMIT` … `HIVE_MAX_BLOCK_SIZE`)
 - `hbd_interest_rate`: uint16_t (0–10000)
 
-**`witness_set_properties` recognized `props` keys** (`hive_operations.cpp:287-396`): `key` (**required**; `validate()` only checks that it is present (`:292`), the evaluator deserializes it and requires it to equal the witness's current signing key, `hive_evaluator.cpp:128-133`; so once a witness has set the null signing key, `key` must be the null key, for which no signature can be produced, and only `witness_update` with active authority, `hive_operations.hpp:465`, can set a new key), then, each deserialized and validated only if present: `new_signing_key`, `account_creation_fee`, `maximum_block_size`, `hbd_interest_rate` (or legacy `sbd_interest_rate`), `hbd_exchange_rate` (or legacy `sbd_exchange_rate`), `url`, `account_subsidy_budget`, `account_subsidy_decay`. For the two rates both `validate()` and the evaluator look up the legacy `sbd_*` name first, so it wins when both names are given (`hive_operations.cpp:327-329, 351-353`; `hive_evaluator.cpp:149-151, 171-173`). Unknown keys are ignored by `validate()` and by the evaluator, which reads only the names above (`hive_evaluator.cpp:113-208`), so a misspelled key gives a valid operation that changes nothing; before HF24 the evaluator also ignores the `hbd_*` names (`:149-151`, `:171-173`).
+**`witness_set_properties` recognized `props` keys** (`hive_operations.cpp:289-398`): `key` (**required**; `validate()` only checks that it is present (`:294`), the evaluator deserializes it and requires it to equal the witness's current signing key, `hive_evaluator.cpp:162-167`; so once a witness has set the null signing key, `key` must be the null key, for which no signature can be produced, and only `witness_update` with active authority, `hive_operations.hpp:465`, can set a new key), then, each deserialized and validated only if present: `new_signing_key`, `account_creation_fee`, `maximum_block_size`, `hbd_interest_rate` (or legacy `sbd_interest_rate`), `hbd_exchange_rate` (or legacy `sbd_exchange_rate`), `url`, `account_subsidy_budget`, `account_subsidy_decay`. For the two rates both `validate()` and the evaluator look up the legacy `sbd_*` name first, so it wins when both names are given (`hive_operations.cpp:329-331, 353-355`; `hive_evaluator.cpp:183-185, 205-207`). Unknown keys are ignored by `validate()` and by the evaluator, which reads only the names above (`hive_evaluator.cpp:147-243`), so a misspelled key gives a valid operation that changes nothing; before HF24 the evaluator also ignores the `hbd_*` names (`:183-185`, `:205-207`).
 
-**`witness_set_properties` `props` value encoding.** `props` is a `flat_map< string, vector< char > >` (`hive_operations.hpp:471`). In JSON it is an array of `[name, value]` pairs: fc's `flat_map` `from_variant` reads an array and rejects an object (fc `include/fc/container/flat.hpp:127-134`); in binary the entries are in key order. Each value is the `fc::raw` packing of the key's type, written in JSON as hex; integers are little-endian. Types from the `unpack_from_vector` calls in `validate()` (the evaluator unpacks the same types, `hive_evaluator.cpp:113-208`):
+**`witness_set_properties` `props` value encoding.** `props` is a `flat_map< string, vector< char > >` (`hive_operations.hpp:471`). In JSON it is an array of `[name, value]` pairs: fc's `flat_map` `from_variant` reads an array and rejects an object (fc `include/fc/container/flat.hpp:127-134`); in binary the entries are in key order. Each value is the `fc::raw` packing of the key's type, written in JSON as hex; integers are little-endian. Types from the `unpack_from_vector` calls in `validate()` (the evaluator unpacks the same types, `hive_evaluator.cpp:147-243`):
 
 | Key | Type | Bytes | `validate()` |
 |-----|------|-------|--------------|
-| `key`, `new_signing_key` | `public_key_type` | 33: the base58 part after `STM` decodes to 37 bytes, the last 4 being the RIPEMD-160 checksum | `hive_operations.cpp:346-347` (`new_signing_key`) |
-| `account_creation_fee` | `asset` | 16 (int64 amount + 8-byte legacy symbol) or 12 (+ 4-byte NAI) | `hive_operations.cpp:297-298` |
-| `maximum_block_size` | `uint32_t` | 4 | `hive_operations.cpp:315-316` |
-| `hbd_interest_rate` / `sbd_interest_rate` | `uint16_t` | 2, basis points of `HIVE_100_PERCENT` (10000) | `hive_operations.cpp:333-334` |
-| `hbd_exchange_rate` / `sbd_exchange_rate` | `price` | base (HBD) + quote (HIVE): 24, 28 or 32 (each asset 12 or 16, symbols decoded independently) | `hive_operations.cpp:357-358` |
-| `url` | `std::string` | varint length + UTF-8 bytes | `hive_operations.cpp:367-368` |
-| `account_subsidy_budget` | `int32_t` | 4 | `hive_operations.cpp:378-379` |
-| `account_subsidy_decay` | `uint32_t` | 4 | `hive_operations.cpp:387-388` |
+| `key`, `new_signing_key` | `public_key_type` | 33: the base58 part after `STM` decodes to 37 bytes, the last 4 being the RIPEMD-160 checksum | `hive_operations.cpp:348-349` (`new_signing_key`) |
+| `account_creation_fee` | `asset` | 16 (int64 amount + 8-byte legacy symbol) or 12 (+ 4-byte NAI) | `hive_operations.cpp:299-300` |
+| `maximum_block_size` | `uint32_t` | 4 | `hive_operations.cpp:317-318` |
+| `hbd_interest_rate` / `sbd_interest_rate` | `uint16_t` | 2, basis points of `HIVE_100_PERCENT` (10000) | `hive_operations.cpp:335-336` |
+| `hbd_exchange_rate` / `sbd_exchange_rate` | `price` | base (HBD) + quote (HIVE): 24, 28 or 32 (each asset 12 or 16, symbols decoded independently) | `hive_operations.cpp:359-360` |
+| `url` | `std::string` | varint length + UTF-8 bytes | `hive_operations.cpp:369-370` |
+| `account_subsidy_budget` | `int32_t` | 4 | `hive_operations.cpp:380-381` |
+| `account_subsidy_decay` | `uint32_t` | 4 | `hive_operations.cpp:389-390` |
 
 The asset symbol unpacker reads 4 bytes and completes a legacy symbol when they match one, otherwise it takes them as the asset number (`asset_symbol.hpp:189-216`), so both forms are accepted: legacy, 8 bytes, precision `03` + `STEEM` or `SBD` zero-padded (HIVE `03535445454d0000`, HBD `0353424400000000`; `TESTS` and `TBD` in testnet builds; `asset_symbol.hpp:37-53`), or NAI, 4 bytes (HIVE 3200000035 = `2320bcbe`, HBD 3200000003 = `0320bcbe`; `asset_symbol.hpp:30-31`). Which form a value carries depends on the client that packed it.
 
 Examples (each checked by packing the value): `hbd_interest_rate` 800 (8%) = `"2003"`, 1000 = `"e803"`; `account_creation_fee` 1.000 HIVE = `"e80300000000000003535445454d0000"` (legacy) or `"e8030000000000002320bcbe"` (NAI); `hbd_exchange_rate` 0.034 HBD / 1.000 HIVE = `"22000000000000000353424400000000e80300000000000003535445454d0000"`; `url` `https://testurl` = `"0f68747470733a2f2f7465737475726c"`; `key` `STM5dLh5HxjjawY4Gm6o6ugmJUmEXgnfXXXRJPRTxRnvfFBJ24c1M` = `"02614c335eae65faadc307003549cf491126a883c10a57d918c651b9040ed82616"`.
 
-Decoding is lenient. JSON hex becomes bytes by sizing the value to half the string length and filling it, so an odd last character is never read, while any other non-hex character throws (fc `src/variant.cpp:665-673`, `src/crypto/hex.cpp:6-15`, `:27-41`); `unpack_from_vector` does nothing for an empty value and does not check for leftover bytes (fc `include/fc/io/raw.hpp:718-725`). For `hbd_interest_rate`: `"2003"`, `"2003z"` and `"20030000"` all read as 800; the JSON number `800` is read as the string `"800"`, one byte, and fails to unpack (`error unpacking uint16_t`); `"0.08"` fails as invalid hex; a one-character value such as `8` or `"8"` becomes an empty value, `validate()` checks its zero-initialized local (`hive_operations.cpp:333-340`), and the evaluator stores the default of its fresh `chain_properties`, `HIVE_DEFAULT_HBD_INTEREST_RATE` = 1000, i.e. a 10% vote (`hive_evaluator.cpp:120`, `:152-154`, `:192-193`; `detail/state/witness_objects.hpp:49`; `config.hpp:251`). The interest-rate cases were also observed on a 1.28.8 testnet (contrib note 2026-11-22). For `account_creation_fee`, `maximum_block_size`, `hbd_exchange_rate`, `url`, `account_subsidy_budget` and `account_subsidy_decay` an empty value fails `validate()` (each minimum is above zero, a default `price` has a HIVE base, the url must not be empty); for `new_signing_key` it leaves the key unchanged, because the evaluator unpacks into the variable that already holds `key` (`hive_evaluator.cpp:131`, `:166-169`).
+Decoding is lenient. JSON hex becomes bytes by sizing the value to half the string length and filling it, so an odd last character is never read, while any other non-hex character throws (fc `src/variant.cpp:665-673`, `src/crypto/hex.cpp:6-15`, `:27-41`); `unpack_from_vector` does nothing for an empty value and does not check for leftover bytes (fc `include/fc/io/raw.hpp:718-725`). For `hbd_interest_rate`: `"2003"`, `"2003z"` and `"20030000"` all read as 800; the JSON number `800` is read as the string `"800"`, one byte, and fails to unpack (`error unpacking uint16_t`); `"0.08"` fails as invalid hex; a one-character value such as `8` or `"8"` becomes an empty value, `validate()` checks its zero-initialized local (`hive_operations.cpp:335-342`), and the evaluator stores the default of its fresh `chain_properties`, `HIVE_DEFAULT_HBD_INTEREST_RATE` = 1000, i.e. a 10% vote (`hive_evaluator.cpp:154`, `:186-188`, `:227-228`; `detail/state/witness_objects.hpp:49`; `protocol/config.hpp:251`). The interest-rate cases were also observed on a 1.28.8 testnet (contrib note 2026-11-22). For `account_creation_fee`, `maximum_block_size`, `hbd_exchange_rate`, `url`, `account_subsidy_budget` and `account_subsidy_decay` an empty value fails `validate()` (each minimum is above zero, a default `price` has a HIVE base, the url must not be empty); for `new_signing_key` it leaves the key unchanged, because the evaluator unpacks into the variable that already holds `key` (`hive_evaluator.cpp:165`, `:200-203`).
 
 ### Proof-of-Work Operations (Historical/Disabled)
 
 | ID | Operation | Fields (serialization order) | Required Authority | Notes |
 |----|-----------|-----|-------------------|-------|
-| 14 | `pow_operation` | `worker_account`: account_name, `block_id`: block_id_type, `nonce`: uint64_t, `work`: pow, `props`: legacy_chain_properties | None (PoW itself is the authority; `get_required_active_authorities` empty) | Deprecated at HF13. `pow::validate()` real work-check is eliminated — "Creation of new ops is disallowed" (`hive_operations.cpp:562-570`). |
+| 14 | `pow_operation` | `worker_account`: account_name, `block_id`: block_id_type, `nonce`: uint64_t, `work`: pow, `props`: legacy_chain_properties | None (PoW itself is the authority; `get_required_active_authorities` empty) | Deprecated at HF13. `pow::validate()` real work-check is eliminated — "Creation of new ops is disallowed" (`hive_operations.cpp:564-572`). |
 | 30 | `pow2_operation` | `work`: pow2_work (variant: pow2 \| equihash_pow), `new_owner_key`: optional\<public_key\>, `props`: legacy_chain_properties | **active** (worker) if `new_owner_key` unset; else custom `authority(1, new_owner_key, 1)` | Mining disabled at HF17. `pow2::validate()` work-check likewise eliminated. |
 
 ### Custom Operations
 
 | ID | Operation | Fields (serialization order) | Declared Authority | Chain reality |
 |----|-----------|-----|-------------------|-------|
-| 15 | `custom_operation` | `required_auths`: flat_set\<account_name\>, `id`: uint16_t, `data`: vector\<char\> | **active** (all required_auths) | Evaluator does nothing except enforce `data ≤ 8192` bytes from HF26 (`hive_evaluator.cpp:328-335`). No interpreter dispatch. ≥1 auth, ≤40. |
-| 18 | `custom_json_operation` | `required_auths`: flat_set\<account_name\>, `required_posting_auths`: flat_set\<account_name\>, `id`: custom_id_type (≤32), `json`: json_string | **active** (required_auths) + **posting** (required_posting_auths) | Dispatched by `id` to a registered interpreter (only `"rc"` exists in consensus); unknown id ⇒ silent no-op (`hive_evaluator.cpp:337-373`). |
-| 35 | `custom_binary_operation` | `required_owner_auths`, `required_active_auths`, `required_posting_auths`: flat_set\<account_name\>, `required_auths`: vector\<authority\>, `id`: custom_id_type, `data`: vector\<char\> | **owner**+**active**+**posting**+custom authorities (declared) | **HARD-DISABLED**: evaluator unconditionally throws (`hive_evaluator.cpp:378`). `validate()` succeeds at protocol layer, but no transaction containing it can be applied. |
+| 15 | `custom_operation` | `required_auths`: flat_set\<account_name\>, `id`: uint16_t, `data`: vector\<char\> | **active** (all required_auths) | Evaluator does nothing except enforce `data ≤ 8192` bytes from HF26 (`hive_evaluator.cpp:363-370`). No interpreter dispatch. ≥1 auth, ≤40. |
+| 18 | `custom_json_operation` | `required_auths`: flat_set\<account_name\>, `required_posting_auths`: flat_set\<account_name\>, `id`: custom_id_type (<=32), `json`: json_string | **active** (required_auths) + **posting** (required_posting_auths) | From HF26 a `json` longer than 8192 bytes is rejected first, whatever the id (`hive_evaluator.cpp:376-380`); then dispatched by `id` to a registered interpreter (only `"rc"` exists in consensus); unknown id => silent no-op (`hive_evaluator.cpp:372-408`). |
+| 35 | `custom_binary_operation` | `required_owner_auths`, `required_active_auths`, `required_posting_auths`: flat_set\<account_name\>, `required_auths`: vector\<authority\>, `id`: custom_id_type, `data`: vector\<char\> | **owner**+**active**+**posting**+custom authorities (declared) | **HARD-DISABLED**: evaluator unconditionally throws (`hive_evaluator.cpp:413`). `validate()` succeeds at protocol layer, but no transaction containing it can be applied. |
 
 ### Governance / Proposal Operations (DHF)
 
 | ID | Operation | Fields (serialization order) | Required Authority | Notes |
 |----|-----------|-----|-------------------|-------|
-| 44 | `create_proposal_operation` | `creator`, `receiver`: account_name, `start_date`, `end_date`: time_point_sec, `daily_pay`: asset, `subject`: string, `permlink`: string, `extensions`: extensions_type | **active** (creator) | **Blocked before HF21** (`dhf_evaluator.cpp:35`). daily_pay HBD. |
-| 45 | `update_proposal_votes_operation` | `voter`: account_name, `proposal_ids`: flat_set_ex\<int64_t\>, `approve`: bool, `extensions`: extensions_type | **active** (voter) | **Blocked before HF21** (`dhf_evaluator.cpp:159`). |
-| 46 | `remove_proposal_operation` | `proposal_owner`: account_name, `proposal_ids`: flat_set_ex\<int64_t\>, `extensions`: extensions_type | **active** (proposal_owner) | **Blocked before HF21** (`dhf_evaluator.cpp:217`). |
-| 47 | `update_proposal_operation` | `proposal_id`: int64_t, `creator`: account_name, `daily_pay`: asset, `subject`: string, `permlink`: string, `extensions`: update_proposal_extensions_type | **active** (creator) | **Blocked before HF24** (`dhf_evaluator.cpp:107`). daily_pay can only be lowered. Extension: `update_proposal_end_date`. |
+| 44 | `create_proposal_operation` | `creator`, `receiver`: account_name, `start_date`, `end_date`: time_point_sec, `daily_pay`: asset, `subject`: string, `permlink`: string, `extensions`: extensions_type | **active** (creator) | **Blocked before HF21** (`dhf_evaluator.cpp:50`). daily_pay HBD. HF29 switch `FIX_DHF_DAILY_PAY_OVERFLOW`, since 1.28.10 (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): `create_proposal` rejects a `daily_pay` above `HIVE_PROPOSAL_MAX_DAILY_PAY` = 292471208677, i.e. 292,471,208.677 HBD (`dhf_evaluator.cpp:90-94`, `libraries/protocol/include/hive/protocol/config.hpp:471`); HF29's one-time migration lowers the `daily_pay` of every existing proposal above that bound to it, with no virtual operation (`database_hardfork.cpp:511-528`). |
+| 45 | `update_proposal_votes_operation` | `voter`: account_name, `proposal_ids`: flat_set_ex\<int64_t\>, `approve`: bool, `extensions`: extensions_type | **active** (voter) | **Blocked before HF21** (`dhf_evaluator.cpp:181`). |
+| 46 | `remove_proposal_operation` | `proposal_owner`: account_name, `proposal_ids`: flat_set_ex\<int64_t\>, `extensions`: extensions_type | **active** (proposal_owner) | **Blocked before HF21** (`dhf_evaluator.cpp:239`). |
+| 47 | `update_proposal_operation` | `proposal_id`: int64_t, `creator`: account_name, `daily_pay`: asset, `subject`: string, `permlink`: string, `extensions`: update_proposal_extensions_type | **active** (creator) | **Blocked before HF24** (`dhf_evaluator.cpp:129`). daily_pay can only be lowered. Extension: `update_proposal_end_date`. |
 
 ### Vesting Delegation Operations
 
@@ -319,14 +319,19 @@ Decoding is lenient. JSON hex becomes bytes by sizing the value to half the stri
 
 | ID | Operation | Fields (serialization order) | Required Authority | Notes |
 |----|-----------|-----|-------------------|-------|
-| 36 | `decline_voting_rights_operation` | `account`: account_name, `decline`: bool (default true) | **owner** (account) | **Blocked before HF14** (`hive_evaluator_account.cpp:605`). 30-day delay (`HIVE_OWNER_AUTH_RECOVERY_PERIOD`). |
+| 36 | `decline_voting_rights_operation` | `account`: account_name, `decline`: bool (default true) | **owner** (account) | **Blocked before HF14** (`hive_evaluator_account.cpp:603`). 30-day delay (`HIVE_OWNER_AUTH_RECOVERY_PERIOD`). |
+
+### RC Delegation Operation
+
+| ID | Operation | Fields (serialization order) | Required Authority | Notes |
+|----|-----------|-----|-------------------|-------|
+| 37 | `delegate_rc_operation` | `from`: account_name, `delegatees`: flat_set\<account_name\>, `max_rc`: int64_t (default 0), `extensions`: extensions_type | **posting** (from) | **Blocked before HF29** (defined since 1.28.8, inactive on mainnet; `rc/rc_utility.cpp:165-167`). HF29 switch `DELEGATE_RC_OPERATION`, since 1.28.10 (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): operation 37 is `delegate_rc_operation` (`libraries/protocol/include/hive/protocol/operations.hpp:62`; before 1.28.10 that slot held the never-used `reset_account_operation` placeholder), the delegation of the `"rc"` custom_json as a regular operation, signed with the posting authority of `from` (`libraries/protocol/include/hive/protocol/hive_operations.hpp:865-874`); its evaluator rejects it before HF29 (`rc/rc_utility.cpp:163-170`). Delegation rules: Part 08. `validate()` (`hive_operations.cpp:776-797`), shared with the custom_json form: valid `from`; 1...100 distinct delegatees, none equal to `from`; `max_rc >= 0`. The same struct is the only member of `rc_custom_operation` (Custom Operations Framework below). Since 1.28.10 each effective delegation sent as `"rc"` custom_json (HF26+) is also reported to plugins (account history among them) as a `delegate_rc_operation` placed right after its custom_json, with the same `op_in_trx`: a notification, not an operation of the block (`rc/rc_utility.cpp:848-870`, `database.cpp:1011-1025`; Part 04, section 1.6 Custom Operation Dispatch). |
 
 ### Placeholder/Disabled Operations
 
 | ID | Operation | Fields (serialization order) | Required Authority | Notes |
 |----|-----------|-----|-------------------|-------|
-| 37 | `reset_account_operation` | `reset_account`, `account_to_reset`: account_name, `new_owner_authority`: authority | **active** (reset_account) | **DISABLED.** `validate()` always asserts `false && "placeholder1"` (`hive_operations.cpp:774-777`). |
-| 38 | `set_reset_account_operation` | `account`, `current_reset_account`, `reset_account`: account_name | **owner** if `current_reset_account` set; else **posting** | **DISABLED.** `validate()` always asserts `false && "placeholder2"` (`hive_operations.cpp:779-782`). |
+| 38 | `set_reset_account_operation` | `account`, `current_reset_account`, `reset_account`: account_name | **owner** if `current_reset_account` set; else **posting** | **DISABLED.** `validate()` always asserts `false && "placeholder2"` (`hive_operations.cpp:808-811`). |
 
 ---
 
@@ -338,7 +343,7 @@ Virtual operations are **never broadcast**. They are generated internally during
 
 | ID | Operation | Fields | Generated By |
 |----|-----------|--------|-------------|
-| 51 | `author_reward_operation` | `author`, `permlink`, `hbd_payout` (HBD), `hive_payout` (HIVE), `vesting_payout` (VESTS), `curators_vesting_payout` (VESTS), `payout_must_be_claimed` (bool) | Comment cashout with nonzero reward; the author part, left after beneficiaries, can be zero (`hive_virtual_operations.hpp:28-33`). Since 1.28.8 `curators_vesting_payout` is the sum of the `reward` of the same payout's `curation_reward_operation`s (`database_comment.cpp:171-177, 231-232`); 1.28.7 converted the curators' HIVE total to VESTS in one step, so 1.28.7 and 1.28.8 nodes can report slightly different values for the same payout (in the account-history test patterns regenerated for 1.28.8, lower by 1 to 9 units of 0.000001 VESTS); no hardfork gate, so also on replay |
+| 51 | `author_reward_operation` | `author`, `permlink`, `hbd_payout` (HBD), `hive_payout` (HIVE), `vesting_payout` (VESTS), `curators_vesting_payout` (VESTS), `payout_must_be_claimed` (bool) | Comment cashout with nonzero reward; the author part, left after beneficiaries, can be zero (`hive_virtual_operations.hpp:28-33`). Since 1.28.8 `curators_vesting_payout` is the sum of the `reward` of the same payout's `curation_reward_operation`s (`database_comment.cpp:188-194, 248-249`); 1.28.7 converted the curators' HIVE total to VESTS in one step, so 1.28.7 and 1.28.8 nodes can report slightly different values for the same payout (in the account-history test patterns regenerated for 1.28.8, lower by 1 to 9 units of 0.000001 VESTS); no hardfork gate, so also on replay |
 | 52 | `curation_reward_operation` | `curator`, `reward` (VESTS), `author`, `permlink`, `payout_must_be_claimed` (bool) | Comment cashout — per curator with nonzero reward |
 | 53 | `comment_reward_operation` | `author`, `permlink`, `payout` (HBD), `author_rewards` (**share_type** — HIVE satoshi, see Discrepancies), `total_payout_value` (HBD), `curator_payout_value` (HBD), `beneficiary_payout_value` (HBD) | Comment cashout — informational summary, no transfers |
 | 63 | `comment_benefactor_reward_operation` | `benefactor`, `author`, `permlink`, `hbd_payout` (HBD), `hive_payout` (HIVE), `vesting_payout` (VESTS), `payout_must_be_claimed` (bool) | Comment cashout — per beneficiary from comment_options |
@@ -442,11 +447,11 @@ This section answers "how does the custom operation interpreter work, and which 
 
 | Type | ID | Payload | What the chain does |
 |------|----|---------|---------------------|
-| `custom_operation` | 15 | binary (`data`) | **Inert.** Evaluator only enforces `data.size() ≤ HIVE_CUSTOM_OP_DATA_MAX_LENGTH` (8192) from HF26; never dispatched to any interpreter (`hive_evaluator.cpp:328-335`). |
-| `custom_json_operation` | 18 | JSON (`json`) | **Dispatched by `id`.** Looks up a registered interpreter; if none, silently returns (`hive_evaluator.cpp:347-349`). From HF26, `json.length() ≤ 8192`. |
-| `custom_binary_operation` | 35 | binary (`data`) | **Disabled.** Evaluator unconditionally throws `"custom_binary_operation is disallowed"` (`hive_evaluator.cpp:378`). The HF14 guard immediately below it (`:380`) is now dead code. |
+| `custom_operation` | 15 | binary (`data`) | **Inert.** Evaluator only enforces `data.size() ≤ HIVE_CUSTOM_OP_DATA_MAX_LENGTH` (8192) from HF26; never dispatched to any interpreter (`hive_evaluator.cpp:363-370`). |
+| `custom_json_operation` | 18 | JSON (`json`) | **Dispatched by `id`.** Looks up a registered interpreter; if none, silently returns (`hive_evaluator.cpp:382-384`). From HF26, `json.length() ≤ 8192`. |
+| `custom_binary_operation` | 35 | binary (`data`) | **Disabled.** Evaluator unconditionally throws `"custom_binary_operation is disallowed"` (`hive_evaluator.cpp:413`). The HF14 guard immediately below it (`:415`) is now dead code. |
 
-### Dispatch and exception handling for `custom_json` (`hive_evaluator.cpp:337-373`)
+### Dispatch and exception handling for `custom_json` (`hive_evaluator.cpp:372-408`)
 
 ```cpp
 std::shared_ptr<custom_operation_interpreter> eval = _db.get_custom_json_evaluator( o.id );
@@ -456,15 +461,15 @@ if( !_db.is_in_control() ) truncation_controller::set_verify( false );
 eval->apply( o );              // wrapped in try/catch:
 // - an fc::exception: propagates if in_control (producing a block / accepting a new transaction: tx rejected),
 //   is swallowed if NOT in_control (replay / applying a block from the network)
-// - any other exception: logged and swallowed in every mode (hive_evaluator.cpp:369-372)
+// - any other exception: logged and swallowed in every mode (hive_evaluator.cpp:404-407)
 //   (issue #256 — the interpreter is responsible for undoing partial state itself)
 ```
 
-This asymmetry means a malformed `custom_json` for a *registered* id whose interpreter throws an `fc::exception` is rejected when first broadcast, but is tolerated (no-op) during replay so historical blocks always apply; the generic interpreter runs its operations in an undo session committed only on success, so a failed call leaves no partial state (`generic_custom_operation_interpreter.hpp:184-225`).
+This asymmetry means a malformed `custom_json` for a *registered* id whose interpreter throws an `fc::exception` is rejected when first broadcast, but is tolerated (no-op) during replay so historical blocks always apply; the generic interpreter runs its operations in an undo session committed only on success, so a failed call leaves no partial state from its operations (`generic_custom_operation_interpreter.hpp:184-227`); for the RC usage they collected, see Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet), `REVERT_RC_USAGE_OF_FAILED_CUSTOM_OPS`.
 
 ### Built-in custom operation: RC delegation — the only consensus-interpreted id
 
-The single protocol-defined custom operation is **RC delegation** (`hive_custom_operations.hpp:8-23`):
+The single protocol-defined custom operation is **RC delegation**. Since 1.28.10 its struct, which is also regular operation 37 (RC Delegation Operation above), is declared in `hive_operations.hpp:865-874`, and `hive_custom_operations.hpp:12-16` keeps the `rc_custom_operation` variant and the id:
 
 ```cpp
 struct delegate_rc_operation : public base_operation {
@@ -478,20 +483,21 @@ typedef fc::static_variant<delegate_rc_operation> rc_custom_operation;
 #define HIVE_RC_CUSTOM_OPERATION_ID "rc"
 ```
 
-`validate()` (`hive_custom_operations.cpp:12-32`): valid `from`; 1…100 distinct delegatees, none equal to `from`; `max_rc ≥ 0`.
+`validate()` (`hive_operations.cpp:776-797`): valid `from`; 1...100 distinct delegatees, none equal to `from`; `max_rc >= 0`.
 
-**This is the only `custom_json` id with a consensus-registered interpreter.** The RC subsystem lives *inside the chain library* (`libraries/chain/rc/`), not an optional plugin, and is wired up during core database init (`database_init.cpp:38` → `rc().initialize_evaluators()`). Registration (`rc/rc_utility.cpp:748-763`):
+**This is the only `custom_json` id with a consensus-registered interpreter.** The RC subsystem lives *inside the chain library* (`libraries/chain/rc/`), not an optional plugin, and is wired up during core database init (`database_init.cpp:43` -> `rc().initialize_evaluators()`). Since 1.28.10 the interpreter is `rc_custom_operation_interpreter`, a subclass of `generic_custom_operation_interpreter< rc_custom_operation >` whose constructor passes the id `"rc"` (`rc/rc_utility.cpp:835-891`). Registration (`rc/rc_utility.cpp:893-907`):
 
 ```cpp
-_custom_operation_interpreter = std::make_shared<
-  generic_custom_operation_interpreter< hive::protocol::rc_custom_operation > >( db, HIVE_RC_CUSTOM_OPERATION_ID );
+_custom_operation_interpreter = std::make_shared< rc_custom_operation_interpreter >( db );
 _custom_operation_interpreter->register_evaluator< delegate_rc_evaluator >( nullptr );
 db.register_custom_operation_interpreter( _custom_operation_interpreter );   // keyed by "rc"
 ```
 
+Operation 37 has its own evaluator in the main evaluator registry, registered just before the interpreter (`register_rc_evaluators`, `database_init.cpp:41`, `rc/rc_utility.cpp:173-176`; Part 04, section 1.2 Registration).
+
 A broad search of the chain library found **no other `custom_json` id special-cased in consensus code** (no `== "follow"`, `== "reblog"`, etc.). All other ids — `"follow"`, `"reblog"`, `"community"`, `"notify"`, `"ssc-mainnet-hive"`, `"sm_*"`, … — are off-chain conventions interpreted by Hivemind / sidechains, and are pure no-ops to hived (stored in the block, never acted on by consensus).
 
-**Consensus nuance on RC:** RC *delegation processing* (the `"rc"` custom_json) is deterministic and consensus-applied by every node. RC *cost enforcement* (whether the payer has enough mana) is not part of consensus on mainnet: the RC payer and balance checks assert only when the node is in control (it validates a new transaction from API or P2P, or produces a block), the balance check also when it re-applies its pending transactions, so a block containing a transaction whose payer lacks RC is still accepted (`rc/rc_utility.cpp:507-508, 567`; comment at `rc/rc_utility.cpp:333`; the KB's "RC is non-consensus" headline). Under HF29 (defined in 1.28.8, inactive on mainnet) these checks assert in every mode, which makes RC part of consensus (Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet)). Detailed pricing is Part 08.
+**Consensus nuance on RC:** RC *delegation processing* (the `"rc"` custom_json and, under HF29, operation 37) is deterministic and consensus-applied by every node. RC *cost enforcement* (whether the payer has enough mana) is not part of consensus on mainnet: the RC payer and balance checks assert only when the node is in control (it validates a new transaction from API or P2P, or produces a block), the balance check also when it re-applies its pending transactions, so a block containing a transaction whose payer lacks RC is still accepted (`rc/rc_utility.cpp:561-562, 605`; comment at `rc/rc_utility.cpp:387`; the KB's "RC is non-consensus" headline). Under HF29 (defined since 1.28.8, inactive on mainnet) these checks assert in every mode, which makes RC part of consensus (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)). Detailed pricing is Part 08.
 
 ### Authority model for custom operations
 
@@ -501,7 +507,7 @@ A broad search of the chain library found **no other `custom_json` id special-ca
 | `custom_json_operation` | active + posting | JSON (validated) | yes (active+posting combined) | 40 combined |
 | `custom_binary_operation` | owner + active + posting + inline authorities | binary | yes | 40 (counting inline auth members) |
 
-`custom_id_type` is `fixed_string<32>` (`types.hpp:75`); `validate()` additionally caps id length at `HIVE_CUSTOM_OP_ID_MAX_LENGTH` (32) for the JSON/binary variants.
+`custom_id_type` is `fixed_string<32>` (`protocol/types.hpp:75`); `validate()` additionally caps id length at `HIVE_CUSTOM_OP_ID_MAX_LENGTH` (32) for the JSON/binary variants.
 
 ---
 
@@ -511,22 +517,23 @@ This resolves "when were operations introduced, and how is that enforced?" The m
 
 > **There is no central/generic gate that blocks unknown or new operations before a hardfork.** The evaluator registry (`evaluator_registry.hpp`) is pure dispatch with no hardfork logic. Each operation that needs to be blocked before a hardfork carries its *own* `HIVE_CHAIN_HARDFORK_ASSERT( _db.has_hardfork(...) )` at the top of its `do_apply()`. Operations without such a guard became usable the moment their defining release shipped to a majority of the network; any historical blocking guard is removed once activation is safely in the past (standard practice — see the repo's own CLAUDE.md on consensus-critical changes).
 
-**Operations with an explicit *blocking* hardfork guard** (cannot be applied before the named HF; HF<->version source-confirmed in `database_hardfork.cpp:67,85,88,97,100`):
+**Operations with an explicit *blocking* hardfork guard** (cannot be applied before the named HF; HF<->version source-confirmed in `database_hardfork.cpp:68,86,89,98,101`; HF29 at `:114`, compiled only in testnet builds, `USE_ALTERNATE_CHAIN_ID`, `:113-117`):
 
 | ID | Operation | Blocking HF | Hardfork constant | Guard location |
 |----|-----------|------------|-------------------|----------------|
-| 35 | `custom_binary_operation` | — | (HF14 guard now **dead** under unconditional disable) | `hive_evaluator.cpp:378,380` |
-| 36 | `decline_voting_rights_operation` | HF14 | `HIVE_HARDFORK_0_14__324` | `hive_evaluator_account.cpp:605` |
-| 22 | `claim_account_operation` | HF20 | `HIVE_HARDFORK_0_20__1771` | `hive_evaluator_account.cpp:396` |
-| 23 | `create_claimed_account_operation` | HF20 | `HIVE_HARDFORK_0_20__1771` | `hive_evaluator_account.cpp:457` |
-| 42 | `witness_set_properties_operation` | HF20 | `HIVE_HARDFORK_0_20__1620` | `hive_evaluator.cpp:115` |
-| 43 | `account_update2_operation` | HF21 | `HIVE_HARDFORK_0_21__3274` | `hive_evaluator_account.cpp:354` |
-| 44 | `create_proposal_operation` | HF21 | `HIVE_HARDFORK_0_21_PROPOSALS` | `dhf_evaluator.cpp:35` |
-| 45 | `update_proposal_votes_operation` | HF21 | `HIVE_HARDFORK_0_21_PROPOSALS` | `dhf_evaluator.cpp:159` |
-| 46 | `remove_proposal_operation` | HF21 | `HIVE_HARDFORK_0_21_PROPOSALS` | `dhf_evaluator.cpp:217` |
-| 47 | `update_proposal_operation` | HF24 | `HIVE_HARDFORK_1_24` | `dhf_evaluator.cpp:107` |
+| 35 | `custom_binary_operation` | — | (HF14 guard now **dead** under unconditional disable) | `hive_evaluator.cpp:413,415` |
+| 36 | `decline_voting_rights_operation` | HF14 | `HIVE_HARDFORK_0_14__324` | `hive_evaluator_account.cpp:603` |
+| 22 | `claim_account_operation` | HF20 | `HIVE_HARDFORK_0_20__1771` | `hive_evaluator_account.cpp:394` |
+| 23 | `create_claimed_account_operation` | HF20 | `HIVE_HARDFORK_0_20__1771` | `hive_evaluator_account.cpp:455` |
+| 42 | `witness_set_properties_operation` | HF20 | `HIVE_HARDFORK_0_20__1620` | `hive_evaluator.cpp:149` |
+| 43 | `account_update2_operation` | HF21 | `HIVE_HARDFORK_0_21__3274` | `hive_evaluator_account.cpp:352` |
+| 44 | `create_proposal_operation` | HF21 | `HIVE_HARDFORK_0_21_PROPOSALS` | `dhf_evaluator.cpp:50` |
+| 45 | `update_proposal_votes_operation` | HF21 | `HIVE_HARDFORK_0_21_PROPOSALS` | `dhf_evaluator.cpp:181` |
+| 46 | `remove_proposal_operation` | HF21 | `HIVE_HARDFORK_0_21_PROPOSALS` | `dhf_evaluator.cpp:239` |
+| 47 | `update_proposal_operation` | HF24 | `HIVE_HARDFORK_1_24` | `dhf_evaluator.cpp:129` |
 | 48 | `collateralized_convert_operation` | HF25 | `HIVE_HARDFORK_1_25` | `hive_evaluator_transfer.cpp:488` |
 | 49 | `recurrent_transfer_operation` | HF25 | `HIVE_HARDFORK_1_25` | `hive_evaluator_transfer.cpp:954` |
+| 37 | `delegate_rc_operation` (since 1.28.10) | HF29 (defined since 1.28.8, inactive on mainnet) | `HIVE_HARDFORK_1_29_DELEGATE_RC_OPERATION` | `rc/rc_utility.cpp:165` |
 
 **Operations 17–21 specifically** (`delete_comment`, `custom_json`, `comment_options`, `set_withdraw_vesting_route`, `limit_order_create2`) carry **no blocking guard** at this commit. They have only *behavior-modifying* guards added at later hardforks:
 
@@ -535,7 +542,7 @@ This resolves "when were operations introduced, and how is that enforced?" The m
 | 17 | `delete_comment` | from HF19, cannot delete a comment with net positive rshares (`hive_evaluator_social.cpp:69-70`) | HF19 |
 | 19 | `comment_options` | from HF24, cannot update options on an already-paid-out comment (`hive_evaluator_social.cpp:150`) | HF24 |
 | 20 | `set_withdraw_vesting_route` | from HF21, cannot route to treasury (`hive_evaluator_transfer.cpp:411`) | HF21 |
-| 21 | `limit_order_create2` | from HF20, an expiration more than 28 days ahead is rejected (`hive_evaluator_transfer.cpp:587-590`; before HF20 it was clamped, `:593`); under HF29 (defined in 1.28.8, inactive on mainnet) only the HIVE:HBD market (`:578-584`, see "SMT residue" below) | HF20; HF29 |
+| 21 | `limit_order_create2` | from HF20, an expiration more than 28 days ahead is rejected (`hive_evaluator_transfer.cpp:587-590`; before HF20 it was clamped, `:593`); under HF29 (defined since 1.28.8, inactive on mainnet) only the HIVE:HBD market (`:578-584`, see "SMT residue" below) | HF20; HF29 |
 
 So the answer to "exactly when were 17–21 introduced" is: **not gated by an in-code hardfork at this commit.** Their historical introduction heights (and the genesis set 0–16) are a Part 09 / `reference/hardforks.md` matter; the *consensus mechanism* for their availability is the social/release process plus variant-order stability, not a per-op gate. (`custom_binary` (35) is the cautionary counter-example: technically enabled at HF14, never used, and later hard-disabled.)
 
@@ -545,16 +552,16 @@ So the answer to "exactly when were 17–21 introduced" is: **not gated by an in
 
 From `operations.cpp:7-47`:
 
-- **Market operations** (`is_market_operation`, `operations.cpp:7-16`) - `limit_order_create_operation`, `limit_order_cancel_operation`, `transfer_operation`, `transfer_to_vesting_operation`. (The function is not called anywhere in the 1.28.8 source tree: market history records `fill_order_operation` vops (`market_history_plugin.cpp:50-52`), and RC counts market operations with its own visitor (`rc/resource_count.cpp:618-619`). hived has no per-client API rate limiting.)
+- **Market operations** (`is_market_operation`, `operations.cpp:7-16`) - `limit_order_create_operation`, `limit_order_cancel_operation`, `transfer_operation`, `transfer_to_vesting_operation`. (The function is not called anywhere in the source tree from 1.28.8 through 1.28.11: market history records `fill_order_operation` vops (`market_history_plugin.cpp:50-52`), and RC counts market operations with its own visitor (`rc/resource_count.cpp:619-620`). hived has no per-client API rate limiting.)
 - **Virtual operations** (`is_virtual_operation`, `operations.cpp:22-33`) — dispatches to each op's `is_virtual()`; true for IDs 50–92.
 - **Effective operations** (`is_effective_operation`, `operations.cpp:35-47`) — all operations except `fill_vesting_withdraw_operation` when it represents an empty implied route (`withdrawn.amount == 0`, see issue #337).
 
 ### SMT residue in limit-order validation (resolves open question)
 
-`limit_order_create_operation::validate()` (`hive_operations.cpp:601-618`) and `limit_order_create2_operation::validate()` (`:620-640`) accept **four** symbol pairings: the two HIVE/HBD orderings, **plus** two orderings where one side is `HIVE_SYMBOL` and the other has `symbol.space() == asset_symbol_type::smt_nai_space`. `smt_nai_space` is the SMT (Smart Media Token) symbol space (`asset_symbol.hpp:69-73`). This is **leftover code from the never-activated SMT effort** (SMTs were designed on Steem but never shipped to consensus on Hive). Consequences:
+`limit_order_create_operation::validate()` (`hive_operations.cpp:603-620`) and `limit_order_create2_operation::validate()` (`:622-642`) accept **four** symbol pairings: the two HIVE/HBD orderings, **plus** two orderings where one side is `HIVE_SYMBOL` and the other has `symbol.space() == asset_symbol_type::smt_nai_space`. `smt_nai_space` is the SMT (Smart Media Token) symbol space (`asset_symbol.hpp:69-73`). This is **leftover code from the never-activated SMT effort** (SMTs were designed on Steem but never shipped to consensus on Hive). Consequences:
 - There is no operation to *create* an SMT, so no SMT balances exist on chain.
-- The limit-order evaluators have **no SMT branch** (verified: zero `smt`/`nai_space` references in `hive_evaluator_transfer.cpp`). Without the market check described next, an order that sells an SMT symbol fails when the evaluator debits the seller (`adjust_balance` accepts only HIVE and HBD here, `database.cpp:3179-3198`), and an order that sells HIVE for an SMT symbol is funded from the seller's HIVE and created, but can never fill because no SMT balances exist, so it stays open until it expires or is cancelled (`hive_evaluator_transfer.cpp:561-568`); a `fill_or_kill` order of that kind fails instead (`:570`, `:605`).
-- Since 1.28.8 both evaluators accept only the HIVE:HBD market under HF29 (`HIVE_HARDFORK_1_29_FIX_LIMIT_ORDER_ASSETS`, defined in 1.28.8, inactive on mainnet), and a 1.28.8 node already rejects other markets in new transactions submitted to it and in blocks it produces (`hive_evaluator_transfer.cpp:540-546, 578-584`; Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet)). `validate()` is unchanged and still admits the SMT pairs; the evaluator comment says to try trimming that check once HF29 triggers (`:540`, `:578`). Tightening `validate()` itself would change which transactions are legal, which is why the branch persists (the repo CLAUDE.md uses this case as its canonical "unsafe change" example).
+- The limit-order evaluators have **no SMT branch** (verified: zero `smt`/`nai_space` references in `hive_evaluator_transfer.cpp`). Without the market check described next, an order that sells an SMT symbol fails when the evaluator debits the seller (`adjust_balance` accepts only HIVE and HBD here, `database.cpp:3436-3455`), and an order that sells HIVE for an SMT symbol is funded from the seller's HIVE and created, but can never fill because no SMT balances exist, so it stays open until it expires or is cancelled (`hive_evaluator_transfer.cpp:561-568`); a `fill_or_kill` order of that kind fails instead (`:570`, `:605`).
+- Since 1.28.8 the evaluators check the market under HF29 (`HIVE_HARDFORK_1_29_FIX_LIMIT_ORDER_ASSETS`, defined since 1.28.8, inactive on mainnet): `limit_order_create` and `limit_order_create2` accept only the HIVE:HBD market (`hive_evaluator_transfer.cpp:540-546, 578-584`); a node, from 1.28.8 through 1.28.11, already rejects other markets in new transactions submitted to it and in blocks it produces (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)). `validate()` is unchanged and still admits the SMT pairs; the evaluator comment says to try trimming that check once HF29 triggers (`:540`, `:578`). Tightening `validate()` itself would change which transactions are legal, which is why the branch persists (the repo CLAUDE.md uses this case as its canonical "unsafe change" example).
 
 ---
 
@@ -562,15 +569,15 @@ From `operations.cpp:7-47`:
 
 1. **Numeric IDs are strictly positional.** Operation ID = variant index. Reordering anything before the virtual ops triggers a hardfork (`operations.hpp:12-14`). 50 regular (0–49) + 43 virtual (50–92) = 93 total.
 
-2. **Only `custom_json` with `id=="rc"` is interpreted by consensus.** `custom_operation` (15) is inert beyond a size cap, `custom_binary_operation` (35) is hard-disabled, and `custom_json` (18) with any non-`"rc"` id is a silent no-op. The RC interpreter is registered inside the chain library, not a plugin (`rc/rc_utility.cpp:748-763`).
+2. **Only `custom_json` with `id=="rc"` is interpreted by consensus.** `custom_operation` (15) is inert beyond a size cap, `custom_binary_operation` (35) is hard-disabled, and `custom_json` (18) with any non-`"rc"` id is a silent no-op. The RC interpreter is registered inside the chain library, not a plugin (`rc/rc_utility.cpp:893-907`).
 
-3. **`custom_binary_operation` is dead at the chain layer.** Its evaluator unconditionally throws (`hive_evaluator.cpp:378`), despite a valid protocol-layer `validate()` and a declared all-levels authority model. No transaction containing it can be applied. (Correction to prior framing that listed it as a usable multi-level-auth op.)
+3. **`custom_binary_operation` is dead at the chain layer.** Its evaluator unconditionally throws (`hive_evaluator.cpp:413`), despite a valid protocol-layer `validate()` and a declared all-levels authority model. No transaction containing it can be applied. (Correction to prior framing that listed it as a usable multi-level-auth op.)
 
-4. **No central pre-hardfork gate; evaluators self-guard.** Twelve operations carry explicit blocking `has_hardfork` guards (table above); 17–21 carry only behavior-modifying guards. The registry itself does no hardfork checking.
+4. **No central pre-hardfork gate; evaluators self-guard.** Since 1.28.10 thirteen operations carry explicit blocking `has_hardfork` guards (twelve at 1.28.8; table above); 17-21 carry only behavior-modifying guards. The registry itself does no hardfork checking.
 
-5. **No per-transaction operation-count limit.** `transaction::validate()` requires only >=1 operation (`transaction.cpp:42`); the real bound is the serialized size, which the push path limits to the witness-voted `maximum_block_size` minus 256 bytes (`database.cpp:566-572`). `HIVE_MAX_TRANSACTION_SIZE` (64 KiB, `config.hpp:363`) is not checked against transactions; in the code it is used only to define `HIVE_MIN_BLOCK_SIZE_LIMIT` (`config.hpp:364`), the floor of the voted block size (`get_config` still reports it). Custom operations are the exception on the push path: at most 5 per account across a node's pending transactions (`HIVE_CUSTOM_OP_BLOCK_LIMIT`, `database.cpp:598-621`; not a block-validity rule).
+5. **No per-transaction operation-count limit.** `transaction::validate()` requires only >=1 operation (`transaction.cpp:42-43`); the real bound is the serialized size, which the push path limits to the witness-voted `maximum_block_size` minus 256 bytes (`database.cpp:670-676`). `HIVE_MAX_TRANSACTION_SIZE` (64 KiB, `protocol/config.hpp:363`) is not checked against transactions; in the code it is used only to define `HIVE_MIN_BLOCK_SIZE_LIMIT` (`protocol/config.hpp:364`), the floor of the voted block size (`get_config` still reports it). Custom operations are the exception on the push path: at most 5 per account across a node's pending transactions (`HIVE_CUSTOM_OP_BLOCK_LIMIT`, `database.cpp:798-821`; not a block-validity rule).
 
-6. **Posting authority can't mix with other authorities before HF28.** Until the `allow_strict_and_mixed_authorities` (HF28) switch, consensus authority verification rejects a transaction that needs posting authority together with active, owner, witness or other authorities (`verify_authority_impl()`, `transaction_util.cpp:60-75`, reached through `verify_authority()` from `database.cpp:2626`; `other` holds the explicit authorities that `witness_set_properties`, `custom_binary`, `pow2` and `recover_account` require, `hive_operations.hpp:475, 564, 751, 851`); signature gathering applies the active/owner part of the rule (`transaction.cpp:150-176`).
+6. **Posting authority can't mix with other authorities before HF28.** Until the `allow_strict_and_mixed_authorities` (HF28) switch, consensus authority verification rejects a transaction that needs posting authority together with active, owner, witness or other authorities (`verify_authority_impl()`, `transaction_util.cpp:58-73`, reached through `verify_authority()` from `database.cpp:2865`; `other` holds the explicit authorities that `witness_set_properties`, `custom_binary`, `pow2` and `recover_account` require, `hive_operations.hpp:475, 564, 751, 851`); signature gathering applies the active/owner part of the rule (`transaction.cpp:149-176`).
 
 7. **Three-tier authority in `account_update2`.** Owner / active / posting depending on which fields are populated (`hive_operations.hpp:88-95`) — the only op with three distinct authority paths.
 
@@ -578,7 +585,7 @@ From `operations.cpp:7-47`:
 
 9. **`witness_set_properties` authenticates via the signing key, not owner/active/posting.** It builds `authority(1, props["key"], 1)`; a missing `"key"` yields the impossible null-account authority (`hive_operations.hpp:475-487`). It also accepts legacy Steem prop names (`sbd_interest_rate`, `sbd_exchange_rate`).
 
-10. **`reset_account`/`set_reset_account` are dead placeholders.** Both `validate()`s always assert false (`hive_operations.cpp:774-782`); they exist only to hold variant slots 37–38.
+10. **`set_reset_account` is a dead placeholder.** Its `validate()` always asserts false (`hive_operations.cpp:808-811`); it exists only to hold variant slot 38. `reset_account` held slot 37 the same way before 1.28.10; since 1.28.10 slot 37 is `delegate_rc_operation`, blocked before HF29 (RC Delegation Operation above).
 
 11. **`flat_set_ex` enforces sorted-unique in JSON.** DHF proposal-id sets given as JSON reject out-of-order/duplicate items in `from_variant` (`dhf_operations.hpp:121-143`).
 
@@ -586,9 +593,9 @@ From `operations.cpp:7-47`:
 
 13. **`payout_must_be_claimed` flag** on `author_reward`, `curation_reward`, `comment_benefactor_reward` indicates the recipient must use `claim_reward_balance_operation`.
 
-14. **`pow`/`pow2` work verification is mostly removed.** `pow::validate()` and `pow2::validate()` have their checks commented out with "Creation of new ops is disallowed" after the BIP-0062 hard switch (`hive_operations.cpp:562-578`), while `equihash_pow::validate()`, the other `pow2` work type, still verifies its proof (`:580-590`). New PoW operations are rejected by the evaluators' hardfork asserts, `pow` from HF13 and `pow2` from HF17 (`hive_evaluator.cpp:500`, `:508`); existing blocks remain valid.
+14. **`pow`/`pow2` work verification is mostly removed.** `pow::validate()` and `pow2::validate()` have their checks commented out with "Creation of new ops is disallowed" after the BIP-0062 hard switch (`hive_operations.cpp:564-580`), while `equihash_pow::validate()`, the other `pow2` work type, still verifies its proof (`:582-592`). New PoW operations are rejected by the evaluators' hardfork asserts, `pow` from HF13 and `pow2` from HF17 (`hive_evaluator.cpp:535`, `:543`); existing blocks remain valid.
 
-15. **Post-HF26 size caps on custom payloads.** `custom_operation.data` and `custom_json.json` are each capped at `HIVE_CUSTOM_OP_DATA_MAX_LENGTH` (8192) from HF26 onward (`hive_evaluator.cpp:330-345`).
+15. **Post-HF26 size caps on custom payloads.** `custom_operation.data` and `custom_json.json` are each capped at `HIVE_CUSTOM_OP_DATA_MAX_LENGTH` (8192) from HF26 onward (`hive_evaluator.cpp:365-380`).
 
 ---
 
@@ -602,30 +609,32 @@ From `operations.cpp:7-47`:
 | Regular operation structs | `libraries/protocol/include/hive/protocol/hive_operations.hpp` | All 46 regular op definitions + FC_REFLECT order |
 | DHF operation structs | `libraries/protocol/include/hive/protocol/dhf_operations.hpp` | 4 proposal ops; flat_set_ex |
 | Virtual operation structs | `libraries/protocol/include/hive/protocol/hive_virtual_operations.hpp` | All 43 virtual op definitions |
-| Curator VESTS sum (since 1.28.8) | `libraries/chain/database_comment.cpp:171-177,231-232` | `author_reward_operation.curators_vesting_payout` |
-| RC custom op | `libraries/protocol/include/hive/protocol/hive_custom_operations.hpp:8-23` | delegate_rc_operation; "rc" id |
-| RC custom op validate | `libraries/protocol/hive_custom_operations.cpp:12-32` | delegatee limits |
-| Validate implementations | `libraries/protocol/hive_operations.cpp` | All `validate()` logic (e.g. limit_order SMT `:601-640`, witness props `:287-396`, reset placeholders `:774-782`, recurrent transfer executions `:820-824`) |
-| Transaction structure & constraints | `libraries/protocol/transaction.cpp:40-56` (op count); `:150-176` (posting/active mixing in signature gathering) | transaction::validate; signature gathering |
-| Posting mixing rule (consensus, before HF28) | `libraries/protocol/transaction_util.cpp:60-75` | verify_authority_impl(); reached from `database.cpp:2626` |
-| Custom-op count per account (push path) | `libraries/chain/database.cpp:598-621,636-646` | `HIVE_CUSTOM_OP_BLOCK_LIMIT` (5 on mainnet); cleared with the pending state |
-| Transaction size limit | `libraries/chain/database.cpp:566-572` | push path: serialized size <= voted `maximum_block_size` - 256 |
+| Curator VESTS sum (since 1.28.8) | `libraries/chain/database_comment.cpp:188-194,248-249` | `author_reward_operation.curators_vesting_payout` |
+| RC delegation op (37) and RC custom op | `libraries/protocol/include/hive/protocol/hive_operations.hpp:865-874`; `libraries/protocol/include/hive/protocol/hive_custom_operations.hpp:12-16` | delegate_rc_operation (in hive_operations.hpp since 1.28.10); rc_custom_operation variant and "rc" id |
+| delegate_rc_operation validate | `libraries/protocol/hive_operations.cpp:776-797` | delegatee limits (both forms) |
+| Validate implementations | `libraries/protocol/hive_operations.cpp` | All `validate()` logic (e.g. limit_order SMT `:603-642`, witness props `:289-398`, delegate_rc `:776-797`, set_reset_account placeholder `:808-811`, recurrent transfer executions `:849-853`) |
+| Transaction structure & constraints | `libraries/protocol/transaction.cpp:40-58` (op count); `:149-176` (posting/active mixing in signature gathering) | transaction::validate; signature gathering |
+| Posting mixing rule (consensus, before HF28) | `libraries/protocol/transaction_util.cpp:58-73` | verify_authority_impl(); reached from `database.cpp:2865` |
+| Custom-op count per account (push path) | `libraries/chain/database.cpp:798-821,836-847` | `HIVE_CUSTOM_OP_BLOCK_LIMIT` (5 on mainnet); cleared with the pending state |
+| Transaction size limit | `libraries/chain/database.cpp:670-676` | push path: serialized size <= voted `maximum_block_size` - 256 |
+| Signature-count cap (push path, since 1.28.10) | `libraries/chain/full_transaction.cpp:482-506`; `libraries/chain/database.cpp:663` | node-local; not applied to blocks |
 | Transaction struct | `libraries/protocol/include/hive/protocol/transaction.hpp:12-20` | operations vector; extensions |
 | Custom id / recurrent ext types | `libraries/protocol/include/hive/protocol/types.hpp:75,146-156` | custom_id_type; recurrent_transfer_pair_id |
 | SMT symbol space | `libraries/protocol/include/hive/protocol/asset_symbol.hpp:69-73` | legacy_space / smt_nai_space enum |
 | Assert macro semantics | `libraries/protocol/include/hive/protocol/hive_specialised_exceptions.hpp:8-42,59-72` | HIVE_CHAIN_*_ASSERT throw on `!(expr)` |
-| Constants | `libraries/protocol/include/hive/protocol/config.hpp:202,230,352,363,374-376,424-427,448,493` | recurrence minimum (mainnet branch), memo, url, max-tx-size constant (in the code used only to define the block-size floor; `get_config` reports it), auth membership, custom-op caps, beneficiary and comment-title limits, proxy-to-self account, RC delegatee max |
-| custom_json / custom / custom_binary evaluators | `libraries/chain/hive_evaluator.cpp:328-394` | dispatch; size caps; custom_binary disabled |
-| witness_set_properties guard | `libraries/chain/hive_evaluator.cpp:115` | HF20 block |
-| Account-op hardfork guards | `libraries/chain/hive_evaluator_account.cpp:354,396,457,605` | account_update2 / claim_account / create_claimed_account / decline_voting_rights |
+| Constants | `libraries/protocol/include/hive/protocol/config.hpp:202,230,352,363,374-376,424-427,448,496` | recurrence minimum (mainnet branch), memo, url, max-tx-size constant (in the code used only to define the block-size floor; `get_config` reports it), auth membership, custom-op caps, beneficiary and comment-title limits, proxy-to-self account, RC delegatee max |
+| custom_json / custom / custom_binary evaluators | `libraries/chain/hive_evaluator.cpp:363-429` | dispatch; size caps; custom_binary disabled |
+| witness_set_properties guard | `libraries/chain/hive_evaluator.cpp:149` | HF20 block |
+| Account-op hardfork guards | `libraries/chain/hive_evaluator_account.cpp:352,394,455,603` | account_update2 / claim_account / create_claimed_account / decline_voting_rights |
 | Transfer-op hardfork guards | `libraries/chain/hive_evaluator_transfer.cpp:411,488,587,954` | route-to-treasury / collateralized_convert / lo_create2 expiry / recurrent_transfer |
-| Limit-order market check (since 1.28.8) | `libraries/chain/hive_evaluator_transfer.cpp:540-546,578-584` | HIVE:HBD only, when in control or under HF29 (defined in 1.28.8, inactive on mainnet) |
+| Limit-order market check (since 1.28.8) | `libraries/chain/hive_evaluator_transfer.cpp:540-546,578-584` | HIVE:HBD only, when in control or under HF29 (defined since 1.28.8, inactive on mainnet) |
 | Recurrent transfer executions minimum (since 1.28.8) | `libraries/chain/hive_evaluator_transfer.cpp:976-978,991-996,1011-1016` | >= 2 to create; to delete or modify only before HF29 |
 | Social-op guards | `libraries/chain/hive_evaluator_social.cpp:69-70,150` | delete_comment HF19; comment_options HF24 |
-| DHF guards | `libraries/chain/dhf_evaluator.cpp:35,107,159,217` | create / update / update_votes / remove proposal |
-| RC interpreter registration | `libraries/chain/rc/rc_utility.cpp:748-763`; `libraries/chain/database_init.cpp:30-39` | "rc" interpreter wired into core init |
-| RC enforcement | `libraries/chain/rc/rc_utility.cpp:507-508,567` | payer and balance checks: when in control (balance also on pending re-apply); in every mode under HF29 |
-| HF↔version sanity | `libraries/chain/database_hardfork.cpp:82,97,100` | HF19==19, HF24==24, HF25==25 |
+| DHF guards | `libraries/chain/dhf_evaluator.cpp:50,129,181,239` | create / update / update_votes / remove proposal |
+| Operation 37 guard and registration (since 1.28.10) | `libraries/chain/rc/rc_utility.cpp:163-176`; `libraries/chain/database_init.cpp:41` | delegate_rc_operation_evaluator: HF29; register_rc_evaluators |
+| RC interpreter registration | `libraries/chain/rc/rc_utility.cpp:893-907`; `libraries/chain/database_init.cpp:34-44` | "rc" interpreter (`rc_custom_operation_interpreter` since 1.28.10) wired into core init |
+| RC enforcement | `libraries/chain/rc/rc_utility.cpp:561-562,605` | payer and balance checks: when in control (balance also on pending re-apply); in every mode under HF29 |
+| HF↔version sanity | `libraries/chain/database_hardfork.cpp:83,98,101` | HF19==19, HF24==24, HF25==25 |
 
 ---
 
@@ -637,29 +646,29 @@ From `operations.cpp:7-47`:
 
 3. **Escrow default `escrow_id = 30` is an undocumented magic default.** Consistent across all four escrow ops (`hive_operations.hpp:247,278,298,323`); no source comment explains the choice of 30 over 0. It is purely a sender-chosen identifier with a non-zero default sentinel.
 
-4. **`witness_set_properties` accepts both legacy and current property names, legacy first.** It probes `"sbd_interest_rate"` then falls back to `"hbd_interest_rate"`, and `"sbd_exchange_rate"` then `"hbd_exchange_rate"` (`hive_operations.cpp:327-329,351-353`). If a witness sends the legacy Steem name, it takes precedence; both are valid.
+4. **`witness_set_properties` accepts both legacy and current property names, legacy first.** It probes `"sbd_interest_rate"` then falls back to `"hbd_interest_rate"`, and `"sbd_exchange_rate"` then `"hbd_exchange_rate"` (`hive_operations.cpp:329-331,353-355`). If a witness sends the legacy Steem name, it takes precedence; both are valid.
 
 5. **`fill_vesting_withdraw_operation.deposited` is an untyped `asset`** (`hive_virtual_operations.hpp:150`) — HIVE or VESTS depending on the route's `auto_vest` flag.
 
 6. **`producer_reward_operation.vesting_shares` is an untyped `asset`** (`hive_virtual_operations.hpp:291`) — VESTS normally, HIVE only during the first 30 days post-genesis. (`pow_reward_operation.reward` shares the same dual-asset pattern.)
 
-7. **`custom_binary_operation` (35) is usable at the protocol layer but rejected by consensus.** `validate()` passes and authorities are declared, yet the evaluator unconditionally throws (`hive_evaluator.cpp:378`). Anything that inspects only the protocol structs (wallets, SDKs) may present it as a usable op; it is not. Prior versions of this catalog described it without the chain-layer disable — corrected here.
+7. **`custom_binary_operation` (35) is usable at the protocol layer but rejected by consensus.** `validate()` passes and authorities are declared, yet the evaluator unconditionally throws (`hive_evaluator.cpp:413`). Anything that inspects only the protocol structs (wallets, SDKs) may present it as a usable op; it is not. Prior versions of this catalog described it without the chain-layer disable — corrected here.
 
-8. **`custom_operation` (15) declares an `id` and binary `data` but is never interpreted.** Unlike `custom_json`, the evaluator never looks up an interpreter (`hive_evaluator.cpp:328-335`); the `id` field is effectively inert at consensus.
+8. **`custom_operation` (15) declares an `id` and binary `data` but is never interpreted.** Unlike `custom_json`, the evaluator never looks up an interpreter (`hive_evaluator.cpp:363-370`); the `id` field is effectively inert at consensus.
 
 ---
 
 ## Open Questions
 
-1. ~~When exactly were operations 17–21 introduced?~~ **Resolved.** None of 17–21 carries a blocking hardfork guard at this commit; only behavior-modifying guards exist (table in "Operation Availability"). There is no central pre-hardfork gate — evaluators self-guard, and twelve ops carry explicit blocking guards. Historical introduction heights are Part 09's domain.
+1. ~~When exactly were operations 17-21 introduced?~~ **Resolved.** None of 17-21 carries a blocking hardfork guard at this commit; only behavior-modifying guards exist (table in "Operation Availability"). There is no central pre-hardfork gate - evaluators self-guard, and since 1.28.10 thirteen ops carry explicit blocking guards (twelve at 1.28.8). Historical introduction heights are Part 09's domain.
 
-2. ~~What is the maximum number of operations per transaction?~~ **Resolved.** No explicit count limit; `transaction::validate()` requires only >=1 op (`transaction.cpp:42`), bounded by the serialized size: at most the witness-voted `maximum_block_size` minus 256 bytes on the push path (`database.cpp:566-572`). `HIVE_MAX_TRANSACTION_SIZE` (64 KiB, `config.hpp:363`) is not checked against transactions; in the code it only defines `HIVE_MIN_BLOCK_SIZE_LIMIT`, the floor of the voted block size (`get_config` still reports it). The push path also limits `custom`, `custom_json` and `custom_binary` operations to 5 per account across a node's pending transactions (`database.cpp:598-621`; see Transaction-Level Constraints).
+2. ~~What is the maximum number of operations per transaction?~~ **Resolved.** No explicit count limit; `transaction::validate()` requires only >=1 op (`transaction.cpp:42-43`), bounded by the serialized size: at most the witness-voted `maximum_block_size` minus 256 bytes on the push path (`database.cpp:670-676`). `HIVE_MAX_TRANSACTION_SIZE` (64 KiB, `protocol/config.hpp:363`) is not checked against transactions; in the code it only defines `HIVE_MIN_BLOCK_SIZE_LIMIT`, the floor of the voted block size (`get_config` still reports it). The push path also limits `custom`, `custom_json` and `custom_binary` operations to 5 per account across a node's pending transactions (`database.cpp:798-821`; see Transaction-Level Constraints).
 
-3. **How does the RC system price each operation?** **Still deferred to Part 08.** Confirmed only that RC delegation processing (`"rc"` custom_json) is in the chain library and consensus-applied, while RC *cost* enforcement is not part of consensus on mainnet at 1.28.8 and becomes part of it under HF29, defined in 1.28.8 and inactive on mainnet (`rc/rc_utility.cpp:333, 567`; Custom Operations Framework, Consensus nuance on RC). The per-op cost model (`rc/resource_sizes.cpp`, state/exec/byte sizing) is Part 08.
+3. **How does the RC system price each operation?** **Still deferred to Part 08.** Confirmed only that RC delegation processing (`"rc"` custom_json) is in the chain library and consensus-applied, while RC *cost* enforcement is not part of consensus on mainnet from 1.28.8 through 1.28.11 and becomes part of it under HF29, defined since 1.28.8 and inactive on mainnet (`rc/rc_utility.cpp:387, 605`; Custom Operations Framework, Consensus nuance on RC). The per-op cost model (`rc/resource_sizes.cpp`, state/exec/byte sizing) is Part 08.
 
-4. ~~What custom_json IDs does the chain itself interpret?~~ **Resolved.** Only `"rc"`. It is the sole id with a consensus-registered interpreter (`rc/rc_utility.cpp:754-761`); every other id is a silent no-op to hived, handled off-chain (Hivemind, sidechains). `custom_operation`(15) dispatches to nothing; `custom_binary`(35) is disabled.
+4. ~~What custom_json IDs does the chain itself interpret?~~ **Resolved.** Only `"rc"`. It is the sole id with a consensus-registered interpreter (`rc/rc_utility.cpp:899-905`); every other id is a silent no-op to hived, handled off-chain (Hivemind, sidechains). `custom_operation`(15) dispatches to nothing; `custom_binary`(35) is disabled.
 
-5. ~~What is the `smt_nai_space` check in `limit_order_create` validate()?~~ **Resolved.** Residual never-activated SMT support: `validate()` permits HIVE<->SMT-NAI pairs (`hive_operations.cpp:601-640`), but no SMT assets exist and the evaluators have no SMT branch, so an order selling an SMT fails and an order selling HIVE for an SMT never fills. Since 1.28.8 the evaluators also restrict orders to the HIVE:HBD market under HF29 (defined in 1.28.8, inactive on mainnet; see "SMT residue" above). Removing the `validate()` branch would require a hardfork (changes transaction legality).
+5. ~~What is the `smt_nai_space` check in `limit_order_create` validate()?~~ **Resolved.** Residual never-activated SMT support: `validate()` permits HIVE<->SMT-NAI pairs (`hive_operations.cpp:603-642`), but no SMT assets exist and the evaluators have no SMT branch, so an order selling an SMT fails and an order selling HIVE for an SMT never fills. Since 1.28.8 the evaluators also restrict orders to the HIVE:HBD market under HF29 (defined since 1.28.8, inactive on mainnet; see "SMT residue" above). Removing the `validate()` branch would require a hardfork (changes transaction legality).
 
 **Residual (minor, for future zoom):**
 - The exact hardfork at which `custom_binary_operation` was hard-disabled (the unconditional assert) is not pinpointed here — the now-dead guard references HF14, but the disable itself is unconditional. A git-archaeology zoom (which release added the `false &&` disable) would settle it; not derivable from this single pinned commit.

@@ -1,8 +1,8 @@
 # Findings: delayed-voting
 
 Deep-dive into the HF24 delayed (governance) voting subsystem of hive-core, verified
-against release `1.28.8` (`274384a8adddf54b69965a7fd43d8eb0ddda7701`, worktree
-`workspace/hive-core/274384a8ad`). Entry files `util/delayed_voting.{hpp,cpp}` were the
+against release `1.28.11` (`523aafd5cd153c2a078a49df757f2387a2cad404`, worktree
+`workspace/hive-core/523aafd5cd`). Entry files `util/delayed_voting.{hpp,cpp}` were the
 correct entry points; the full picture additionally requires
 `util/delayed_voting_processor.hpp` (the collection algebra),
 `database_vesting_helpers.hpp` (`create_vesting2` — the keystone that decides which
@@ -36,9 +36,9 @@ time (Key Discovery 2).
   (`hive_evaluator_transfer.cpp:324`) and registers a delayed bucket instead
   (`hive_evaluator_transfer.cpp:326-327`). All other callers go through
   `create_vesting`/`create_vesting2` and get instant vote power: producer (witness block)
-  rewards (`database.cpp:1808`, `database.cpp:1845`), pre-HF20 account-creation-fee
-  vesting (`hive_evaluator_account.cpp:197,253`), PoW rewards
-  (`hive_evaluator.cpp:493,592`); the exceptions are the author, curation and beneficiary
+  rewards (`database.cpp:2036`, `database.cpp:2073`), pre-HF20 account-creation-fee
+  vesting (`hive_evaluator_account.cpp:195,251`), PoW rewards
+  (`hive_evaluator.cpp:528,627`); the exceptions are the author, curation and beneficiary
   reward callers, which pass `is_reward = true` since HF17 (Key Discovery 2).
 - **Where**: `database_vesting_helpers.hpp:18-19`, `hive_evaluator_transfer.cpp:322-328`
 - **Impact**: "30-day delay on new VESTS" is only accurate for power-ups. A witness's
@@ -56,7 +56,7 @@ time (Key Discovery 2).
   with `is_reward = true` (post-HF17, `HIVE_HARDFORK_0_17__659`), which skips the
   witness-vote adjustment at that earlier moment, so the claim is when power activates.)
 - **Where**: `hive_evaluator_transfer.cpp:705,720`; earning side
-  `database_comment.cpp:171,272,294`
+  `database_comment.cpp:188,289,311`
 - **Impact**: Confirms and pins down Part 07's claim (section Claiming Rewards
   (`claim_reward_balance_operation`), and Key Discoveries, item 12). Author/curation rewards
   are treated as "already aged": only externally injected capital is quarantined.
@@ -98,7 +98,7 @@ time (Key Discovery 2).
 
 - **What**: `get_oldest_delayed_vote_time()` returns `time_point_sec::maximum()` for
   accounts with no buckets (`account_object.hpp:317-324`), pushing them to the end of the
-  `by_delayed_voting` index (`detail/state/account_object_multiindex.hpp:32-37`). The
+  `by_delayed_voting` index (`detail/state/account_object_multiindex.hpp:36-41`). The
   maturation loop condition checks `current->has_delayed_votes()` *before* evaluating
   `head_time >= oldest + HIVE_DELAYED_VOTING_TOTAL_INTERVAL_SECONDS`
   (`delayed_voting.cpp:87-89`); without that short-circuit, `maximum() + 30 days` would
@@ -129,20 +129,20 @@ time (Key Discovery 2).
 
 - **What**: `clear_account` (HF23 Steem-fork seizure machinery) calls
   `adjust_proxied_witness_votes( account, -account.get_vesting().amount )`
-  (`database.cpp:1558`) — but if the account had pending delayed votes, only
+  (`database.cpp:1786`) — but if the account had pending delayed votes, only
   `vesting_shares − sum_delayed_votes` ever entered the witness-vote chain, so this would
   over-subtract by `sum_delayed_votes`. The function *does* clear `delayed_votes` under a
-  `has_hardfork( HIVE_HARDFORK_1_24 )` guard a few lines later (`database.cpp:1574-1578`),
-  showing partial HF24 adaptation. Today `clear_account` is reachable only from HF23
-  processing (`database_hardfork.cpp:451` via `clear_accounts`), where delayed voting did
+  `has_hardfork( HIVE_HARDFORK_1_24 )` guard a few lines later (`database.cpp:1802-1806`),
+  showing partial HF24 adaptation. At 1.28.11 `clear_account` is reachable in node code only from HF23
+  processing (`database_hardfork.cpp:452` via `clear_accounts`), where delayed voting did
   not yet exist (`sum_delayed_votes == 0` for every account), so the bug cannot fire on
   mainnet history — it is latent, not active.
-- **Where**: `database.cpp:1558` vs `database.cpp:1574-1578`;
-  caller `database_hardfork.cpp:449-451` (the HF23 case)
+- **Where**: `database.cpp:1786` vs `database.cpp:1802-1806`;
+  caller `database_hardfork.cpp:450-452` (the HF23 case)
 - **Impact**: If `clear_account` were ever reused for a future seizure/cleanup after
   HF24, accounts with immature buckets would corrupt witness-vote accounting (the correct
   delta is `-get_direct_governance_vote_power()` plus proxy handling, as
-  `nullify_proxied_witness_votes` does at `database.cpp:1133-1140`). Flagged for contrib.
+  `nullify_proxied_witness_votes` does at `database.cpp:1361-1368`). Flagged for contrib.
 
 ### 8. The 30-bucket cap is a steady-state guarantee; 31 buckets can exist transiently inside a block
 
@@ -150,8 +150,8 @@ time (Key Discovery 2).
   target of <= 30 entries (30 d / 1 d). A 31st bucket needs an addition whose
   `head_time >= oldest.time + 30 d` (bucket times are >= 1 day apart, so entry *i*
   satisfies `time[i] >= time[0] + i*1d`). A `transfer_to_vesting` transaction never meets
-  it: transactions run with the previous block's timestamp (`database.cpp:2317`, before
-  `database.cpp:2331`), at which that block's maturation already popped every bucket with
+  it: transactions run with the previous block's timestamp (`database.cpp:2559`, before
+  `database.cpp:2573`), at which that block's maturation already popped every bucket with
   `time + 30 d <=` that timestamp, so an account with 30 buckets has a newest bucket under
   one day old and the transaction merges into it. A power-down auto-vest route to another
   account runs after the head time moved to the new block's timestamp
@@ -159,11 +159,11 @@ time (Key Discovery 2).
   maturation compares with that same timestamp and pops the oldest bucket at the end of
   the same block. So after every block, size <= 30 holds.
 - **Where**: `delayed_voting_processor.hpp:65-72`, `delayed_voting.cpp:87-117`,
-  ordering `database.cpp:2317` (transactions), `database.cpp:2331` (head time set to the
-  block's timestamp, `database.cpp:2866`), `database.cpp:2355` (power-downs) vs
-  `database.cpp:2365` (maturation, `database.cpp:1683`)
+  ordering `database.cpp:2559` (transactions), `database.cpp:2573` (head time set to the
+  block's timestamp, `database.cpp:3098`), `database.cpp:2597` (power-downs) vs
+  `database.cpp:2607` (maturation, `database.cpp:1911`)
 - **Impact**: Iteration/memory bounds hold per-block; only observers during end-of-block
-  processing (between `database.cpp:2355` and `:2365`) can see 31 entries, while between
+  processing (between `database.cpp:2597` and `:2607`) can see 31 entries, while between
   transactions an account has at most 30.
 
 ## Data Structures and State
@@ -187,14 +187,14 @@ maturation time.
   since 1.28.8 `vesting_shares` is a `VEST_balance`, read through `as_asset()`: Part 05,
   section account_object).
 - `get_governance_vote_power() = direct + sum of proxied_vsf_votes` (`account_object.hpp:338-342`)
-  — used by witness vote/unvote (`hive_evaluator.cpp:290-317`), DHF proposal tallying
-  (`util/dhf_processor.cpp:102`), and witness-vote retally (`database_witness.cpp:140`).
+  — used by witness vote/unvote (`hive_evaluator.cpp:325-352`), DHF proposal tallying
+  (`util/dhf_processor.cpp:115`), and witness-vote retally (`database_witness.cpp:168`).
 - Proxy assignment transfers only the direct power: `delta[0] =
-  get_direct_governance_vote_power()` (`hive_evaluator.cpp:248`), so immature VESTS never
+  get_direct_governance_vote_power()` (`hive_evaluator.cpp:283`), so immature VESTS never
   flow into a proxy; when they mature later, `run()` routes them through the proxy chain
   automatically (`adjust_proxied_witness_votes`, `delayed_voting.cpp:99`).
 
-### Index (`detail/state/account_object_multiindex.hpp:32-37`)
+### Index (`detail/state/account_object_multiindex.hpp:36-41`)
 
 `by_delayed_voting` — `ordered_unique` composite key
 `(get_oldest_delayed_vote_time(), account_id)`. Accounts without buckets key at
@@ -213,7 +213,7 @@ iterator (`delayed_voting.cpp:33-41`). `opt_votes_update_data_items` is
 `fc::optional<set>`: an unset optional makes every `add_votes`/`update_votes` call a
 no-op (`delayed_voting.cpp:28`, `:46`). Before HF24 `process_vesting_withdrawals` leaves
 the optional and the `delayed_voting` helper unset (`database_vesting.cpp:151-155`) and
-guards each call with `has_hardfork( HIVE_HARDFORK_1_24 )` (`:213`, `:254`, `:288`).
+guards each call with `has_hardfork( HIVE_HARDFORK_1_24 )` (`database_vesting.cpp:213`, `:254`, `:288`).
 
 ## The Bucket Collection Algebra (`delayed_voting_processor.hpp`)
 
@@ -226,10 +226,10 @@ Three static template functions maintain the parallel `(items, sum)` pair:
   new `{head_time, val}` bucket. The doc-comment example
   (`delayed_voting_processor.hpp:34-49`) showing per-calendar-date grouping is illustrative
   only: real windows are anchored at bucket creation time (see Key Discovery 6).
-- **`erase_front(items, sum)`** (`:75-89`): pops the oldest bucket, asserting
+- **`erase_front(items, sum)`** (`delayed_voting_processor.hpp:75-89`): pops the oldest bucket, asserting
   `sum ≥ front.val` (`incorrect_sum_greater_equal`); on an empty collection asserts
   `sum == 0` (`incorrect_sum_equal`). Used only by maturation.
-- **`erase(items, sum, count)`** (`:91-124`): removes `count` from the **newest** buckets
+- **`erase(items, sum, count)`** (`delayed_voting_processor.hpp:91-124`): removes `count` from the **newest** buckets
   backward (`items.back()` / `pop_back`), splitting the last partially-consumed bucket
   (`obj.val -= count`). Asserts `count ≤ sum` (`incorrect_erased_votes`). `count == sum`
   clears everything. Used only by power-down cancellation.
@@ -251,7 +251,7 @@ application would reject the block / halt replay.
 1. `adjust_account_vesting_balance(to_account, vesting_funds, false, no-op)`, where since
    1.28.8 `vesting_funds` is the `temp_HIVE_balance` the amount was moved into from the
    sender (`hive_evaluator_transfer.cpp:311-312`): VESTS credited immediately; mana bar
-   and RC updated; global `total_vesting_shares` bumped (`database.cpp:1007-1044`; Part 04,
+   and RC updated; global `total_vesting_shares` bumped (`database.cpp:1235-1272`; Part 04,
    section 2.2 Vesting Helpers). **No** witness-vote adjustment (this is the create_vesting2
    bypass).
 2. `delayed_voting::add_delayed_value(to_account, head_block_time, amount_vested)` →
@@ -263,7 +263,7 @@ application would reject the block / halt replay.
 
 ### Maturation (end-of-block)
 
-`database::process_delayed_voting(note)` (`database.cpp:1678-1685`) — gated on
+`database::process_delayed_voting(note)` (`database.cpp:1906-1913`) — gated on
 `has_hardfork( HIVE_HARDFORK_1_24 )` — constructs a `delayed_voting` and calls
 `run( block_timestamp )` (`delayed_voting.cpp:79-120`):
 
@@ -279,14 +279,14 @@ while begin-account has buckets AND head_time ≥ oldest.time + 30 days:
 One bucket per iteration, one vop per bucket; an account with several matured buckets is
 revisited because erasing the front re-keys it (usually still at `begin()`). The injected
 value follows the proxy chain exactly like any live vote-power delta
-(`database.cpp:1110-1131`): with a proxy set it lands in the proxy's
+(`database.cpp:1338-1359`): with a proxy set it lands in the proxy's
 `proxied_vsf_votes[0]`; without one, `adjust_witness_votes` adds it in full to each witness
-the account currently votes for (`database_witness.cpp:58-67`). For an account that declined voting rights the call is a
+the account currently votes for (`database_witness.cpp:104-117`). For an account that declined voting rights the call is a
 harmless no-op (no proxy, no witness-vote records — `database_dhf.cpp:226-238` cleared
 them), and its remaining buckets simply drain over the following days.
 
 Maturation is wrapped in benchmark-dumper instrumentation labeled
-`"hive::protocol::transfer_to_vesting_operation"` (`delayed_voting.cpp:84-86,118-119`) —
+`"hive::protocol::transfer_to_vesting_operation"` (`delayed_voting.cpp:85-86,118-119`) -
 the label names the originating operation, not a real evaluator run.
 
 ### Cancellation (power-down) — the `withdraw_executor` protocol
@@ -296,7 +296,7 @@ section Power Down (VESTS -> HIVE)) builds one batch per withdrawing account per
 installment:
 
 1. HF24 setup: `optional<delayed_voting> dv` + an engaged `opt_votes_update_data_items`
-   (`database_vesting.cpp:148-155`); pre-HF24 both stay unset and all calls degrade to no-ops.
+   (`database_vesting.cpp:148-155`); pre-HF24 both stay unset and the `dv` calls are skipped, each behind its own `has_hardfork( HIVE_HARDFORK_1_24 )` check (`database_vesting.cpp:213`, `:254`, `:288`).
 2. **Routes** (auto-vest pass first): each auto-vest route deposit > 0 adds
    `add_votes(items, to_self, +routed_vests, to_account)` (`database_vesting.cpp:213-221`);
    `to_self` is true when the route loops back to the withdrawer (`database_vesting.cpp:179`).
@@ -305,13 +305,13 @@ installment:
    (`database_vesting.cpp:254-258`).
 4. **Resolution**: `update_votes(items, now)` (`delayed_voting.cpp:44-77`) walks the set:
    - Sign/role invariant per entry: `(!withdraw_executor && val > 0) || (withdraw_executor
-     && val ≤ 0)` (`:53-56`, `incorrect_votes_update`). Merging in `add_votes` asserts the
-     flag never flips for a given account (`:39`, `incorrect_withdraw_data`).
+     && val <= 0)` (`delayed_voting.cpp:53-56`, `incorrect_votes_update`). Merging in `add_votes` asserts the
+     flag never flips for a given account (`delayed_voting.cpp:39`, `incorrect_withdraw_data`).
    - Positive entries (route recipients): `add_delayed_value(account, now, val)`: delayed
      again, as a new bucket or merged into the recipient's newest one (Key Discovery 4).
    - The single possible negative entry (the executor; a self-route merges into it and
      nets `routed − to_withdraw ≤ 0`): erase `min(abs_val, sum_delayed)` from buckets;
-     `res = abs_val − sum_delayed` if the withdrawal exceeds the buffer (`:63-73`).
+     `res = abs_val - sum_delayed` if the withdrawal exceeds the buffer (`delayed_voting.cpp:63-73`).
    - Returns `res` as `fc::optional<ushare_type>` (engaged iff items engaged).
 5. Caller applies the matured surplus: `adjust_proxied_witness_votes(from, −leftover)`
    (`database_vesting.cpp:288-296`); pre-HF24 it subtracted the whole `to_withdraw`
@@ -325,18 +325,18 @@ Note `update_votes` *assigns* (`res = …`) rather than accumulates; this is sou
 because the set can contain at most one negative entry (the executor — route targets are
 distinct accounts with positive values, and a self-route shares the executor's entry).
 
-## Per-Block Processing Order (`database.cpp:2350-2366`)
+## Per-Block Processing Order (`database.cpp:2592-2608`)
 
 ```
-clear_null_account_balance();        // database.cpp:2350 - zeroes null's buckets outright (:1244-1245)
-consolidate_treasury_balance();      // database.cpp:2351 - zeroes old-treasury buckets (:1363-1364)
+clear_null_account_balance();        // database.cpp:2592 - zeroes null's buckets outright (:1472-1473)
+consolidate_treasury_balance();      // database.cpp:2593 - zeroes old-treasury buckets (:1591-1592)
 ...
-process_vesting_withdrawals();       // database.cpp:2355 - bucket cancellation + route re-delays
+process_vesting_withdrawals();       // database.cpp:2597 - bucket cancellation + route re-delays
 ...
-process_decline_voting_rights();     // database.cpp:2363
-process_proposals( note );           // database.cpp:2364 - DHF tally: delayed votes excluded
-process_delayed_voting( note );      // database.cpp:2365 - maturation
-remove_expired_governance_votes();   // database.cpp:2366
+process_decline_voting_rights();     // database.cpp:2605
+process_proposals( note );           // database.cpp:2606 - DHF tally: delayed votes excluded
+process_delayed_voting( note );      // database.cpp:2607 - maturation
+remove_expired_governance_votes();   // database.cpp:2608
 ```
 
 Two ordering consequences: (a) on a block where a weekly power-down installment and a
@@ -349,11 +349,11 @@ later).
 
 | Mechanism | Uses delayed-vote-reduced power? | Where |
 |---|---|---|
-| Witness vote add/remove | Yes — `get_governance_vote_power()` | `hive_evaluator.cpp:290-317` |
-| Proxy set/clear delta | Yes — `get_direct_governance_vote_power()` | `hive_evaluator.cpp:246-251` |
-| DHF proposal tally | Yes — `get_governance_vote_power()` | `util/dhf_processor.cpp:100-104` |
-| Decline-voting-rights nullify | Yes — `nullify_proxied_witness_votes` uses direct power | `database.cpp:1133-1140`, `database_dhf.cpp:226` |
-| Comment voting mana | **No** - manabars track raw/effective VESTS | `database.cpp:1033-1035` (mana grows at vest time) |
+| Witness vote add/remove | Yes — `get_governance_vote_power()` | `hive_evaluator.cpp:325-352` |
+| Proxy set/clear delta | Yes - `get_direct_governance_vote_power()` (removal for both at `:251`, through `nullify_proxied_witness_votes`, `database.cpp:1364`) | `hive_evaluator.cpp:251`, `:281-286` |
+| DHF proposal tally | Yes — `get_governance_vote_power()` | `util/dhf_processor.cpp:113-117` |
+| Decline-voting-rights nullify | Yes — `nullify_proxied_witness_votes` uses direct power | `database.cpp:1361-1368`, `database_dhf.cpp:226` |
+| Comment voting mana | **No** - manabars track raw/effective VESTS | `database.cpp:1261-1263` (mana grows at vest time) |
 | RC max mana | **No** - `get_maximum_rc` (`account_object.hpp:130-136`) builds on `get_effective_vesting_shares`, which never subtracts `sum_delayed_votes` | `account_object.hpp:111-117` |
 | Delegation capacity | **No** - same `get_effective_vesting_shares` basis | `account_object.hpp:111-117`, `hive_evaluator_transfer.cpp:744-751` |
 | Power-down eligibility | **No** — checks `vesting − delegated` | `hive_evaluator_transfer.cpp:353-354` |
@@ -366,23 +366,23 @@ VESTS-creation paths vs. the delay:
 | `transfer_to_vesting` (pre-HF24) | Immediate | `hive_evaluator_transfer.cpp:331` |
 | Power-down auto-vest route -> other account | Re-delayed, (29, 30] d like a power-up (HF24+) | `database_vesting.cpp:216` + `delayed_voting.cpp:61-62` |
 | Power-down auto-vest route -> self | Nets against the withdrawal: buckets untouched only for a 100% route to self (`delayed_voting.cpp:58-59`), otherwise the net erases buckets (`delayed_voting.cpp:63-72`) | `database_vesting.cpp:179,216` + `delayed_voting.cpp:58-59` |
-| Producer (witness) reward | Immediate | `database.cpp:1807-1814,1844-1851` via `database_vesting_helpers.hpp:18-19` |
+| Producer (witness) reward | Immediate | `database.cpp:2035-2042,2072-2079` via `database_vesting_helpers.hpp:18-19` |
 | `claim_reward_balance` VESTS | Immediate at claim | `hive_evaluator_transfer.cpp:720` |
-| Account-creation fee vesting (pre-HF20) | Immediate | `hive_evaluator_account.cpp:192-198,248-254` |
-| PoW mining rewards (legacy) | Immediate | `hive_evaluator.cpp:493,592` |
+| Account-creation fee vesting (pre-HF20) | Immediate | `hive_evaluator_account.cpp:190-196,246-252` |
+| PoW mining rewards (legacy) | Immediate | `hive_evaluator.cpp:528,627` |
 
 ## Invariants
 
 1. **Per-account cache coherence**: `sum_delayed_votes == Σ buckets[i].val` — asserted in
-   `validate_invariants` (`database.cpp:3453-3456`).
+   `validate_invariants` (`database.cpp:3710-3713`).
 2. **Bound**: `sum_delayed_votes ≤ vesting_shares` — asserted both in
    `get_direct_governance_vote_power` (`account_object.hpp:329-332`) and in
-   `validate_invariants` (`database.cpp:3457`). Holds because only vested amounts create
+   `validate_invariants` (`database.cpp:3714`). Holds because only vested amounts create
    buckets and every vesting decrease cancels buckets first.
 3. **Global conservation**: `gpo.total_vesting_shares == total_vsf_votes +
    total_delayed_votes`, where `total_vsf_votes` is the recomputed per-account governance
    power (proxied accounts counted via their top-level proxy slot)
-   (`database.cpp:3436-3480`). I.e., every VEST is either active governance weight or
+   (`database.cpp:3693-3737`). I.e., every VEST is either active governance weight or
    sitting in someone's buckets.
 4. **Bucket times strictly increase, adjacent gaps ≥ 1 day** — by construction in
    `processor::add` (`delayed_voting_processor.hpp:61-72`).
@@ -395,12 +395,12 @@ VESTS-creation paths vs. the delay:
 
 | Guard | Effect | Where |
 |---|---|---|
-| `HIVE_HARDFORK_1_24` | enables `process_delayed_voting` | `database.cpp:1680` |
+| `HIVE_HARDFORK_1_24` | enables `process_delayed_voting` | `database.cpp:1908` |
 | `HIVE_HARDFORK_1_24` | transfer_to_vesting buffers instead of instant power | `hive_evaluator_transfer.cpp:322` |
 | `HIVE_HARDFORK_1_24` | power-down uses batch protocol (4 sites: setup / route / executor / resolve) | `database_vesting.cpp:151,213,254,288` |
-| `HIVE_HARDFORK_1_24` | `clear_account` clears buckets | `database.cpp:1574-1578` |
-| `HIVE_HARDFORK_1_24_TREASURY_RENAME` (= HF24, `1_24.hf:34`) | old-treasury consolidation liquifies VESTS and zeroes buckets (comment: moving vests in vested form "would complicate delayed_votes part") | `database.cpp:1296-1373` |
-| HF24 activation block itself | the HF24 case runs `restore_accounts` + `set_chain_id`; after the hardfork is marked applied, the treasury-rename block (which calls `consolidate_treasury_balance`) and the blockchain-config update run; none of them creates buckets - **no retroactive bucket initialization**; all pre-HF24 VESTS started fully mature | `database_hardfork.cpp:466-475`, `:524-547` |
+| `HIVE_HARDFORK_1_24` | `clear_account` clears buckets | `database.cpp:1802-1806` |
+| `HIVE_HARDFORK_1_24_TREASURY_RENAME` (= HF24, `1_24.hf:34`) | old-treasury consolidation liquifies VESTS and zeroes buckets (comment: moving vests in vested form "would complicate delayed_votes part") | `database.cpp:1524-1601` |
+| HF24 activation block itself | the HF24 case runs `restore_accounts` + `set_chain_id`; after the hardfork is marked applied, the treasury-rename block (which calls `consolidate_treasury_balance`) and the blockchain-config update run; none of them creates buckets - **no retroactive bucket initialization**; all pre-HF24 VESTS started fully mature | `database_hardfork.cpp:467-476`, `:543-566` |
 | `HIVE_HARDFORK_1_28_FIX_POWER_DOWN` / `_FIX_CANCEL_POWER_DOWN` | adjacent power-down fixes: the last-installment amount in the withdrawal loop, and the `withdraw_vesting` evaluator rejecting a request that would not change the withdraw rate (cancel without an active power-down included) - they alter how much is withdrawn or which requests are accepted, feeding the delayed-voting batch, but not the batch logic itself | `database_vesting.cpp:128`, `hive_evaluator_transfer.cpp:360-361`, `:389-390`, `1_28.hf:15,17` |
 
 Constants: mainnet `HIVE_DELAYED_VOTING_TOTAL_INTERVAL_SECONDS = 60*60*24*30` (30 days),
@@ -409,7 +409,7 @@ Constants: mainnet `HIVE_DELAYED_VOTING_TOTAL_INTERVAL_SECONDS = 60*60*24*30` (3
 the total defaults to 1 day and is the only settable value (tests can shrink it), and the
 interval getter returns total / 30 (integer division), which keeps the 30-entry shape
 ("similary to mainnet" comment) for any total that is a multiple of 30
-(`testnet_blockchain_configuration.hpp:53`, `:121-122`, `:215-219`; the same at 1.28.7).
+(`testnet_blockchain_configuration.hpp:56`, `:125-126`, `:231-235`; the same at 1.28.7).
 
 HF24 anchors: `HIVE_HARDFORK_1_24_TIME = 1601992800` (2020-10-06 14:00 UTC, earliest
 allowed) and `HIVE_HARDFORK_1_24_ACTUAL_TIME = 1602703884` (2020-10-14 19:31:24 UTC,
@@ -417,18 +417,18 @@ block where it took effect on mainnet) (`1_24.hf:22,27`).
 
 ## Account Clearing Paths
 
-- **`clear_null_account_balance`** (`database.cpp:1234-1255`): burning `null`'s VESTS
+- **`clear_null_account_balance`** (`database.cpp:1462-1483`): burning `null`'s VESTS
   zeroes `sum_delayed_votes`/`delayed_votes` directly (no witness-vote adjustment —
   `null` cannot vote). Unguarded by HF24 (clearing empty vectors is harmless pre-HF24).
-- **`consolidate_treasury_balance`** (`database.cpp:1355-1373`): old treasury
+- **`consolidate_treasury_balance`** (`database.cpp:1583-1601`): old treasury
   (`steem.dao`) VESTS are liquified to HIVE on the new treasury and buckets zeroed.
-  `is_treasury` matches both `steem.dao` and `hive.fund` (`database.cpp:373-376`), so the
+  `is_treasury` matches both `steem.dao` and `hive.fund` (`database.cpp:412-415`), so the
   HF21 treasury asserts of `transfer_to_vesting` and `set_withdraw_vesting_route` reject
   both names (`hive_evaluator_transfer.cpp:307-308`, `:411-413`; the same at 1.28.7). The
-  consolidation is called every block (`database.cpp:2351`) and returns early while the old
-  treasury holds nothing (`database.cpp:1309-1311`).
-- **`clear_account`** (`database.cpp:1491-1667`): HF23 seizure path - see Key Discovery 7
-  for the latent `sum_delayed_votes` accounting hole at `database.cpp:1558`.
+  consolidation is called every block (`database.cpp:2593`) and returns early while the old
+  treasury holds nothing (`database.cpp:1537-1539`).
+- **`clear_account`** (`database.cpp:1719-1895`): HF23 seizure path - see Key Discovery 7
+  for the latent `sum_delayed_votes` accounting hole at `database.cpp:1786`.
 
 ## API Exposure
 
@@ -441,12 +441,12 @@ block where it took effect on mainnet) (`1_24.hf:22,27`).
   from JSON entirely; `sum_delayed_votes` itself is **not** exposed as a separate field —
   clients must sum the array.
 - `condenser_api.get_accounts` / `lookup_account_names` accept an optional second boolean
-  positional arg with the same meaning (`condenser_api.cpp:363-377,405-418`;
+  positional arg with the same meaning (`condenser_api.cpp:345-359,387-400`;
   `condenser_api.hpp:158-159,243`).
 - Virtual op `delayed_voting_operation { voter, votes:ushare_type }` — op #70,
   `last_regular + 21` (`operations.hpp:100`; definition
   `hive_virtual_operations.hpp:381-396`, reflected `:845`); impacted account = voter
-  (`forward_impacted.cpp:502-507`). One vop per matured bucket, not per account-day with
+  (`forward_impacted.cpp:511-516`). One vop per matured bucket, not per account-day with
   zero activity.
 
 ## Error Paths
@@ -495,26 +495,26 @@ voting rights (`decline_voting_rights_01..04`), and integration (`small_common_t
 | `delayed_votes`, `sum_delayed_votes` | `libraries/chain/include/hive/chain/detail/state/account_object.hpp` | 247, 286-291 | per-account state |
 | `has_delayed_votes`, `get_oldest_delayed_vote_time` | `libraries/chain/include/hive/chain/detail/state/account_object.hpp` | 315-324 | index key + maximum() sentinel |
 | `get_direct_governance_vote_power` | `libraries/chain/include/hive/chain/detail/state/account_object.hpp` | 326-335 | vesting - delayed (asserted bound) |
-| `by_delayed_voting` index | `libraries/chain/include/hive/chain/detail/state/account_object_multiindex.hpp` | 32-37 | (oldest_time, id) ordering |
+| `by_delayed_voting` index | `libraries/chain/include/hive/chain/detail/state/account_object_multiindex.hpp` | 36-41 | (oldest_time, id) ordering |
 | constants (mainnet) | `libraries/protocol/include/hive/protocol/config.hpp` | 178-179 | 30 d total / 1 d interval |
 | constants (testnet-configurable) | `libraries/protocol/include/hive/protocol/config.hpp` | 100-101 | via `configuration_data` |
 | `transfer_to_vesting` HF24 branch | `libraries/chain/hive_evaluator_transfer.cpp` | 322-328 | delayed entry at transaction time (the other entry: power-down auto-vest routes, Key Discovery 4) |
 | `claim_reward_balance` bypass | `libraries/chain/hive_evaluator_transfer.cpp` | 720 | immediate power on claim |
 | `create_vesting2` | `libraries/chain/database_vesting_helpers.hpp` | 13-22 | immediate-power helper (vote call `database_vesting_helpers.hpp:18-19`) |
-| power-down batch | `libraries/chain/database_vesting.cpp` | 148-155, 213-221, 254-258, 288-301 | routes, executor, resolution, leftover |
-| `process_delayed_voting` | `libraries/chain/database.cpp` | 1678-1685 | HF24 gate |
-| block-processing order | `libraries/chain/database.cpp` | 2350-2366 | withdrawals before maturation |
-| `adjust_proxied_witness_votes` | `libraries/chain/database.cpp` | 1110-1131 | delta propagation (proxy chain → witnesses) |
-| `clear_account` delayed handling | `libraries/chain/database.cpp` | 1558, 1574-1578 | latent over-subtraction (Discovery 7) |
-| null/treasury clearing | `libraries/chain/database.cpp` | 1244-1245, 1363-1364 | bucket zeroing |
-| invariants | `libraries/chain/database.cpp` | 3436-3480 | sum coherence, bound, global conservation |
+| power-down batch | `libraries/chain/database_vesting.cpp` | 148-155, 213-221, 254-258, 288-301 | HF24 setup of the batch, routes, executor, resolution and leftover |
+| `process_delayed_voting` | `libraries/chain/database.cpp` | 1906-1913 | HF24 gate |
+| block-processing order | `libraries/chain/database.cpp` | 2592-2608 | withdrawals before maturation |
+| `adjust_proxied_witness_votes` | `libraries/chain/database.cpp` | 1338-1359 | delta propagation (proxy chain → witnesses) |
+| `clear_account` delayed handling | `libraries/chain/database.cpp` | 1786, 1802-1806 | latent over-subtraction (Discovery 7) |
+| null/treasury clearing | `libraries/chain/database.cpp` | 1472-1473, 1591-1592 | bucket zeroing |
+| invariants | `libraries/chain/database.cpp` | 3693-3737 | sum coherence, bound, global conservation |
 | `delayed_voting_operation` | `libraries/protocol/include/hive/protocol/hive_virtual_operations.hpp` | 381-396 | vop #70 |
 | op position | `libraries/protocol/include/hive/protocol/operations.hpp` | 100 | `last_regular + 21` |
-| impacted accounts | `libraries/protocol/forward_impacted.cpp` | 502-507 | voter |
+| impacted accounts | `libraries/protocol/forward_impacted.cpp` | 511-516 | voter |
 | API field + flag | `libraries/plugins/apis/database_api/` | `database_api_objects.hpp:363`, `database_api_args.hpp:186,198`, `database_api_objects_constructors.cpp:271-272` | optional `delayed_votes` in account objects |
-| condenser positional flag | `libraries/plugins/apis/condenser_api/condenser_api.cpp` | 363-377, 405-418 | get_accounts / lookup_account_names |
+| condenser positional flag | `libraries/plugins/apis/condenser_api/condenser_api.cpp` | 345-359, 387-400 | get_accounts / lookup_account_names |
 | HF24 time anchors | `libraries/protocol/hardfork.d/1_24.hf` | 22, 27 | planned vs actual activation |
-| HF23/HF24 account actions | `libraries/chain/database_hardfork.cpp` | 449-475 | clear (HF23) / restore (HF24) |
+| HF23/HF24 account actions | `libraries/chain/database_hardfork.cpp` | 450-476 | clear (HF23) / restore (HF24) |
 | unit tests | `tests/unit/tests/delayed_voting_tests.cpp` | 85-2908 | 24 cases incl. processor algebra |
 
 ## Cross-references to existing parts
@@ -529,8 +529,8 @@ voting rights (`decline_voting_rights_01..04`), and integration (`small_common_t
   its single-negative-entry constraint, route-to-self netting, erase-from-back ordering,
   the (29, 30]-day effective-delay window, the `maximum()` sentinel guard, and the
   transient-31-bucket bound. No contradictions found: Part 04's statements (30-bucket
-  cap, leftover rule, one vop per bucket, HF24 gate at `database.cpp:1678-1685`) all
-  verify at 1.28.8.
+  cap, leftover rule, one vop per bucket, HF24 gate at `database.cpp:1906-1913`) all
+  verify at 1.28.11.
 - **Part 05 (state-objects)**: **complements** — confirms field/index tables
   (section account_object) and adds the `CHAINBASE_UNPACK_CONSTRUCTOR`/`get_dynamic_alloc`
   shared-memory details and the sentinel-key semantics of `by_delayed_voting`.
@@ -550,11 +550,11 @@ voting rights (`decline_voting_rights_01..04`), and integration (`small_common_t
 
 ## Discrepancies and Potential Issues
 
-1. **Latent `clear_account` accounting hole** (`database.cpp:1558` vs `:1574-1578`):
+1. **Latent `clear_account` accounting hole** (`database.cpp:1786` vs `:1802-1806`):
    subtracts full `vesting_shares` from the witness-vote/proxy chain while separately
    clearing buckets — over-subtracts by `sum_delayed_votes` if ever invoked post-HF24 on
-   an account with immature buckets. Unreachable today (the only caller in node code is HF23
-   processing, `database_hardfork.cpp:451` via `clear_accounts`, `database.cpp:1487`, when no
+   an account with immature buckets. Unreachable at 1.28.11 (the only caller in node code is HF23
+   processing, `database_hardfork.cpp:452` via `clear_accounts`, `database.cpp:1715`, when no
    buckets could exist; the HF23 unit tests also call both functions directly). Candidate for a
    `contrib/hive-core/` note and an upstream cleanup if the seizure machinery is ever
    reused.
@@ -564,7 +564,7 @@ voting rights (`decline_voting_rights_01..04`), and integration (`small_common_t
    leftover would overwrite the first).
 3. **Misleading benchmark label**: maturation work in `run()` reports as
    `hive::protocol::transfer_to_vesting_operation` in the benchmark dumper
-   (`delayed_voting.cpp:119`) — cosmetic only.
+   (`delayed_voting.cpp:85,119`) - cosmetic only.
 4. **Doc-comment vs code in `processor::add`** (`delayed_voting_processor.hpp:34-49`):
    the example implies calendar-date bucketing; actual windows are anchored at bucket
    creation time. The net effect (the (29, 30] delay window) is intended behavior, but
@@ -573,7 +573,7 @@ voting rights (`decline_voting_rights_01..04`), and integration (`small_common_t
    string literal is ANDed into the condition (always-true operand) instead of being the
    message argument (compare correct form at `database_vesting.cpp:215`). Harmless - assert still fires on
    `!dv.valid()`; the format message is empty, but fc keeps the condition text, string
-   included, as the assertion expression and prints it (fc `exception.hpp:382`). Cosmetic.
+   included, as the assertion expression and prints it (fc `exception.hpp:390`). Cosmetic.
 6. **`account_object.hpp:289` comment** says "VESTS from day `X` will be matured after
    `X` + 30 days" — accurate for the bucket as a whole but, per Discovery 6, individual
    contributions late in a bucket's window wait less than 30 days. Same minor imprecision
@@ -591,7 +591,7 @@ voting rights (`decline_voting_rights_01..04`), and integration (`small_common_t
   the total is settable (`set_governance_voting_related_values`, default 1 day), and
   `get_hive_delayed_voting_interval_seconds()` returns total / 30, an integer division, so
   the 30-entry shape holds for any total that is a multiple of 30
-  (`testnet_blockchain_configuration.hpp:53`, `:121-122`, `:215-219`). In-tree only a unit
+  (`testnet_blockchain_configuration.hpp:56`, `:125-126`, `:231-235`). In-tree only a unit
   test sets the total, to 1 day and to 90 s
   (`condenser_api_ops_in_block_tests.cpp:553`, `:688`). Builds without `IS_TEST_NET` use
   the fixed 30 d / 1 d (`protocol/config.hpp:67`, `:178-179`).

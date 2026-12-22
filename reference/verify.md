@@ -5,7 +5,7 @@ does happen. When a question can be settled by running something, run it and rep
 observed result; cite the KB for the mechanism. When no tool applies, say the claim is
 source-derived and cite the section and `file:line`.
 
-Anchors: hived `1.28.8`, wax `2.0.2`, HAF `1.28.6`, hivemind `1.28.6`. Method names below are
+Anchors: hived `1.28.11` (`523aafd5cd`), wax `2.0.2`, HAF `1.28.6`, hivemind `1.28.6`. Method names below are
 the ones listed in `api.md`; source citations are into the pinned hived tree.
 
 | Claim type | Authoritative check | KB background |
@@ -38,19 +38,26 @@ Climb until the answer is observed, not inferred.
    `get_potential_signatures(trx)` show which keys are needed (`api.md` > database_api >
    Authority / Validation). The required level per operation is the `Authority` line in
    `operations.md`; `custom_json` has its own model (its entry).
-3. **RC.** RC is non-consensus until HF29, defined in 1.28.8 code and inactive on mainnet
+3. **RC.** RC is non-consensus until HF29, defined since 1.28.8 and inactive on mainnet
    (`rc.md` > Overview; hive-core Part 08, section Non-Consensus Status): a node enforces it for
    new and re-applied pending transactions and while it produces a block, not when it applies or
    replays a block, so on mainnet a transaction already in a block was accepted regardless of RC.
    Under HF29 (test chains that activate it, section 6) the RC payer and balance checks assert in
-   every mode, which makes RC part of consensus (hive-core Part 01, section HF29 (Defined in
-   1.28.8, Inactive on Mainnet)). Before broadcasting, compare the account's `rc_manabar` from
+   every mode, which makes RC part of consensus, and since 1.28.10 blocks also commit the RC
+   stats stamps (hive-core Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet),
+   switches `RC_IS_CONSENSUS` and `STAMP_BLOCK_EXTENSION`; hive-core Part 08, section Rolling Hash (Stamp)).
+   Before broadcasting, compare the account's `rc_manabar` from
    `rc_api.find_rc_accounts` with the cost model in `rc.md` > Cost Calculation;
-   `broadcast_transaction_synchronous` reports the charged `rc_cost`.
+   `broadcast_transaction_synchronous` reports the charged `rc_cost` (condenser_api leaves it out
+   when the cost is unknown, wallet_bridge_api returns -1;
+   `libraries/plugins/apis/condenser_api/condenser_api.cpp:850-852`).
 4. **Evaluator rules** (balances, existing objects, hardfork gates, rate limits) are checked
    only when the transaction is applied. Use a test chain (section 6) when mainnet must not be
    touched. On mainnet `condenser_api.broadcast_transaction_synchronous` blocks until the
    transaction is included or expired and returns `{id, block_num, trx_num, rc_cost, expired}`;
+   if the node stops applying blocks first (shutdown, `--stop-at-block`), the call fails with
+   JSON-RPC -32000, although the transaction was accepted and a block may still include it
+   (`network_broadcast_api.cpp:147-163`; hive-core Part 10, section network_broadcast_api);
    `broadcast_transaction` returns after mempool acceptance (`api.md` > Broadcast).
 5. **Reading a rejection.** Every `HIVE_CHAIN_*_ASSERT` / `HIVE_PROTOCOL_*_ASSERT` throws an
    `fc::assert_exception` whose message is the quoted text in the source; grep the pinned
@@ -76,7 +83,7 @@ API-shape JSON, legacy JSON; `wax/transactions.md` > Serialization forms). Legac
 the wire names `STEEM` / `SBD` and the `STM` public-key prefix (`README.md` > Important
 Non-Obvious Facts). The signature digest binds the chain id (`wax/README.md`); mainnet's id is
 the literal `beeab0de00..00`, testnet's default is `fc::sha256::hash("testnet")` = `18dcf0a2...274e`, a hash of the fc-packed string, not plain SHA-256 of `testnet` (`constants.md`; testnet and
-mirrornet nodes take another with the `chain-id` option, `chain_plugin.cpp:1557-1558`).
+mirrornet nodes take another with the `chain-id` option, `chain_plugin.cpp:1918-1919`).
 
 ## 4. What are the numbers?
 
@@ -84,9 +91,9 @@ mirrornet nodes take another with the `chain-id` option, `chain_plugin.cpp:1557-
   stable vote); inputs are the account's effective vesting shares (`state-objects.md` >
   account_object) and `dynamic_global_property_object` fields. The executable spec is
   `tests/unit/tests/hf28_tests.cpp`: 49 full votes from a full bar before the round-up bites
-  (`hf28_tests.cpp:1813-1823`), 12 full downvotes then spill into upvote mana
-  (`hf28_tests.cpp:1844-1852`), a zero-stake account can upvote but not downvote
-  (`hf28_tests.cpp:1896-1910`).
+  (`hf28_tests.cpp:1974-1984`), 12 full downvotes then spill into upvote mana
+  (`hf28_tests.cpp:2005-2013`), a zero-stake account can upvote but not downvote
+  (`hf28_tests.cpp:2057-2071`).
 - **RC cost**: `rc.md` > Cost Calculation with live `rc_api.get_resource_params` /
   `get_resource_pool`; the account side from `find_rc_accounts`. Spec:
   `tests/unit/tests/rc_tests.cpp`, `direct_rc_delegation.cpp`.
@@ -107,33 +114,36 @@ rshares scaled by 1e6 before block 905693, the HF17 cashout change at 10629455).
 historical behavior directly, replay (section 6) with `--stop-at-block N`.
 
 Software release, not hardfork: `database_api.get_version` (the same object through
-`condenser_api.get_version`, `libraries/plugins/apis/condenser_api/condenser_api.cpp:202-206`) reports the node's
-build: `blockchain_version` (its `HIVE_BLOCKCHAIN_VERSION`: `1.28.8` for a mainnet build of 1.28.8, `1.29.0` for its testnet
+`condenser_api.get_version`, `libraries/plugins/apis/condenser_api/condenser_api.cpp:184-188`) reports the node's
+build: `blockchain_version` (its `HIVE_BLOCKCHAIN_VERSION`: `1.28.10` for a mainnet build of 1.28.11, `1.29.0` for its testnet
 and mirrornet builds, `protocol/config.hpp:139`, `:69`, `:134`), `hive_revision` and `fc_revision`
 (git commits), `node_type` (`mainnet`, `testnet` or `mirrornet`), `chain_id`, and a `<project>_revision` such as
-`haf_revision` when hived is built inside another project (`libraries/utilities/git_revision.cpp.in:29-50`,
+`haf_revision` when hived is built inside another project (`libraries/utilities/version_info.cpp.in:22-43`,
 `libraries/plugins/apis/database_api/database_api.cpp:79-87`). Check it before relying on a response shape:
 operators upgrade their API nodes on their own schedule, and shapes change between releases without a hardfork
 (since 1.28.8 `get_dynamic_global_properties` has no `total_reward_fund_hive` or `total_reward_shares2`; `api.md`,
 rule HC-014). `blockchain_version` says nothing about which hardfork is active; use the calls above for that.
+Mainnet builds report `1.28.10` since 1.28.10 and release 1.28.11 keeps that value, so `blockchain_version` does not
+tell a 1.28.11 node from a 1.28.10 one; `hive_revision`, the commit of the hive source tree the node was built from,
+does (`libraries/utilities/CMakeLists.txt:5`).
 
 ## 6. A chain you can experiment on
 
 - **Unit tests**: configure hived with `-DBUILD_HIVE_TESTNET=ON`, build the `chain_test`
-  target, run `tests/unit/chain_test --run_test=<suite>/<case>` from the build directory (`scripts/run_chain_tests_parallel.sh:57`) (`--list_content` lists them;
+  target, run `tests/unit/chain_test --run_test=<suite>/<case>` from the build directory (`scripts/run_chain_tests_parallel.sh:151`) (`--list_content` lists them;
   `tests/unit/CMakeLists.txt:59-62`). Unless a test picks a hardfork, the default fixture starts
   the chain at hardfork `HIVE_BLOCKCHAIN_VERSION.minor_v()` (`clean_database_fixture.cpp:67`),
   which on testnet builds is HF29 since 1.28.8 (`protocol/config.hpp:69`; HF28 at 1.28.7), so
-  such a test shows HF29 rules, not mainnet's (hive-core Part 01, section HF29 (Defined in
+  such a test shows HF29 rules, not mainnet's (hive-core Part 01, section HF29 (Defined Since
   1.28.8, Inactive on Mainnet)).
 - **Functional tests**: `tests/python/functional` under pytest with the markers `testnet`,
   `mirrornet`, `mainnet_5m` (`tests/python/pytest.ini`); the node harness is the
-  `hiveio-test-tools` package (`tests/python/hive-local-tools/pyproject.toml:34`).
+  `hiveio-test-tools` package (`tests/python/hive-local-tools/pyproject.toml:35`).
 - **Network types**: a testnet build (`BUILD_HIVE_TESTNET`) or a mirrornet build
   (`HIVE_CONVERTER_BUILD`, a mainnet clone for testing); both define `USE_ALTERNATE_CHAIN_ID`
   (`cmake/hive_options.cmake:2-10`, `:19-35`). Since 1.28.8 they register HF29, at the time the
   `alternate-chain-spec` `hardfork_schedule` gives it, else at the 2100-01-01 placeholder
-  (hive-core Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet)).
+  (hive-core Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)).
 - **`debug_node_api`** (testing only, never on a production node; `api.md` > Plugin
   Overview): `debug_generate_blocks`, `debug_generate_blocks_until`, `debug_set_hardfork`,
   `debug_has_hardfork`, `debug_get_hardfork_property_object`, `debug_set_vest_price`,
@@ -142,7 +152,7 @@ rule HC-014). `blockchain_version` says nothing about which hardfork is active; 
   (`libraries/plugins/apis/debug_node_api/include/hive/plugins/debug_node_api/debug_node_api.hpp:162-184`).
 - **Replay** for consensus questions: `hived --replay-blockchain [--validate-during-replay]
   [--stop-at-block N | --exit-at-block N]`; `--force-replay` cleans old state first
-  (`libraries/plugins/chain/chain_plugin.cpp:1544-1550`). `--validate-during-replay` turns
+  (`libraries/plugins/chain/chain_plugin.cpp:1905-1911`; the wipe, `chain_plugin.cpp:1178-1180`). `--validate-during-replay` turns
   the validations normally skipped during replay back on.
 - Builds are heavy; run them on a dedicated build host, never on a workstation that holds
   credentials.

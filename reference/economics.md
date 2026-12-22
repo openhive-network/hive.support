@@ -1,6 +1,6 @@
 # Hive Economic Model Reference
 
-Source: hive-core release 1.28.8. All formulas verified against source code.
+Source: hive-core release 1.28.11 (`523aafd5cd`). All formulas verified against source code.
 
 ---
 
@@ -98,12 +98,12 @@ Paid on **savings HBD only** (HF25+). Rate = dgpo `hbd_interest_rate` (basis poi
 ```
 hbd_seconds += balance * elapsed_seconds
 interest = hbd_seconds / 31536000 * rate / 10000    // simple within interval
-// paid (and hbd_seconds reset) at the first savings-HBD adjustment, even a zero one, more than 30 days after the last payment; an account never paid has no 30-day wait (database.cpp:3317-3337)
+// paid (and hbd_seconds reset) at the first savings-HBD adjustment, even a zero one, more than 30 days after the last payment; an account never paid has no 30-day wait (database.cpp:3574-3594)
 ```
 
 | Parameter | Value |
 |-----------|-------|
-| Compound interval | Over 30 days: interest is paid at the first savings-HBD adjustment more than 30 days after the last payment (`database.cpp:3321`) |
+| Compound interval | Over 30 days: interest is paid at the first savings-HBD adjustment more than 30 days after the last payment (`database.cpp:3578`) |
 | Eligible balance | Savings only (HF25+) |
 | Default rate | 10% APR (1000 bps) |
 | Type | Simple within interval, discrete compound across intervals |
@@ -131,7 +131,7 @@ interest = hbd_seconds / 31536000 * rate / 10000    // simple within interval
 | Settlement | 3.5 days later; excess collateral returned, required HIVE burned |
 | Blocked when | `hbd_print_rate == 0` (HBD share at or above 20% since HF26), or the new HBD would push the HBD share over `hbd_stop_percent` |
 
-If at settlement the required HIVE exceeds the collateral (the market median HIVE price at settlement is below half the minimum price used at the request; the 5% fee applies at both steps and cancels, `hive_evaluator_transfer.cpp:510-511`, `database_conversion.cpp:108-109`), all collateral is burned (insufficient collateral edge case -- HBD already in circulation).
+If at settlement the required HIVE exceeds the collateral (the market median HIVE price at settlement is below half the minimum price used at the request; the 5% fee applies at both steps and cancels, `hive_evaluator_transfer.cpp:510-511`, `database_conversion.cpp:109-110`), all collateral is burned (insufficient collateral edge case -- HBD already in circulation).
 
 ---
 
@@ -167,10 +167,12 @@ Treasury HBD is excluded from the HBD share that sets the print rate since HF24 
 
 ```
 daily_budget = treasury_hbd / 100                 // 1% of treasury per day
-budget = daily_budget * passed_seconds / 86400    // passed_seconds since the last hourly maintenance run (last_budget_time, reset by every run, global_property_object.hpp:121-125), normally 3600
+budget = daily_budget * passed_seconds / 86400    // passed_seconds since the last hourly maintenance run (last_budget_time, reset by every run, global_property_object.hpp:122-126), normally 3600
 ```
 
 Proposals sorted by total stake-weighted votes (descending). Paid in order until budget exhausted. Proposals with 0 votes are skipped. "Return proposal" is a convention (not code) that acts as a funding threshold.
+
+HF29 switch `FIX_DHF_DAILY_PAY_OVERFLOW` (defined since 1.28.10, inactive on mainnet; Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): `create_proposal` rejects a `daily_pay` above `HIVE_PROPOSAL_MAX_DAILY_PAY` = 292471208677, i.e. 292,471,208.677 HBD (`dhf_evaluator.cpp:90-94`, `libraries/protocol/include/hive/protocol/config.hpp:471`); HF29's one-time migration lowers the `daily_pay` of every existing proposal above that bound to it, with no virtual operation (`database_hardfork.cpp:511-528`).
 
 | Parameter | Value |
 |-----------|-------|
@@ -219,12 +221,14 @@ Require >= 7 valid feeds
 Median of hourly medians over 3.5-day window (84 entries)
 ```
 
+Node policy since 1.28.10, not a rule for blocks: a node in control (`is_in_control()`: a new transaction from the API or P2P, or a block it produces) refuses a feed from `feed_publish`, or an `hbd_exchange_rate` (legacy `sbd_exchange_rate`) of `witness_set_properties`, that is more than 100 times above or below `market_median_history` once that median is set, in builds without `IS_TEST_NET` (mainnet, mirrornet; testnet builds take the limit from the `alternate-chain-spec` key `max_feed_deviation_from_median`, 0 = off by default), while blocks of other producers, replay and the re-application of pending transactions skip the check (`hive_evaluator.cpp:36-57`, called at `:213` and `:642`; `testnet_blockchain_configuration.hpp:48-50`; Part 04, section feed_publish_evaluator).
+
 | Field | Description |
 |-------|-------------|
 | `current_median_history` | Median price (may be adjusted by hard cap) |
 | `market_median_history` | True median (no hard cap adjustment) |
 | `current_min_history` | Rolling minimum (used for collateralized conversion) |
-| `current_max_history` | Rolling maximum; the hard-cap correction can raise it (`database.cpp:2524-2525`) |
+| `current_max_history` | Rolling maximum; the hard-cap correction can raise it (`database.cpp:2766-2767`) |
 
 ---
 

@@ -1,7 +1,7 @@
 # Findings: recurrent-transfers
 
-> Zoom deep-dive. Source pinned at hive-core `274384a8adddf54b69965a7fd43d8eb0ddda7701`
-> (release `1.28.8`). Every `file:line` below refers to that worktree. Where a claim
+> Zoom deep-dive. Source pinned at hive-core `523aafd5cd153c2a078a49df757f2387a2cad404`
+> (release `1.28.11`). Every `file:line` below refers to that worktree. Where a claim
 > depends on git history, the commit hash and its ancestry relative to the pinned SHA
 > are stated explicitly.
 
@@ -20,7 +20,7 @@ pre-HF28 "faulty" end-date check were both *removed* as replay-safe cleanup (com
 scheduling is **grid-anchored, not drifting** — late execution never shifts the schedule
 (empirically asserted by a unit test); and (3) on mainnet `executions >= 2` is enforced on
 **every** path including deletion, since 1.28.8 by the evaluator (`validate()` rejects only 0),
-a restriction that HF29 (defined in 1.28.8, inactive on mainnet) relaxes for modify and delete.
+a restriction that HF29 (defined since 1.28.8, inactive on mainnet) relaxes for modify and delete.
 
 ## Key Discoveries
 
@@ -35,11 +35,11 @@ a restriction that HF29 (defined in 1.28.8, inactive on mainnet) relaxes for mod
   (issue #456)" duration check.
 - **Where**: `libraries/chain/hive_evaluator_transfer.cpp:954` (HF25, the only gate active on
   mainnet; the two HF29 gates are at `hive_evaluator_transfer.cpp:991, 1011`);
-  `:962` (`op.get_pair_id()` called with no version check);
+  `hive_evaluator_transfer.cpp:962` (`op.get_pair_id()` called with no version check);
   `libraries/chain/database_dhf.cpp:39` (HF25 gate in processing). Removal verified via
   `git show b155eb62e -- libraries/chain/hive_evaluator_transfer.cpp`.
 - **Impact**: At this SHA the code carries **no explicit version gate** for the `pair_id`
-  extension or for the post-HF28 end-date formula. Correctness now rests on the historical
+  extension or for the post-HF28 end-date formula. Correctness therefore rests on the historical
   invariant that no pre-HF28 mainnet block can contain a `pair_id` op or an over-long transfer
   (the guards were active when those blocks were produced, so such ops were rejected at the
   time and cannot appear in canonical history). The removal is **replay-safe for mainnet** but
@@ -51,7 +51,7 @@ a restriction that HF29 (defined in 1.28.8, inactive on mainnet) relaxes for mod
   a later block (because the per-block cap was hit) therefore keeps its place on the original
   time grid; its next fire is `original + N × recurrence`, regardless of when it actually ran.
 - **Where**: `libraries/chain/include/hive/chain/detail/state/recurrent_transfer_object.hpp:26-29`.
-  Empirically asserted in `tests/unit/tests/operation_tests.cpp:10003, 10016, 10032, 10043`
+  Empirically asserted in `tests/unit/tests/operation_tests.cpp:10183, 10196, 10212, 10223`
   (a transfer deferred by one block still has `trigger_date == creation + days(1)`, identical
   to the on-time transfers).
 - **Impact**: Predictable cadence; backlog does not cause schedule slippage. (Contrast
@@ -64,11 +64,11 @@ a restriction that HF29 (defined in 1.28.8, inactive on mainnet) relaxes for mod
   on `amount`, but since 1.28.8 it rejects only `executions == 0` (at 1.28.7 it required
   `executions >= 2` on every path). The minimum of 2 is an evaluator rule since 1.28.8: create
   always requires `executions >= 2`; delete (`amount == 0`) and modify require it until
-  `HIVE_HARDFORK_1_29_ALLOW_MODIFY_LAST_RECURRENT_TRANSFER` (HF29) is active. HF29 is defined in
+  `HIVE_HARDFORK_1_29_ALLOW_MODIFY_LAST_RECURRENT_TRANSFER` (HF29) is active. HF29 is defined since
   1.28.8 but inactive on mainnet, so a mainnet node rejects `executions == 1` on every path, as
   at 1.28.7. A *delete* operation must therefore still carry `recurrence >= 24` (protocol
   validation) and, on mainnet, `executions >= 2` (evaluator).
-- **Where**: `libraries/protocol/hive_operations.cpp:807-826` (recurrence `:813`, executions `:820-824`);
+- **Where**: `libraries/protocol/hive_operations.cpp:836-855` (recurrence `:842`, executions `:849-853`);
   evaluator `libraries/chain/hive_evaluator_transfer.cpp:976-978` (create),
   `hive_evaluator_transfer.cpp:991-996` (delete) and `:1011-1016` (modify), both behind the HF29
   switch defined at `libraries/protocol/hardfork.d/1_29.hf:21-22`.
@@ -134,32 +134,33 @@ a restriction that HF29 (defined in 1.28.8, inactive on mainnet) relaxes for mod
   `HIVE_MAX_RECURRENT_TRANSFERS_PER_BLOCK` (1000) executions in a block; remaining due
   transfers (earliest `trigger_date`, then lowest `id`) are processed in subsequent blocks.
 - **Where**: `database_dhf.cpp:53-57`; ordering via the `by_trigger_date` index `:43`.
-  Empirically: `operation_tests.cpp:9946-10048` creates 1004 due transfers and asserts exactly
+  Empirically: `operation_tests.cpp:10126-10228` creates 1004 due transfers and asserts exactly
   1000 fire in the first block and 4 in the second.
 - **Impact**: A single block's transfer-processing cost is capped regardless of how many are
   due; combined with grid-anchoring (§2), short deferrals do not perturb the schedule.
 
-### 9. API can only enumerate transfers by sender; the `<=`-bounded loop can return 1001 rows
+### 9. API can only enumerate transfers by sender; the `<=`-bounded loop would allow 1001 rows
 - **What**: `database_api.find_recurrent_transfers({from})` queries the `by_from_id` index and
   returns transfers **sent** by an account. There is no by-recipient index, so a recipient
   cannot enumerate incoming recurrent transfers from chain state (only via account-history
   `fill_*` vops). The loop guard `result.size() <= DATABASE_API_SINGLE_QUERY_LIMIT` (1000) is
-  inclusive, so up to **1001** objects can be returned.
+  inclusive, so it would let the loop collect **1001** objects; but a sender has at most
+  `HIVE_MAX_OPEN_RECURRENT_TRANSFERS` (255) transfers (`hive_evaluator_transfer.cpp:969`), so a call returns at most 255.
 - **Where**: `libraries/plugins/apis/database_api/database_api_financial.cpp:736-754`
-  (`by_from_id` at `:743`, `<=` guard at `database_api_financial.cpp:746`); limit macro
+  (`by_from_id` at `database_api_financial.cpp:743`, `<=` guard at `database_api_financial.cpp:746`); limit macro
   `database_api_args.hpp:11` (`DATABASE_API_SINGLE_QUERY_LIMIT 1000`).
-- **Impact**: Off-by-one over-return (minor, non-consensus); and a real coverage gap for
+- **Impact**: An off-by-one in the guard, which the 255-transfer cap per sender keeps from taking effect (non-consensus); and a real coverage gap for
   recipient-side discovery. See *Discrepancies* §3.
 
 ## Data Structures
 
 ### Operation: `recurrent_transfer_operation` (regular op #49)
-`libraries/protocol/include/hive/protocol/hive_operations.hpp:1013-1039`,
-reflected at `hive_operations.hpp:1219`.
+`libraries/protocol/include/hive/protocol/hive_operations.hpp:1018-1044`,
+reflected at `hive_operations.hpp:1243`.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `from` | `account_name_type` | source; requires active authority (`:1034`) |
+| `from` | `account_name_type` | source; requires active authority (`hive_operations.hpp:1039`) |
 | `to` | `account_name_type` | recipient |
 | `amount` | `asset` | liquid (HIVE/HBD), non-vesting, non-negative; `amount == 0` ⇒ delete |
 | `memo` | `string` | ≤ `HIVE_MAX_MEMO_SIZE - 1` (2047), UTF-8 |
@@ -170,11 +171,17 @@ reflected at `hive_operations.hpp:1219`.
 `get_pair_id()` walks the extensions via `recurrent_transfer_extension_visitor`, returning the
 `pair_id` (default 0) and optionally whether it was explicitly set (`was_pair_id`); the
 evaluator call site passes `explicitValue = nullptr` so `was_pair_id` is discarded.
-`hive_operations.cpp:833-865`.
+`hive_operations.cpp:862-894`.
 
 ### Extension: `recurrent_transfer_pair_id`
 `libraries/protocol/include/hive/protocol/types.hpp:146-156` (a `static_variant<void_t,
-recurrent_transfer_pair_id>`, with `uint8_t pair_id = 0`), reflected at `:182`.
+recurrent_transfer_pair_id>`, with `uint8_t pair_id = 0`), reflected at `protocol/types.hpp:182`.
+JSON: hf26 output writes the extension as `{"type": "recurrent_transfer_pair_id", "value": {"pair_id": N}}`,
+legacy output as `[1, {"pair_id": N}]`. The object form (type by name or number) is parsed in both
+serialization modes; since 1.28.10 legacy mode (condenser_api, and the legacy retry of Part 10, section
+JSON-RPC Framework) also parses the array form, with the tag or the name `recurrent_transfer_pair_id`
+(`hive_operations.hpp:1113-1129`, output `:1131-1139`; `libraries/protocol/include/hive/protocol/operation_util.hpp:91-128`;
+unit test `tests/unit/tests/serialization_tests.cpp:552-601`).
 
 ### State object: `recurrent_transfer_object`
 `libraries/chain/include/hive/chain/detail/state/recurrent_transfer_object.hpp:11-78`.
@@ -190,9 +197,9 @@ recurrent_transfer_pair_id>`, with `uint8_t pair_id = 0`), reflected at `:182`.
 | `consecutive_failures` | `uint8_t` | deleted at 10 in a row |
 | `pair_id` | `uint8_t` | distinguishes multiple transfers to same `to` |
 
-Behavioral methods: `update_next_trigger_date()` (`+= recurrence`, `:26-29`),
-`get_final_trigger_date()` (`trigger_date + recurrence × (remaining_executions − 1)`, `:36-39`),
-`set_recurrence_trigger_date()` (re-anchor to now iff recurrence changed, `:42-48`).
+Behavioral methods: `update_next_trigger_date()` (`+= recurrence`, `recurrent_transfer_object.hpp:26-29`),
+`get_final_trigger_date()` (`trigger_date + recurrence * (remaining_executions - 1)`, `recurrent_transfer_object.hpp:36-39`),
+`set_recurrence_trigger_date()` (re-anchor to `head_block_time + recurrence` iff recurrence changed, `recurrent_transfer_object.hpp:42-48`).
 
 ### Indices: `recurrent_transfer_index`
 `libraries/chain/include/hive/chain/detail/state/recurrent_transfer_object_multiindex.hpp:9-36`.
@@ -200,9 +207,9 @@ Behavioral methods: `update_next_trigger_date()` (`+= recurrence`, `:26-29`),
 | Tag | Key(s) | Used by |
 |-----|--------|---------|
 | `by_id` | `id` | generic |
-| `by_trigger_date` | `(trigger_date, id)` | block processing (due order) `:14-19` |
-| `by_from_id` | `(from_id, id)` | `find_recurrent_transfers` `:20-25` |
-| `by_from_to_id` | `(from_id, to_id, pair_id)` **unique** | evaluator CRUD lookup `:26-33` |
+| `by_trigger_date` | `(trigger_date, id)` | block processing (due order) `recurrent_transfer_object_multiindex.hpp:14-19` |
+| `by_from_id` | `(from_id, id)` | `find_recurrent_transfers` `recurrent_transfer_object_multiindex.hpp:20-25` |
+| `by_from_to_id` | `(from_id, to_id, pair_id)` **unique** | evaluator CRUD lookup `recurrent_transfer_object_multiindex.hpp:26-33` |
 
 There is **no** by-`to` index.
 
@@ -227,8 +234,8 @@ the KB's 50-regular + 43-virtual count.
 `recurrent_transfer_evaluator::do_apply` — `hive_evaluator_transfer.cpp:952-1028`.
 
 **Preconditions (all paths):**
-- `has_hardfork(HIVE_HARDFORK_1_25)` (`:954`).
-- `from` and `to` accounts exist (`:956-957`).
+- `has_hardfork(HIVE_HARDFORK_1_25)` (`hive_evaluator_transfer.cpp:954`).
+- `from` and `to` accounts exist (`hive_evaluator_transfer.cpp:956-957`).
 - Sender's liquid balance in `amount.symbol` ≥ `amount` — the "first transfer" affordability
   check (`hive_evaluator_transfer.cpp:959-960`). NB this checks affordability of *one*
   installment at submission time, not the whole schedule.
@@ -237,7 +244,7 @@ the KB's 50-regular + 43-virtual count.
 
 | Case | Condition | Effect |
 |------|-----------|--------|
-| **Create** | no object for `(from,to,pair_id)` | assert `open_recurrent_transfers < 255` (`:969`); assert `amount != 0` (`:971`); assert `executions >= 2` (`:976-978`; in `validate()` at 1.28.7); create object with `trigger_date = head_block_time` (`:979`); assert `get_final_trigger_date() <= head_block_time + 730 days` (`:980-981`); `open_recurrent_transfers++` (`:983-986`) |
+| **Create** | no object for `(from,to,pair_id)` | assert `open_recurrent_transfers < 255` (`hive_evaluator_transfer.cpp:969`); assert `amount != 0` (`:971`); assert `executions >= 2` (`:976-978`; in `validate()` at 1.28.7); create object with `trigger_date = head_block_time` (`:979`); assert `get_final_trigger_date() <= head_block_time + 730 days` (`:980-981`); `open_recurrent_transfers++` (`:983-986`) |
 | **Delete** | object exists, `amount == 0` | before HF29 (so always on mainnet) assert `executions >= 2` (`hive_evaluator_transfer.cpp:991-996`; in `validate()` at 1.28.7); remove object (`:997`); assert counter `> 0` then `--` (`:998-1002`) |
 | **Update** | object exists, `amount != 0` | before HF29 (so always on mainnet) assert `executions > 1` (`hive_evaluator_transfer.cpp:1011-1016`; in `validate()` at 1.28.7); overwrite `amount`, `memo`, `set_recurrence_trigger_date()`, `remaining_executions = op.executions` (`:1018-1024`); re-assert end-date <= 730 days (`:1025-1026`) |
 
@@ -249,7 +256,7 @@ and only moves `trigger_date` if `recurrence` changed.
 ## Block processing state machine
 
 `database::process_recurrent_transfers()` — `database_dhf.cpp:37-145`, called from
-`database::_apply_block` (`database.cpp:2368`; `apply_block` calls it) after most other periodic processes.
+`database::_apply_block` (`database.cpp:2610`; `apply_block` calls it) after most other periodic processes.
 
 ```
 if !has_hardfork(HF25): return
@@ -289,8 +296,8 @@ in the `by_trigger_date` ordering.
 At the pinned SHA the **only** runtime hardfork condition active on mainnet in the entire flow
 is HF25; the two HF29 gates the evaluator carries since 1.28.8 are inactive there (last row and
 the HF29 paragraph below). The table lists the version-gated behavior of the flow: branches removed as
-post-HF28 cleanup, checks still active, a fixed virtual-operation flag and the HF29 gate added in 1.28.8. Every commit named in this section was checked against `274384a8ad` with
-`git merge-base --is-ancestor`: all are ancestors except the two named as such below.
+post-HF28 cleanup, checks still active, a fixed virtual-operation flag and the HF29 gate added in 1.28.8. Every commit named in this section was checked against `523aafd5cd` with
+`git merge-base --is-ancestor`: all are ancestors, three of them only since 1.28.10 (named as such below).
 
 | Behavior | History | At this SHA |
 |----------|---------|-------------|
@@ -307,42 +314,42 @@ The two pre-HF28 formulas differed: the old check used `recurrence × executions
 a hardfork. Removing the old branch is replay-safe because any op that would differ between the
 two was rejected pre-HF28 and so cannot appear in a pre-HF28 block.
 
-**HF29 (defined in 1.28.8, inactive on mainnet):** `HIVE_HARDFORK_1_29_ALLOW_MODIFY_LAST_RECURRENT_TRANSFER`
+**HF29 (defined since 1.28.8, inactive on mainnet):** `HIVE_HARDFORK_1_29_ALLOW_MODIFY_LAST_RECURRENT_TRANSFER`
 (`libraries/protocol/hardfork.d/1_29.hf:21-22`, defined by commit `d38106508f`) is used by commits `f0b297431` and `73d5bb936`;
-all three are ancestors of this SHA. The patches of the last two are identical (`git patch-id`) to those of `8d435f016`
+all three are ancestors of 1.28.8 and of this SHA. The patches of the last two are identical (`git patch-id`) to those of `8d435f016`
 and `2b42e9f48`, the hashes the 1.28.7 version of this part named as future work; those two are
-still not ancestors. `f0b297431` and `73d5bb936` move the `executions` minimum into the evaluator and, once HF29
+not ancestors of 1.28.8 and are ancestors since 1.28.10, as is `38884201e`, whose patch is identical to that of `d38106508f`; at this SHA `git blame` attributes the HF29 lines of the evaluator to `8d435f016` and `2b42e9f48`, and `1_29.hf:21-22` to `38884201e`. `f0b297431` and `73d5bb936` move the `executions` minimum into the evaluator and, once HF29
 is active, permit `executions == 1` when modifying or deleting an existing transfer (issue #786),
 so a user can edit the last remaining installment. `73d5bb936` adds the pre-HF29 delete guard:
 with `f0b297431` alone a node would accept, before HF29, a delete with `executions == 1` that
-1.28.7 nodes reject (test comment `tests/unit/tests/hf29_tests.cpp:450-452`). A 1.28.8 mainnet
-build cannot activate HF29: `HIVE_NUM_HARDFORKS` is 28 there (`libraries/protocol/hardfork.d/0-preamble.hf:15-20`),
-HF29 is registered only under `USE_ALTERNATE_CHAIN_ID` (`libraries/chain/database_hardfork.cpp:112-116`),
-and every `apply_hardfork()` call is capped at `HIVE_NUM_HARDFORKS` (`database_hardfork.cpp:131, 140, 165`),
-so `has_hardfork()` (`database_hardfork.cpp:151-154`) never reports HF29 there. On mainnet,
+1.28.7 nodes reject (test comment `tests/unit/tests/hf29_tests.cpp:460-462`). A mainnet build,
+from 1.28.8 through 1.28.11, cannot activate HF29: `HIVE_NUM_HARDFORKS` is 28 there (`libraries/protocol/hardfork.d/0-preamble.hf:15-20`),
+HF29 is registered only under `USE_ALTERNATE_CHAIN_ID` (`libraries/chain/database_hardfork.cpp:113-117`),
+and every `apply_hardfork()` call is capped at `HIVE_NUM_HARDFORKS` (`database_hardfork.cpp:132, 141, 166`),
+so `has_hardfork()` (`database_hardfork.cpp:152-155`) never reports HF29 there. On mainnet,
 editing the last installment therefore remains impossible (see Discovery 3). Tests:
-`tests/unit/tests/hf29_tests.cpp:297-392` (modify) and `:394-476` (delete), each run at HF28 and
+`tests/unit/tests/hf29_tests.cpp:307-402` (modify) and `:404-486` (delete), each run at HF28 and
 at HF29.
 
 ## Constants
 
 All from `libraries/protocol/include/hive/protocol/config.hpp`. The end-date / per-block /
-min-recurrence trio is defined twice - once in the testnet branch (`config.hpp:122-124`, where
+min-recurrence trio is defined twice - once in the testnet branch (`protocol/config.hpp:122-124`, where
 `HIVE_MIN_RECURRENT_TRANSFERS_RECURRENCE` is runtime-configurable via
 `configuration_data.get_hive_min_recurrent_transfers_recurrence()`) and once in the live branch
-(`config.hpp:200-202`, hard-coded `24`). The two account/failure caps sit after the `#endif` and are
+(`protocol/config.hpp:200-202`, hard-coded `24`). The two account/failure caps sit after the `#endif` and are
 common to both networks.
 
 | Constant | Value (mainnet) | Where |
 |----------|-----------------|-------|
-| `HIVE_MAX_RECURRENT_TRANSFER_END_DATE` | 730 (days) | `config.hpp:200` |
-| `HIVE_MAX_RECURRENT_TRANSFERS_PER_BLOCK` | 1000 | `config.hpp:201` |
-| `HIVE_MIN_RECURRENT_TRANSFERS_RECURRENCE` | 24 (hours) | `config.hpp:202` |
-| `HIVE_MAX_OPEN_RECURRENT_TRANSFERS` | 255 | `config.hpp:237` |
-| `HIVE_MAX_CONSECUTIVE_RECURRENT_TRANSFER_FAILURES` | 10 | `config.hpp:238` |
+| `HIVE_MAX_RECURRENT_TRANSFER_END_DATE` | 730 (days) | `protocol/config.hpp:200` |
+| `HIVE_MAX_RECURRENT_TRANSFERS_PER_BLOCK` | 1000 | `protocol/config.hpp:201` |
+| `HIVE_MIN_RECURRENT_TRANSFERS_RECURRENCE` | 24 (hours) | `protocol/config.hpp:202` |
+| `HIVE_MAX_OPEN_RECURRENT_TRANSFERS` | 255 | `protocol/config.hpp:237` |
+| `HIVE_MAX_CONSECUTIVE_RECURRENT_TRANSFER_FAILURES` | 10 | `protocol/config.hpp:238` |
 
 Testnet default for min-recurrence is also 24h, adjustable via
-`set_min_recurrent_transfers_recurrence()` (`testnet_blockchain_configuration.hpp:51,200-202`).
+`set_min_recurrent_transfers_recurrence()` (`testnet_blockchain_configuration.hpp:54,216-218`).
 
 ## API surface
 
@@ -350,7 +357,7 @@ Testnet default for min-recurrence is also 24h, adjustable via
   `vector<api_recurrent_transfer_object>` for transfers **sent** by `from`
   (`database_api_financial.cpp:736-754`; args `database_api_args.hpp:502-510`).
 - **`condenser_api.find_recurrent_transfers`** — thin wrapper taking the account as
-  `args[0]`, delegating to the database_api method (`condenser_api.cpp:1074-1078`).
+  `args[0]`, delegating to the database_api method (`condenser_api.cpp:997-1001`).
 - **`api_recurrent_transfer_object`** fields: `id, trigger_date, from, to, amount, memo,
   recurrence, consecutive_failures, remaining_executions, pair_id`
   (`database_api_objects.hpp:587-601`, reflected `:871`; the caller looks up the `from`/`to` names
@@ -362,20 +369,20 @@ Testnet default for min-recurrence is also 24h, adjustable via
 
 For the operation and both virtual ops, account-history impact records **both** `from` and
 `to`, with `from` as the owner — so a recurrent transfer appears in both parties' histories
-(`forward_impacted.cpp:281-287` op, `:578-584` fill, `:586-592` failed). The balance-tracking
+(`forward_impacted.cpp:281-287` op, `:587-593` fill, `:595-601` failed). The balance-tracking
 visitor records the fund movement only for the **fill** vop (`to += amount`, `from -= amount`,
-`forward_impacted.cpp:857-861`); `failed_*` is intentionally absent there because a failed
+`forward_impacted.cpp:866-870`); `failed_*` is intentionally absent there because a failed
 attempt moves no funds.
 
 ## Code References
 
 | Component | File | Line | Purpose |
 |-----------|------|------|---------|
-| Operation struct | `libraries/protocol/include/hive/protocol/hive_operations.hpp` | 1013-1039 | field definitions, `get_pair_id` decls |
-| Operation reflection | `.../hive_operations.hpp` | 1219 | FC_REFLECT |
+| Operation struct | `libraries/protocol/include/hive/protocol/hive_operations.hpp` | 1018-1044 | field definitions, `get_pair_id` decls |
+| Operation reflection | `.../hive_operations.hpp` | 1243 | FC_REFLECT |
 | Extension type | `libraries/protocol/include/hive/protocol/types.hpp` | 146-156 | `recurrent_transfer_pair_id`, variant |
-| `validate()` | `libraries/protocol/hive_operations.cpp` | 807-826 | protocol checks (`recurrence >= 24` on all paths; `executions >= 1` since 1.28.8) |
-| `get_pair_id` / visitor | `.../hive_operations.cpp` | 833-865 | extension parsing |
+| `validate()` | `libraries/protocol/hive_operations.cpp` | 836-855 | protocol checks (`recurrence >= 24` on all paths; `executions >= 1` since 1.28.8) |
+| `get_pair_id` / visitor | `.../hive_operations.cpp` | 862-894 | extension parsing |
 | State object | `.../detail/state/recurrent_transfer_object.hpp` | 11-78 | fields + trigger-date methods |
 | `update_next_trigger_date` | `.../recurrent_transfer_object.hpp` | 26-29 | grid-anchored `+= recurrence` |
 | `get_final_trigger_date` | `.../recurrent_transfer_object.hpp` | 36-39 | end-date computation |
@@ -384,20 +391,20 @@ attempt moves no funds.
 | Account counter | `.../detail/state/account_object.hpp` | 273 | `open_recurrent_transfers` |
 | Evaluator | `libraries/chain/hive_evaluator_transfer.cpp` | 952-1028 | create/delete/update CRUD, per-path `executions` minimum |
 | Block processing | `libraries/chain/database_dhf.cpp` | 37-145 | due-transfer execution loop |
-| Processing call site | `libraries/chain/database.cpp` | 2368 | invoked per block in `database::_apply_block` (which `apply_block` calls) |
+| Processing call site | `libraries/chain/database.cpp` | 2610 | invoked per block in `database::_apply_block` (which `apply_block` calls) |
 | Virtual ops | `libraries/protocol/include/hive/protocol/hive_virtual_operations.hpp` | 627-666 | fill / failed |
 | Op registration | `libraries/protocol/include/hive/protocol/operations.hpp` | 74,113-114 | regular #49, virtual +34/+35 |
 | RC cost | `libraries/chain/rc/resource_count.cpp` | 517-527 | lifetime-scaled state + exec time |
 | RC sizes | `libraries/chain/rc/resource_sizes.cpp` | 156-160, 225-226 | byte/time coefficients |
 | dgpo mirror fields | `.../detail/state/global_property_object.hpp` | 287-290 | informational only |
-| Impacted accounts | `libraries/protocol/forward_impacted.cpp` | 281-287, 578-592, 857-861 | account-history + balance impact |
+| Impacted accounts | `libraries/protocol/forward_impacted.cpp` | 281-287, 587-601, 866-870 | account-history + balance impact |
 | database_api impl | `.../database_api/database_api_financial.cpp` | 736-754 | `find_recurrent_transfers` |
 | api object | `.../database_api/include/.../database_api_objects.hpp` | 587-601 | response struct |
 | Constants | `libraries/protocol/include/hive/protocol/config.hpp` | 200-202, 237-238 | mainnet limits |
 | HF29 switch | `libraries/protocol/hardfork.d/1_29.hf` | 21-22 | `ALLOW_MODIFY_LAST_RECURRENT_TRANSFER` (defined, inactive on mainnet) |
-| Unit test (per-block + no-drift) | `tests/unit/tests/operation_tests.cpp` | 9946-10048 | cap + grid-anchoring proof |
-| Unit tests (suite) | `tests/unit/tests/operation_tests.cpp` | 9629-10518 | validate/apply/hbd/max-open/pair_id/edit |
-| Unit tests (HF29) | `tests/unit/tests/hf29_tests.cpp` | 297-476 | modify / delete with `executions == 1` at HF28 and HF29 |
+| Unit test (per-block + no-drift) | `tests/unit/tests/operation_tests.cpp` | 10126-10228 | cap + grid-anchoring proof |
+| Unit tests (suite) | `tests/unit/tests/operation_tests.cpp` | 9809-10698 | validate/apply/hbd/max-open/pair_id/edit |
+| Unit tests (HF29) | `tests/unit/tests/hf29_tests.cpp` | 307-486 | modify / delete with `executions == 1` at HF28 and HF29 |
 | Unit test (expiration) | `tests/unit/tests/operation_time_tests.cpp` | 3097 | lifecycle end |
 
 ## Cross-references to existing parts
@@ -427,7 +434,7 @@ attempt moves no funds.
 - **Part 09 (hardfork-history)** - *deepens*: Part 09 (section HF25, Recurrent Transfers & Linear
   Rewards, and the Hardfork-Conditional Code Map) attributes recurrent transfers to HF25. This zoom
   documents the HF28 `pair_id` era and its *removal* at this SHA (material not in Part 09), plus
-  the per-path detail of the HF29 single-execution relaxation (defined in 1.28.8, inactive on
+  the per-path detail of the HF29 single-execution relaxation (defined since 1.28.8, inactive on
   mainnet).
 - **Part 10 (api-layer)** - *deepens*: Part 10 (section API Reference: the condenser_api table and
   the database_api table, Recurrent Transfers) lists `find_recurrent_transfers`; this zoom adds the
@@ -448,7 +455,7 @@ attempt moves no funds.
 2. **`executions >= 2` blocks editing/cancelling the last installment (on mainnet).** Once
    `remaining_executions` reaches 1, the holder cannot change the amount/memo of that final
    payment without resetting `executions ≥ 2` (which extends the schedule), and cannot delete
-   with `executions = 1`. HF29 (`f0b297431`, `73d5bb936`; defined in 1.28.8, inactive on
+   with `executions = 1`. HF29 (`f0b297431`, `73d5bb936`; defined since 1.28.8, inactive on
    mainnet) treats this as a bug (issue #786) and relaxes it for modify and delete. On mainnet
    at this SHA it is still a real, if minor, UX limitation, enforced since 1.28.8 by the
    evaluator instead of `validate()`; the `recurrence >= 24` (`validate()`) and
@@ -458,7 +465,7 @@ attempt moves no funds.
 3. **No recipient-side state query.** `find_recurrent_transfers` and the indices only support
    lookup by sender. A recipient cannot enumerate incoming recurrent transfers from chain state
    (only reconstruct them from account-history `fill_*` vops). Combined with the inclusive
-   `<=` limit guard (returns up to 1001 objects), the read API is a candidate for a future
+   `<=` limit guard (it would allow 1001 objects, while a sender has at most 255), the read API is a candidate for a future
    improvement (a `by_to` index / `find_recurrent_transfers_by_to`). Non-consensus.
 
 4. **Affordability is checked for one installment, at submission only.** The evaluator verifies
@@ -495,11 +502,11 @@ STATUS: COMPLETE
 OUTPUT_FILES:
 - research/hive-core/findings/12-recurrent-transfers.md
 KEY_FINDINGS:
-- Only HF25 is a gate active on mainnet at 1.28.8: the HF28 pair_id guard and a pre-HF28 "faulty" end-date check were both removed as replay-safe cleanup (commit b155eb62e, an ancestor); the HF29 single-execution relaxation is defined in 1.28.8 (f0b297431, 73d5bb936, ancestors) but HF29 is inactive on mainnet.
-- Scheduling is grid-anchored, not drifting — update_next_trigger_date() does `trigger_date += recurrence` from the prior value, so per-block-cap deferrals never shift the schedule (empirically asserted by operation_tests.cpp:9946-10048).
+- Only HF25 is a gate active on mainnet at 1.28.11: the HF28 pair_id guard and a pre-HF28 "faulty" end-date check were both removed as replay-safe cleanup (commit b155eb62e, an ancestor); the HF29 single-execution relaxation is defined since 1.28.8 (f0b297431, 73d5bb936, ancestors) but HF29 is inactive on mainnet.
+- Scheduling is grid-anchored, not drifting — update_next_trigger_date() does `trigger_date += recurrence` from the prior value, so per-block-cap deferrals never shift the schedule (empirically asserted by operation_tests.cpp:10126-10228).
 - On mainnet executions>=2 applies on EVERY path including delete (amount==0): since 1.28.8 the evaluator enforces it (validate() rejects only executions==0 and still enforces recurrence>=24), and HF29 (inactive on mainnet) relaxes it to 1 for modify/delete; failed fires consume a remaining_execution and are never retried; consecutive_failures resets only on a funded fire, not on user update.
 - RC state cost scales with lifetime = recurrence × executions (charged only when amount>0); the dgpo "limit" fields are informational mirrors never read by consensus.
-- API enumerates by sender only (no by_to index) and the loop guard is an inclusive `<=` (returns up to 1001).
+- API enumerates by sender only (no by_to index) and the loop guard is an inclusive `<=` (it would allow 1001; a sender has at most 255 transfers).
 CROSS_REFS:
 - Deepens Part 03 (validation), Part 04 (evaluators), Part 09 (hardforks), Part 10 (API); confirms Part 08 (RC) formula; complements Part 02 (ops) and Part 05 (state objects). No contradictions.
 BLOCKERS:

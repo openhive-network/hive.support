@@ -1,6 +1,6 @@
 # Hive State Objects Reference
 
-Source: hive-core release 1.28.8. 39 type IDs (37 core-defined + 1 plugin-defined + 1 dead). State lives in chainbase shared memory, with one exception: since 1.28 paid-out comments are archived to RocksDB by default (ROCKSDB is the default of the `comment-archive` option, which exists only in testnet and mirrornet builds; mainnet builds always use ROCKSDB): from HF19 the chainbase comment index holds only comments whose payout is pending or not yet irreversible, plus, while the node syncs, up to about 10,000 paid-out comments awaiting migration; before HF19 nothing is archived (`database_comment.cpp:471-475`, `external_storage/rocksdb_comment_archive.cpp:104-105`).
+Source: hive-core release 1.28.11 (`523aafd5cd`). 40 type IDs (38 core-defined + 1 plugin-defined + 1 dead); ID 39, `state_stamp_data_object`, exists since 1.28.10 (39 type IDs, 37 core-defined, at 1.28.8). State lives in chainbase shared memory, with one exception: since 1.28 paid-out comments are archived to RocksDB by default (ROCKSDB is the default of the `comment-archive` option, which exists only in testnet and mirrornet builds; mainnet builds always use ROCKSDB): from HF19 the chainbase comment index holds only comments whose payout is pending or not yet irreversible, plus, while the node syncs, up to about 10,000 paid-out comments awaiting migration; before HF19 nothing is archived (`database_comment.cpp:488-492`, `external_storage/rocksdb_comment_archive.cpp:117-118`).
 
 ---
 
@@ -17,7 +17,7 @@ Source: hive-core release 1.28.8. 39 type IDs (37 core-defined + 1 plugin-define
 | 6 | `block_summary_object` | Fixed multiton (65536 ring buffer) | `detail/state/block_summary_object.hpp` |
 | 7 | `witness_schedule_object` | Doubleton (current id 0 + future id 1, since HF26) | `detail/state/witness_objects.hpp:181` |
 | 8 | `comment_object` | Dynamic multiton (one per post/comment) | `detail/state/comment_object.hpp` |
-| 9 | `comment_vote_object` | Dynamic multiton (one per vote) | `detail/state/comment_object.hpp:372` |
+| 9 | `comment_vote_object` | Dynamic multiton (one per vote) | `detail/state/comment_object.hpp:382` |
 | 10 | `witness_vote_object` | Dynamic multiton (one per witness vote) | `detail/state/witness_objects.hpp:171` |
 | 11 | `limit_order_object` | Dynamic multiton (open orders) | `detail/state/limit_order_object.hpp` |
 | 12 | `feed_history_object` | Singleton | `detail/state/feed_history_object.hpp` |
@@ -32,21 +32,22 @@ Source: hive-core release 1.28.8. 39 type IDs (37 core-defined + 1 plugin-define
 | 21 | `escrow_object` | Dynamic multiton (active escrows) | `detail/state/escrow_object.hpp` |
 | 22 | `savings_withdraw_object` | Dynamic multiton (pending withdrawals) | `detail/state/savings_withdraw_object.hpp` |
 | 23 | `decline_voting_rights_request_object` | Dynamic multiton (pending requests) | `detail/state/decline_voting_rights_request_object.hpp` |
-| 24 | `block_stats_object` | **DEAD** (Steem-era object removed 2016; slot kept so later IDs don't shift) | `hive_object_types.hpp:115` |
+| 24 | `block_stats_object` | **DEAD** (Steem-era object removed 2016; slot kept so later IDs don't shift) | `hive_object_types.hpp:150` |
 | 25 | `reward_fund_object` | Singleton | `detail/state/reward_fund_object.hpp` |
 | 26 | `vesting_delegation_object` | Dynamic multiton (active delegations) | `detail/state/account_object.hpp:421` |
 | 27 | `vesting_delegation_expiration_object` | Dynamic multiton (returning delegations) | `detail/state/account_object.hpp:458` |
 | 28 | `proposal_object` | Dynamic multiton (DHF proposals) | `detail/state/dhf_objects.hpp` |
 | 29 | `proposal_vote_object` | Dynamic multiton (DHF votes) | `detail/state/dhf_objects.hpp:68` |
-| 30 | `comment_cashout_object` | Dynamic multiton (pending payout) | `detail/state/comment_object.hpp:103` |
-| 31 | `comment_cashout_ex_object` | Legacy (index cleared at HF19) | `detail/state/comment_object.hpp:272` |
+| 30 | `comment_cashout_object` | Dynamic multiton (pending payout) | `detail/state/comment_object.hpp:113` |
+| 31 | `comment_cashout_ex_object` | Legacy (index cleared at HF19) | `detail/state/comment_object.hpp:282` |
 | 32 | `recurrent_transfer_object` | Dynamic multiton (scheduled transfers) | `detail/state/recurrent_transfer_object.hpp` |
 | 33 | `rc_resource_param_object` | Singleton | `rc/rc_objects.hpp:25` |
 | 34 | `rc_pool_object` | Singleton | `rc/rc_objects.hpp:44` |
-| 35 | `rc_direct_delegation_object` | Dynamic multiton (RC delegations) | `rc/rc_objects.hpp:182` |
-| 36 | `rc_usage_bucket_object` | Fixed multiton (24 time buckets) | `rc/rc_objects.hpp:227` |
+| 35 | `rc_direct_delegation_object` | Dynamic multiton (RC delegations) | `rc/rc_objects.hpp:184` |
+| 36 | `rc_usage_bucket_object` | Fixed multiton (24 time buckets) | `rc/rc_objects.hpp:229` |
 | 37 | `rc_stats_object` | Doubleton (pending + archive) | `rc/rc_objects.hpp:130` |
-| 38 | `rc_expired_delegation_object` | Dynamic multiton (pending RC undelegation) | `rc/rc_objects.hpp:205` |
+| 38 | `rc_expired_delegation_object` | Dynamic multiton (pending RC undelegation) | `rc/rc_objects.hpp:207` |
+| 39 | `state_stamp_data_object` | Singleton (state stamps; since 1.28.10, created at genesis) | `detail/state/state_stamp_data_object.hpp` |
 
 ---
 
@@ -167,6 +168,7 @@ Source: hive-core release 1.28.8. 39 type IDs (37 core-defined + 1 plugin-define
 | Index | Key | Notes |
 |-------|-----|-------|
 | `by_name` | `name` | Unique account lookup |
+| `by_name_hash` | `name` | Since 1.28.10: `hashed_unique` with a per-node seeded hasher (`account_object_multiindex.hpp:22-23`) |
 | `by_proxy` | `(proxy, name)` | Find accounts by proxy |
 | `by_next_vesting_withdrawal` | `(next_vesting_withdrawal, name)` | Process powerdowns |
 | `by_delayed_voting` | `(oldest_delayed_vote_time, id)` | Mature delayed votes |
@@ -195,7 +197,7 @@ Source: hive-core release 1.28.8. 39 type IDs (37 core-defined + 1 plugin-define
 
 | Index | Key | Notes |
 |-------|-----|-------|
-| `by_permlink` | `author_and_permlink_hash` | Consensus lookup by author+permlink |
+| `by_permlink` | `author_and_permlink_hash` | Consensus lookup by author+permlink; since 1.28.10 `hashed_unique` with a per-node seeded hasher (`comment_object_multiindex.hpp:33-36`), ordered at 1.28.8 |
 
 **Note**: Stores only a hash, not raw author+permlink strings. The actual permlink is in `comment_cashout_object` (deleted after cashout). For cashed-out comments, permlink is not available from core chain state. Use `is_root()` to check if root post.
 
@@ -205,7 +207,7 @@ Source: hive-core release 1.28.8. 39 type IDs (37 core-defined + 1 plugin-define
 
 ### comment_cashout_object
 
-**File**: `detail/state/comment_object.hpp:103`
+**File**: `detail/state/comment_object.hpp:113`
 **Category**: Dynamic multiton (one per comment with pending payout; deleted after cashout)
 
 Shares `id` with its `comment_object` (1:0..1 relationship).
@@ -278,6 +280,7 @@ Shares `id` with its `comment_object` (1:0..1 relationship).
 | Index | Key | Ordering | Notes |
 |-------|-----|----------|-------|
 | `by_name` | `owner` | asc | Unique name lookup |
+| `by_name_hash` | `owner` | none (hashed) | Since 1.28.10: `hashed_unique` with a per-node seeded hasher (`witness_objects_multiindex.hpp:28-29`) |
 | `by_vote_name` | `(votes, owner)` | **votes DESC**, name asc | Rank witnesses |
 | `by_schedule_time` | `(virtual_scheduled_time, id)` | asc | Virtual time scheduling |
 | `by_pow` | `(pow_worker, id)` | asc | POW scheduling |
@@ -299,8 +302,8 @@ Shares `id` with its `comment_object` (1:0..1 relationship).
 | `num_scheduled_witnesses` | `uint8_t` | Count of scheduled witnesses |
 | `next_shuffle_block_num` | `uint32_t` | Next schedule shuffle block |
 | `current_virtual_time` | `fc::uint128` | Virtual time state |
-| `median_props` | `chain_properties` | Median of the properties of the witnesses scheduled for that round (21 on mainnet: 20 elected + 1 timeshare), each property sorted separately, element `size()/2`, the 11th smallest of 21 (`witness_schedule.cpp:58-150`). Since HF26 it is computed into the future schedule and promoted with it one round later (`:395`, `:420-431`). The dgpo copies `maximum_block_size` and `hbd_interest_rate` from it: since HF28 when the schedule is promoted, before HF28 when the median is computed (`:42-56`, `:147-148`, `:428-429`) |
-| `majority_version` | `version` | Majority hived version |
+| `median_props` | `chain_properties` | Median of the properties of the witnesses scheduled for that round (21 on mainnet: 20 elected + 1 timeshare), each property sorted separately, element `size()/2`, the 11th smallest of 21 (`witness_schedule.cpp:124-216`). Since HF26 it is computed into the future schedule and promoted with it one round later (`:502`, `:527-538`). The dgpo copies `maximum_block_size` and `hbd_interest_rate` from it: since HF28 when the schedule is promoted, before HF28 when the median is computed (`:108-122`, `:213-214`, `:535-536`) |
+| `majority_version` | `version` | Majority hived version; since 1.28.10 also an input of `remove_proposal`'s checks (`dhf_evaluator.cpp:262-264`; Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet), `VALIDATE_ALL_PROPOSAL_IDS`) |
 | `max_voted_witnesses` | `uint8_t` | Max voted witness slots |
 | `max_runner_witnesses` | `uint8_t` | Max runner-up witness slots |
 | `hardfork_required_witnesses` | `uint8_t` | Witnesses needed for hardfork activation |
@@ -323,7 +326,7 @@ Shares `id` with its `comment_object` (1:0..1 relationship).
 | `receiver` | `account_name_type` | Account receiving funds |
 | `start_date` | `time_point_sec` | Funding start date |
 | `end_date` | `time_point_sec` | Funding end date |
-| `daily_pay` | `HBD_asset` | Requested daily HBD payment |
+| `daily_pay` | `HBD_asset` | Requested daily HBD payment. HF29 (defined since 1.28.8, inactive on mainnet) switch `FIX_DHF_DAILY_PAY_OVERFLOW`, since 1.28.10 (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): `create_proposal` rejects a `daily_pay` above `HIVE_PROPOSAL_MAX_DAILY_PAY` = 292471208677, i.e. 292,471,208.677 HBD (`dhf_evaluator.cpp:90-94`, `libraries/protocol/include/hive/protocol/config.hpp:471`); HF29's one-time migration lowers the `daily_pay` of every existing proposal above that bound to it, with no virtual operation (`database_hardfork.cpp:511-528`). |
 | `subject` | `shared_string` | Brief title |
 | `permlink` | `shared_string` | Link to full description post |
 | `total_votes` | `uint64_t` | Recalculated every maintenance cycle |
@@ -339,7 +342,7 @@ Shares `id` with its `comment_object` (1:0..1 relationship).
 | `by_creator` | `(creator, proposal_id)` | Creator's proposals |
 | `by_total_votes` | `(total_votes, proposal_id)` | Rank by support |
 
-**Modified By**: create_proposal, update_proposal, remove_proposal, the DHF maintenance cycle (hourly on mainnet; recalculates `total_votes` before the `proposal_pay` payments, `dhf_processor.cpp:238-286`)
+**Modified By**: create_proposal, update_proposal, remove_proposal, the DHF maintenance cycle (hourly on mainnet; recalculates `total_votes` before the `proposal_pay` payments, `dhf_processor.cpp:251-298`), HF29's one-time migration (see the `daily_pay` row)
 
 ---
 
@@ -381,7 +384,7 @@ Shares `id` with its `comment_object` (1:0..1 relationship).
 | `market_median_history` | `HBD_price` | Market median (same unless artificially adjusted) |
 | `current_min_history` | `HBD_price` | Min price in window (for collateralized conversions) |
 | `current_max_history` | `HBD_price` | Max price in window |
-| `price_history` | `t_deque<HBD_price>` | Hourly median prices: the last 84 (3.5 days) since HF16, 168 (a week) before (`database.cpp:2457-2463`; the source comment still says a week) |
+| `price_history` | `t_deque<HBD_price>` | Hourly median prices: the last 84 (3.5 days) since HF16, 168 (a week) before (`database.cpp:2699-2705`; the source comment still says a week) |
 
 **Indices**: Only `by_id` (singleton)
 
@@ -422,6 +425,7 @@ Shares `id` with its `comment_object` (1:0..1 relationship).
 | `rc_direct_delegation_object` | Direct RC delegation between accounts. |
 | `rc_expired_delegation_object` | Overflow RC undelegations pending removal. |
 | `rc_usage_bucket_object` | 24 time buckets for RC resource usage tracking. |
+| `state_stamp_data_object` | Singleton since 1.28.10 (type ID 39), created at genesis in every build (`database_init.cpp:398-400`). Collects SHA-256 digests ("stamps") of consensus state; its only publisher is RC, which from HF20 publishes the digest of the closed `rc_stats_object` stamp at each stats report (`rc/rc_utility.cpp:780-785`). The collection is reset only in block processing under HF29, after the block's stamp root has been checked (`database_witness.cpp:325`), so before HF29 the digests accumulate. HF29 (defined since 1.28.8, inactive on mainnet) switch `STAMP_BLOCK_EXTENSION`, since 1.28.10 (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): a block carries a `state_stamp` header extension with the merkle root of the state stamps published since the previous block that carried one, and every node checks that root against its own collection; a block with no stamps to publish carries none (`database_witness.cpp:291-298, 308-327`; producer `libraries/plugins/witness/block_producer.cpp:113-126`). Before HF29 a block with this extension is rejected (`database_witness.cpp:293-294`). Part 05, section state_stamp_data_object (Singleton, since 1.28.10). |
 
 ---
 

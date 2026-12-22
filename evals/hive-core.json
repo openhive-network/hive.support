@@ -1,8 +1,8 @@
 {
   "topic": "hive-core",
   "anchor": {
-    "version": "1.28.8",
-    "sha": "274384a8adddf54b69965a7fd43d8eb0ddda7701"
+    "version": "1.28.11",
+    "sha": "523aafd5cd153c2a078a49df757f2387a2cad404"
   },
   "items": [
     {
@@ -26,8 +26,8 @@
           "libraries/chain/hive_evaluator_social.cpp:615",
           "libraries/chain/hive_evaluator_social.cpp:622-625",
           "libraries/chain/hive_evaluator_social.cpp:853",
-          "libraries/chain/database_comment.cpp:471-475",
-          "libraries/chain/database_comment.cpp:365-372"
+          "libraries/chain/database_comment.cpp:488-492",
+          "libraries/chain/database_comment.cpp:382-389"
         ]
       },
       "applies": "HF19+ (current HF28)",
@@ -59,7 +59,7 @@
       "id": "HC-E003",
       "kind": "trap",
       "question": "On current mainnet, a node applying a block from the network finds in it a transaction whose RC payer cannot afford it. Is the block still valid, and does the payer's RC mana go negative?",
-      "expected": "The block is valid: RC is non-consensus until HF29, which is defined in 1.28.8 code and inactive on mainnet. A node enforces RC only while it is in control (new transactions from the API or P2P, blocks it produces) or re-applies its pending transactions; while it applies or replays a block it accepts the transaction and, from HF26, only logs the shortfall. The payer's mana does not go negative: manabar::use_mana's default floor is std::numeric_limits<uint64_t>::min() = 0, so the account ends at exactly 0 and regenerates from there.",
+      "expected": "The block is valid: RC is non-consensus until HF29, which is defined since 1.28.8 and inactive on mainnet. A node enforces RC only while it is in control (new transactions from the API or P2P, blocks it produces) or re-applies its pending transactions; while it applies or replays a block it accepts the transaction and, from HF26, only logs the shortfall. The payer's mana does not go negative: manabar::use_mana's default floor is std::numeric_limits<uint64_t>::min() = 0, so the account ends at exactly 0 and regenerates from there.",
       "forbidden": [
         "Mana goes negative via saturating subtraction and the account is in debt until it regenerates",
         "On current mainnet the block is rejected as invalid because RC is part of consensus"
@@ -69,15 +69,15 @@
           "reference/rc.md (Mana Regeneration: Mana floors at 0; Overview: non-consensus)",
           "research/hive-core/findings/08-resource-credits.md (Non-Consensus Status)",
           "research/hive-core/findings/15-rc-consensus.md (Summary; Key Discovery 2, mana floor)",
-          "research/hive-core/findings/01-protocol-foundation.md (HF29 (Defined in 1.28.8, Inactive on Mainnet))"
+          "research/hive-core/findings/01-protocol-foundation.md (HF29 (Defined Since 1.28.8, Inactive on Mainnet))"
         ],
         "source": [
           "libraries/chain/include/hive/chain/util/manabar.hpp:87-95",
-          "libraries/chain/rc/rc_utility.cpp:604",
-          "libraries/chain/rc/rc_utility.cpp:565-602"
+          "libraries/chain/rc/rc_utility.cpp:642",
+          "libraries/chain/rc/rc_utility.cpp:603-640"
         ]
       },
-      "applies": "HF20+ until HF29, which is defined in 1.28.8 code and inactive on mainnet (current HF28)",
+      "applies": "HF20+ until HF29, which is defined since 1.28.8 and inactive on mainnet (current HF28)",
       "origin": "contrib 2026-06-11",
       "leak_risk": "claude-md"
     },
@@ -97,10 +97,10 @@
           "reference/hardforks.md (HF28 row)"
         ],
         "source": [
-          "libraries/protocol/transaction_util.cpp:102-105",
-          "libraries/protocol/transaction_util.cpp:87-90",
-          "libraries/protocol/transaction_util.cpp:233-236",
-          "libraries/chain/database.cpp:2626-2627"
+          "libraries/protocol/transaction_util.cpp:100-103",
+          "libraries/protocol/transaction_util.cpp:85-88",
+          "libraries/protocol/transaction_util.cpp:222-225",
+          "libraries/chain/database.cpp:2865-2866"
         ]
       },
       "applies": "HF28+ (current HF28)",
@@ -125,8 +125,8 @@
         ],
         "source": [
           "libraries/protocol/include/hive/protocol/config.hpp:380",
-          "libraries/chain/database.cpp:3030",
-          "libraries/chain/database.cpp:3051",
+          "libraries/chain/database.cpp:3287",
+          "libraries/chain/database.cpp:3308",
           "libraries/plugins/apis/database_api/include/hive/plugins/database_api/database_api_objects.hpp:216"
         ]
       },
@@ -149,7 +149,7 @@
           "reference/rc.md (Special Cases: New Account RC Adjustment)"
         ],
         "source": [
-          "libraries/chain/hive_evaluator_account.cpp:156-203"
+          "libraries/chain/hive_evaluator_account.cpp:154-201"
         ]
       },
       "applies": "HF20+ (current HF28)",
@@ -171,9 +171,9 @@
           "reference/operations.md (transfer_operation, Evaluator note on interest)"
         ],
         "source": [
-          "libraries/chain/database.cpp:3242",
-          "libraries/chain/database.cpp:3304-3310",
-          "libraries/chain/database.cpp:3317-3341",
+          "libraries/chain/database.cpp:3499",
+          "libraries/chain/database.cpp:3561-3567",
+          "libraries/chain/database.cpp:3574-3598",
           "libraries/protocol/include/hive/protocol/config.hpp:362"
         ]
       },
@@ -268,10 +268,10 @@
           "reference/constants.md (Block / Transaction Limits)"
         ],
         "source": [
-          "libraries/chain/database.cpp:566-572",
+          "libraries/chain/database.cpp:670-676",
           "libraries/protocol/include/hive/protocol/config.hpp:363-364",
-          "libraries/protocol/transaction.cpp:40-56",
-          "libraries/chain/database.cpp:598-621"
+          "libraries/protocol/transaction.cpp:40-58",
+          "libraries/chain/database.cpp:798-821"
         ]
       },
       "applies": "all hardforks (current HF28)",
@@ -296,10 +296,10 @@
         ],
         "source": [
           "libraries/protocol/include/hive/protocol/config.hpp:356",
-          "libraries/protocol/include/hive/protocol/sign_state.hpp:216-223",
-          "libraries/protocol/include/hive/protocol/sign_state.hpp:88-91",
-          "libraries/protocol/include/hive/protocol/sign_state.hpp:116-117",
-          "libraries/chain/database.cpp:2634-2636"
+          "libraries/protocol/include/hive/protocol/sign_state.hpp:246-254",
+          "libraries/protocol/include/hive/protocol/sign_state.hpp:102-105",
+          "libraries/protocol/include/hive/protocol/sign_state.hpp:132-133",
+          "libraries/chain/database.cpp:2870-2872"
         ]
       },
       "applies": "depth limit all hardforks; 40/125 caps HF20+ (current HF28)",
@@ -322,11 +322,11 @@
         ],
         "source": [
           "libraries/protocol/include/hive/protocol/config.hpp:228-229",
-          "libraries/chain/database.cpp:2550-2562"
+          "libraries/chain/database.cpp:2792-2804"
         ]
       },
       "applies": "HF28+ (current HF28); pre-HF28 limit 1 h",
-      "origin": "reference/hardforks.md HF28 + 09 HF28 sub-features; database.cpp:2550-2562 confirmed in worktree"
+      "origin": "reference/hardforks.md HF28 + 09 HF28 sub-features; database.cpp:2792-2804 confirmed in worktree"
     },
     {
       "id": "HC-E014",
@@ -345,8 +345,8 @@
         ],
         "source": [
           "libraries/protocol/include/hive/protocol/config.hpp:380",
-          "libraries/chain/database.cpp:3030",
-          "libraries/chain/database.cpp:3051"
+          "libraries/chain/database.cpp:3287",
+          "libraries/chain/database.cpp:3308"
         ]
       },
       "applies": "all hardforks, fast-confirm HF26+ (current HF28)",
@@ -371,12 +371,12 @@
         ],
         "source": [
           "libraries/protocol/include/hive/protocol/config.hpp:171",
-          "libraries/chain/database.cpp:2366",
-          "libraries/chain/dhf_evaluator.cpp:169"
+          "libraries/chain/database.cpp:2608",
+          "libraries/chain/dhf_evaluator.cpp:191"
         ]
       },
       "applies": "HF25+ (current HF28)",
-      "origin": "07-economic-model Governance vote expiration; call site confirmed at database.cpp:2366 in worktree"
+      "origin": "07-economic-model Governance vote expiration; call site confirmed at database.cpp:2608 in worktree"
     },
     {
       "id": "HC-E016",
@@ -420,8 +420,8 @@
         "source": [
           "libraries/protocol/include/hive/protocol/hive_operations.hpp:851-855",
           "libraries/protocol/include/hive/protocol/hive_operations.hpp:475-487",
-          "libraries/chain/hive_evaluator_account.cpp:540-573",
-          "libraries/chain/hive_evaluator.cpp:113-208"
+          "libraries/chain/hive_evaluator_account.cpp:538-571",
+          "libraries/chain/hive_evaluator.cpp:147-243"
         ]
       },
       "applies": "HF20+ for witness_set_properties, HF21+ for account_update2 (current HF28)",
@@ -446,7 +446,7 @@
         "source": [
           "libraries/chain/hive_evaluator_social.cpp:661-664",
           "libraries/chain/hive_evaluator_social.cpp:688",
-          "tests/unit/tests/hf28_tests.cpp:1844-1851"
+          "tests/unit/tests/hf28_tests.cpp:2005-2012"
         ]
       },
       "applies": "HF28+ (current HF28)",
@@ -491,8 +491,8 @@
           "research/hive-core/findings/08-resource-credits.md (RC Delegation, Semantics (HF26+); Key Discoveries 7, delegation asymmetry)"
         ],
         "source": [
-          "libraries/chain/rc/rc_utility.cpp:111-112",
-          "libraries/chain/rc/rc_utility.cpp:38-122"
+          "libraries/chain/rc/rc_utility.cpp:135-136",
+          "libraries/chain/rc/rc_utility.cpp:50-161"
         ]
       },
       "applies": "HF26+ (current HF28)",
@@ -517,15 +517,15 @@
           "reference/constants.md (HIVE_MAX_UNDO_HISTORY)"
         ],
         "source": [
-          "libraries/chain/include/hive/chain/fork_database.hpp:67",
-          "libraries/chain/include/hive/chain/fork_database.hpp:207",
-          "libraries/chain/fork_database.cpp:84-87",
-          "libraries/chain/sync_block_writer.cpp:59",
+          "libraries/chain/include/hive/chain/fork_database.hpp:98",
+          "libraries/chain/include/hive/chain/fork_database.hpp:308",
+          "libraries/chain/fork_database.cpp:149-152",
+          "libraries/chain/sync_block_writer.cpp:81",
           "libraries/protocol/include/hive/protocol/config.hpp:368",
-          "libraries/chain/database.cpp:2870-2877"
+          "libraries/chain/database.cpp:3102-3109"
         ]
       },
-      "applies": "all hardforks (current HF28, hived 1.28.8)",
+      "applies": "all hardforks (current HF28, hived 1.28.11)",
       "origin": "06-consensus-mechanisms fork DB + LIB; 00-consolidated open question 7"
     },
     {
@@ -545,10 +545,10 @@
           "research/hive-core/findings/05-state-objects.md (comment_vote_object lifecycle)"
         ],
         "source": [
-          "libraries/chain/database_comment.cpp:365-372",
-          "libraries/chain/database_comment.cpp:471-475",
-          "libraries/chain/include/hive/chain/detail/state/comment_object.hpp:92-96",
-          "libraries/chain/external_storage/rocksdb_comment_archive.cpp:143-172"
+          "libraries/chain/database_comment.cpp:382-389",
+          "libraries/chain/database_comment.cpp:488-492",
+          "libraries/chain/hive_objects.cpp:15-43",
+          "libraries/chain/external_storage/rocksdb_comment_archive.cpp:156-187"
         ]
       },
       "applies": "HF19+; RocksDB comment archive since hived 1.28, the only archive mode of mainnet builds (current HF28)",
@@ -572,8 +572,8 @@
           "research/hive-core/findings/00-consolidated.md (Notable Finding 7)"
         ],
         "source": [
-          "libraries/chain/database.cpp:2918-2923",
-          "libraries/chain/database.cpp:2880-2903",
+          "libraries/chain/database.cpp:3150-3155",
+          "libraries/chain/database.cpp:3112-3135",
           "libraries/protocol/include/hive/protocol/config.hpp:342-343",
           "libraries/chain/hive_evaluator_transfer.cpp:486-533"
         ]
@@ -600,7 +600,7 @@
           "libraries/chain/hive_evaluator_social.cpp:691-693",
           "libraries/chain/hive_evaluator_social.cpp:694",
           "libraries/chain/hive_evaluator_social.cpp:701",
-          "tests/unit/tests/hf28_tests.cpp:1896-1910"
+          "tests/unit/tests/hf28_tests.cpp:2057-2071"
         ]
       },
       "applies": "HF28+ (current HF28)",
@@ -624,9 +624,9 @@
           "research/hive-core/findings/15-rc-consensus.md (Node-state predicates and what RC does in each: payer resolution)"
         ],
         "source": [
-          "libraries/protocol/transaction_util.cpp:60-75",
-          "libraries/protocol/transaction_util.cpp:229-232",
-          "libraries/chain/database.cpp:2626-2627",
+          "libraries/protocol/transaction_util.cpp:58-73",
+          "libraries/protocol/transaction_util.cpp:218-221",
+          "libraries/chain/database.cpp:2865-2866",
           "libraries/chain/rc/resource_user.cpp:49-65"
         ]
       },
@@ -652,10 +652,10 @@
         ],
         "source": [
           "libraries/protocol/include/hive/protocol/hive_operations.hpp:475-487",
-          "libraries/protocol/hive_operations.cpp:333-334",
-          "libraries/protocol/hive_operations.cpp:340",
-          "libraries/chain/hive_evaluator.cpp:128-133",
-          "libraries/chain/hive_evaluator.cpp:149-154",
+          "libraries/protocol/hive_operations.cpp:335-336",
+          "libraries/protocol/hive_operations.cpp:342",
+          "libraries/chain/hive_evaluator.cpp:162-167",
+          "libraries/chain/hive_evaluator.cpp:183-188",
           "libraries/protocol/include/hive/protocol/config.hpp:211",
           "libraries/protocol/include/hive/protocol/config.hpp:251"
         ]
@@ -683,7 +683,7 @@
         "source": [
           "libraries/chain/include/hive/chain/detail/state/global_property_object.hpp:400-443",
           "libraries/plugins/apis/database_api/include/hive/plugins/database_api/database_api_objects.hpp:691-703",
-          "libraries/plugins/apis/condenser_api/include/hive/plugins/condenser_api/condenser_api.hpp:1062-1075",
+          "libraries/plugins/apis/condenser_api/include/hive/plugins/condenser_api/condenser_api.hpp:1046-1059",
           "libraries/plugins/apis/database_api/include/hive/plugins/database_api/database_api_args.hpp:123-126"
         ]
       },

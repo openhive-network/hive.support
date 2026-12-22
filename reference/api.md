@@ -1,6 +1,6 @@
 # Hive API Reference
 
-Source: hive-core release 1.28.8. 18 API plugins registering methods + the built-in `jsonrpc` introspection API (19 method namespaces); 198 registered endpoints. JSON-RPC 2.0.
+Source: hive-core release 1.28.11 (`523aafd5cd`). 18 API plugins registering methods + the built-in `jsonrpc` introspection API (19 method namespaces); 198 registered endpoints. JSON-RPC 2.0.
 
 ---
 
@@ -13,7 +13,7 @@ Source: hive-core release 1.28.8. 18 API plugins registering methods + the built
 | WebSocket | `--webserver-ws-endpoint` | unset (not bound) |
 | Unix Socket | `--webserver-unix-endpoint` | unset (not bound) |
 
-No endpoint has a default in hived (`webserver_plugin.cpp:739-750`); the sample configs set HTTP `127.0.0.1:8091` and WebSocket `127.0.0.1:8090` (`contrib/config-for-docker.ini:57-58`, `doc/example_config.ini:50-51`). Thread pool: `--webserver-thread-pool-size` (default 16). WebSocket permessage-deflate is off unless `--webserver-ws-deflate` is set, and then used only if the client requests it. No per-client rate limiting at the node level (handle via reverse proxy).
+No endpoint has a default in hived (`webserver_plugin.cpp:739-750`); the exchange and ahnode sample configs set HTTP `127.0.0.1:8091` and WebSocket `127.0.0.1:8090` (`contrib/example-exchange-config.ini:75-76`, `contrib/config-for-ahnode.ini:43-44`). Thread pool: `--webserver-thread-pool-size` (default 16). WebSocket permessage-deflate is off unless `--webserver-ws-deflate` is set, and then used only if the client requests it. No per-client rate limiting at the node level (handle via reverse proxy).
 
 ## Calling Convention
 
@@ -33,7 +33,7 @@ JSON-RPC error codes: -32700 (parse: a request that is not a JSON object; text t
 
 ## Plugin Overview
 
-Default Enabled? column: with no `--plugin` option and no config, hived runs only `chain`, `p2p`, `webserver`, `json_rpc`, `witness`, `account_by_key`, `account_by_key_api` and `state_snapshot` (`programs/hived/main.cpp:117-131`), so every other API starts only when named with `--plugin` or in `config.ini`, or when a plugin that requires it is enabled. "docker" marks an API that the sample `contrib/config-for-docker.ini` enables, "ahnode" one that only `contrib/config-for-ahnode.ini` adds (Part 10, section Default Plugin Configuration (three tiers)).
+Default Enabled? column: with no `--plugin` option and no config, hived runs only `chain`, `p2p`, `webserver`, `json_rpc`, `witness`, `account_by_key`, `account_by_key_api` and `state_snapshot` (`programs/hived/main.cpp:129-143`), so every other API starts only when named with `--plugin` or in `config.ini`, or when a plugin that requires it is enabled. "docker" marks an API that `contrib/example-exchange-config.ini` enables, the sample config the Docker image ships (as an example, not as `config.ini`), "ahnode" one that only `contrib/config-for-ahnode.ini` adds (Part 10, section Default Plugin Configuration (three tiers)).
 
 | Plugin | Methods | Purpose | Default Enabled? |
 |--------|---------|---------|-----------------|
@@ -70,7 +70,7 @@ Pagination: `{start: variant, limit: uint32, order: sort_order}`. Max limit: 100
 | Method | Parameters | Returns | Notes |
 |--------|-----------|---------|-------|
 | get_config | (none) | variant_object | All consensus config constants |
-| get_version | (none) | variant_object | Version info (incl. `node_type`) + chain_id |
+| get_version | (none) | variant_object | Version info (incl. `node_type`) + chain_id; `blockchain_version` is `HIVE_BLOCKCHAIN_VERSION`, 1.28.10 in a mainnet build of 1.28.11 (`libraries/protocol/include/hive/protocol/config.hpp:139`) |
 | get_dynamic_global_properties | (none) | api_dynamic_global_property_object | 43 keys incl. `id` since 1.28.8 (45 at 1.28.7; `total_reward_fund_hive` and `total_reward_shares2` removed, `database_api_objects.hpp:691-703`): head block, supplies, rates, timing |
 | get_witness_schedule | include_future?: bool | api_witness_schedule_object | Optional future schedule |
 | get_hardfork_properties | (none) | api_hardfork_property_object | HF history and versions |
@@ -141,10 +141,10 @@ Proposal status filter: `all`, `inactive`, `active`, `expired`, `votable`.
 | get_transaction_hex | trx | hex_string | Serialize transaction |
 | get_required_signatures | trx + available_keys | set\<pubkey\> | Which keys needed |
 | get_potential_signatures | trx | set\<pubkey\> | All possible signers |
-| verify_authority | trx, pack? (default legacy) | {valid: true} | Throws (a JSON-RPC error) when the check fails (`database_api_crypto.cpp:74-89`) |
+| verify_authority | trx, pack? (default legacy) | {valid: true} | Throws (a JSON-RPC error) when the check fails (`database_api_crypto.cpp:89-101`) |
 | verify_account_authority | account, signers, level? | bool | level: owner/active/posting |
-| verify_signatures | hash, signatures, required_owner, required_active, required_posting, required_witness, required_other | bool | Low-level check |
-| is_known_transaction | id | bool | In the unexpired-transaction index or the mempool? (`database.cpp:323-330`) |
+| verify_signatures | hash, signatures, required_owner, required_active, required_posting, required_witness, required_other | bool | Low-level check: recovers a key from each signature over `hash` (two signatures of the same key fail the call, `tx_duplicate_sig`), then checks the accounts in `required_owner`, `required_active` and `required_posting` against their owner, active and posting authority in state, `required_witness` against witness signing keys and `required_other` as given; a failed authority check, an unknown account included, gives `valid: false` (`database_api_crypto.cpp:132-161`) |
+| is_known_transaction | id | bool | In the unexpired-transaction index or the mempool? (`database.cpp:362-369`) |
 
 ---
 
@@ -159,7 +159,7 @@ Legacy API for Steem-era clients. All methods take positional args (`vector<vari
 Most condenser_api methods map 1:1 to database_api equivalents with legacy serialization applied. Key differences:
 - condenser_api uses positional args; database_api uses named params
 - condenser_api returns legacy_asset ("1.000 HIVE"); database_api returns NAI format ({amount, precision, nai})
-- condenser_api `get_accounts` returns extended_account: the api_account_object plus `reputation` (only with reputation_api) and `witness_votes`; its `*_history` maps come back empty and its `feed`, `blog` and other optional members are left out of the JSON (`condenser_api.cpp:358-393`); database_api `find_accounts` returns api_account_object
+- condenser_api `get_accounts` returns extended_account: the api_account_object plus `reputation` (only with reputation_api) and `witness_votes`; its `*_history` maps come back empty and its `feed`, `blog` and other optional members are left out of the JSON (`condenser_api.cpp:340-375`); database_api `find_accounts` returns api_account_object
 
 ### Version and Config (3)
 
@@ -173,7 +173,7 @@ Most condenser_api methods map 1:1 to database_api equivalents with legacy seria
 
 | Method | Parameters | Returns | Notes |
 |--------|-----------|---------|-------|
-| get_dynamic_global_properties | (none) | extended_dynamic_global_properties | Head block, supplies, rates; 42 keys since 1.28.8 (44 at 1.28.7; the same two reward-fund fields removed, `condenser_api.hpp:1062-1075`) |
+| get_dynamic_global_properties | (none) | extended_dynamic_global_properties | Head block, supplies, rates; 42 keys since 1.28.8 (44 at 1.28.7; the same two reward-fund fields removed, `condenser_api.hpp:1046-1059`) |
 | get_chain_properties | (none) | api_chain_properties | Median witness props |
 | get_current_median_history_price | (none) | legacy_price | HBD/HIVE price feed |
 | get_feed_history | (none) | api_feed_history_object | Price history with min/max/median |
@@ -233,7 +233,7 @@ Most condenser_api methods map 1:1 to database_api equivalents with legacy seria
 | Method | Parameters | Returns | Notes |
 |--------|-----------|---------|-------|
 | get_block_header | (block_num) | block_header? | Legacy serialization |
-| get_block | (block_num) | legacy_signed_block? | Legacy format |
+| get_block | (block_num) | legacy_signed_block? | Legacy format; since 1.28.10 `extensions` can also hold a `state_stamp` (`condenser_api_legacy_objects.hpp:12-17`), the header extension of the HF29 switch `STAMP_BLOCK_EXTENSION` (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)) |
 | get_ops_in_block | (block_num, only_virtual?) | api_operation_object[] | |
 | get_account_history | (account, from: uint64, limit, op_filter_low?, op_filter_high?) | map | Bitmask operation filtering |
 | is_known_transaction | (txid) | bool | |
@@ -271,12 +271,14 @@ Most condenser_api methods map 1:1 to database_api equivalents with legacy seria
 | get_market_history | (bucket_secs, start_time, end_time) | bucket_object[] |
 | get_market_history_buckets | (none) | uint32[] |
 
+Since 1.28.10 `get_trade_history` and `get_market_history` fail with -32003 when `start_time` is later than `end_time`, and `get_market_history` also when `bucket_secs` is not one of the sizes `get_market_history_buckets` returns; both delegate to market_history_api (`market_history_api.cpp:133`, `:167-170`).
+
 ### Broadcast (2)
 
 | Method | Parameters | Returns | Notes |
 |--------|-----------|---------|-------|
 | broadcast_transaction | (trx) | void | Async: returns after mempool acceptance |
-| broadcast_transaction_synchronous | (trx) | {id, block_num, trx_num, rc_cost, expired} | Blocks until included or expired |
+| broadcast_transaction_synchronous | (trx) | {id, block_num, trx_num, rc_cost, expired} | Waits until a block includes the transaction or passes its expiration (`expired: true`); `rc_cost` left out when the cost is unknown; a call for a transaction id that another call (condenser_api or wallet_bridge_api) waits for fails "Transaction is a duplicate"; once the chain plugin has finished write processing (shutdown, `--stop-at-block`), a waiting call returns a result that arrived meanwhile or fails with -32000 (`network_broadcast_api.cpp:78-166`, `condenser_api.cpp:850-852`) |
 
 ---
 
@@ -323,9 +325,11 @@ rc_account_api_object: `{account, rc_manabar: {current_mana, last_update_time}, 
 
 ### network_broadcast_api (1 method)
 - `broadcast_transaction` -- validate, accept to mempool, broadcast to peers
+- the plugin also implements `broadcast_transaction_synchronous` of condenser_api and wallet_bridge_api, which is not one of its JSON-RPC methods; one registry of waiting calls serves both APIs (`network_broadcast_api.hpp:61-73`; Part 10, section network_broadcast_api)
 
 ### market_history_api (7 methods)
 - `get_ticker`, `get_volume`, `get_order_book`, `get_trade_history`, `get_recent_trades`, `get_market_history`, `get_market_history_buckets`
+- since 1.28.10 `get_trade_history` and `get_market_history` assert `start <= end`, and `get_market_history` a `bucket_seconds` among the tracked sizes that `get_market_history_buckets` returns; a failed assert is JSON-RPC -32003 (`market_history_api.cpp:133`, `:167-170`, `:186-191`)
 
 ### wallet_bridge_api (35 methods)
 Convenience wrapper for wallet apps. Aggregates database_api, block_api, account_history_api, rc_api, market_history_api, account_by_key_api, network_broadcast_api. Simplified return types. Includes both sync and async broadcast.
@@ -336,7 +340,7 @@ Methods: `get_version`, `get_witness_schedule`, `get_current_median_history_pric
 - `get_account_reputations` -- paginated reputation scores
 
 ### rewards_api (1 method)
-- `simulate_curve_payouts` -- declared to simulate payouts under different reward curves, but a stub at 1.28.7 and 1.28.8: it always fails with `FC_ASSERT( false, "Not supported" )` (`rewards_api.cpp:23-26`), i.e. JSON-RPC -32003
+- `simulate_curve_payouts` -- declared to simulate payouts under different reward curves, but a stub at 1.28.8 and 1.28.11: it always fails with `FC_ASSERT( false, "Not supported" )` (`rewards_api.cpp:23-26`), i.e. JSON-RPC -32003
 
 ### transaction_status_api (1 method)
 - `find_transaction` -- transaction lifecycle status: unknown, within_mempool, within_reversible_block, within_irreversible_block, expired_reversible, expired_irreversible, too_old
@@ -371,10 +375,10 @@ Methods: `get_version`, `get_witness_schedule`, `get_current_median_history_pric
 
 2. **Dual serialization** -- Broadcast methods accept both legacy and HF26 transaction formats (tries HF26 first, falls back to legacy).
 
-3. **Operation filtering** -- `get_account_history` uses two uint64 bitmasks (low + high) where each bit = one operation type ID. Set bit = include that type.
+3. **Operation filtering** -- `get_account_history` uses two uint64 bitmasks (low + high) where each bit = one operation type ID. Set bit = include that type. Since 1.28.10 bit 37 of the low mask (0x0000002000000000) is `delegate_rc_operation` (`account_history_api.hpp:140`); account history of a 1.28.10 or later node also records each effective RC delegation sent as `"rc"` custom_json (since HF26) as a `delegate_rc_operation`, so the bit selects records on mainnet before HF29 (Part 10, section account_history_api).
 
 4. **Pagination** -- database_api `list_*` methods use cursor-based pagination with `{start, limit, order}`. Max limit is 1000. condenser_api limits vary per method.
 
-5. **Optional plugins** -- a condenser_api method whose soft-dependency plugin (market_history, reputation, rc, account_history, block, ...) is not enabled throws `FC_ASSERT("X_plugin not enabled.")`, surfaced as JSON-RPC error -32003, so "plugin missing" is distinguishable from "no data" (empty result). The only silent degradations are account enrichments: the reputation field inside `get_accounts` (`condenser_api.cpp:379`), and the account `json_metadata` / `posting_json_metadata`, which stay empty without the `metadata` plugin (`database_api_objects_constructors.cpp:264-268`). Unknown api/method names come back as -32002 (via `find_api_method`), not the nominal -32601.
+5. **Optional plugins** -- a condenser_api method whose soft-dependency plugin (market_history, reputation, rc, account_history, block, ...) is not enabled throws `FC_ASSERT("X_plugin not enabled.")`, surfaced as JSON-RPC error -32003, so "plugin missing" is distinguishable from "no data" (empty result). The only silent degradations are account enrichments: the reputation field inside `get_accounts` (`condenser_api.cpp:361`), and the account `json_metadata` / `posting_json_metadata`, which stay empty without the `metadata` plugin (`database_api_objects_constructors.cpp:264-268`). Unknown api/method names come back as -32002 (via `find_api_method`), not the nominal -32601.
 
 6. **wallet_bridge_api shortcuts** -- Some methods (`get_account`, `list_accounts`, `get_open_orders`, `get_reward_fund`) bypass database_api and query the chain DB directly.

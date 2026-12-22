@@ -207,10 +207,10 @@ The default `chainId` `beeab0de0000000000000000000000000000000000000000000000000
 (`base.ts:10`) is the **Hive mainnet chain id**, and it is the **literal** 32-byte
 value - not a hash. hive-core defines `HIVE_CHAIN_ID =
 fc::sha256("beeab0de00...00")` (hive-core
-`libraries/protocol/include/hive/protocol/config.hpp:142`) using the fc::sha256 **hex
+`libraries/protocol/include/hive/protocol/config.hpp:141`) using the fc::sha256 **hex
 constructor**, which fills the 32-byte digest buffer directly from the hex string. So
 the id is exactly `beeab0de00..00`. Testnet, by contrast, is a genuine digest:
-`fc::sha256::hash("testnet")` (`config.hpp:69`). Pass a non-default `chainId` for
+`fc::sha256::hash("testnet")` (`config.hpp:72`). Pass a non-default `chainId` for
 testnet/mirrornet.
 
 > **KB note (verified during review):** `reference/constants.md:248` currently lists
@@ -350,7 +350,7 @@ chain = create_hive_chain(WaxChainOptions(endpoint_url=...))
 | TS WaxBaseApi class | `ts/wasm/lib/detailed/base_api.ts:40` |
 | C++ foundation exposed to TS | `ts/wasm/lib/detailed/base_api.ts:51` (`new wax.protocol_foundation()`) |
 | TS HiveChainApi class + JSON-RPC/REST callers | `ts/wasm/lib/detailed/chain_api.ts:36`, `:29-46`, `:63` |
-| Mainnet chain id (ground truth) | hive-core `libraries/protocol/include/hive/protocol/config.hpp:142` (literal), `:69` (testnet hash) |
+| Mainnet chain id (ground truth) | hive-core `libraries/protocol/include/hive/protocol/config.hpp:141` (literal), `:72` (testnet hash) |
 | TS WasmManager + error translation | `ts/wasm/lib/detailed/util/wasm_errors.ts:17`, `:27-99` |
 | TS signer packages | `ts/packages/signers-{beekeeper,external,keychain,metamask,peakvault}` |
 | Python public API + load fixups | `python/wax/wax/__init__.py:12-209` |

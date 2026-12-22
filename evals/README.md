@@ -8,7 +8,7 @@ difference is the KB's measured value, and every miss is a work item for the KB.
 
 | File | Items | Anchor |
 |------|-------|--------|
-| [hive-core.json](hive-core.json) | 27 protocol questions | hived `1.28.8` |
+| [hive-core.json](hive-core.json) | 27 protocol questions | hived `1.28.11` |
 | [wax.json](wax.json) | 17 client-library questions (7 held-out) | wax `2.0.2` |
 | [haf.json](haf.json) | 16 indexing-framework questions (8 held-out) | HAF `1.28.6` |
 | [hivemind.json](hivemind.json) | 10 social-API questions | hivemind `1.28.6` |
@@ -19,7 +19,7 @@ difference is the KB's measured value, and every miss is a work item for the KB.
 ```json
 {
   "topic": "hive-core",
-  "anchor": {"version": "1.28.8", "sha": "274384a8adddf54b69965a7fd43d8eb0ddda7701"},
+  "anchor": {"version": "1.28.11", "sha": "523aafd5cd153c2a078a49df757f2387a2cad404"},
   "items": [
     {
       "id": "HC-E001",

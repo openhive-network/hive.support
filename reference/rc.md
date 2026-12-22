@@ -1,6 +1,6 @@
 # Hive Resource Credits (RC) Reference
 
-Source: hive-core release 1.28.8. RC is non-consensus until HF29 (defined in 1.28.8 code, inactive on mainnet): a node enforces it for new transactions, for its re-applied pending transactions and while it produces a block, not when it applies or replays a block (Part 08, section Non-Consensus Status).
+Source: hive-core release 1.28.11 (`523aafd5cd`). RC is non-consensus until HF29 (defined since 1.28.8, inactive on mainnet): a node enforces it for new transactions, for its re-applied pending transactions and while it produces a block, not when it applies or replays a block (Part 08, section Non-Consensus Status).
 
 ---
 
@@ -11,7 +11,7 @@ Every Hive account has a regenerating RC mana bar. Transactions consume RC propo
 - **Max RC** = effective VESTS - delegated_rc + rc_adjustment + received_rc
 - **Effective VESTS** = own VESTS + received VEST delegations - delegated VESTS, minus the next power-down installment while a power-down is active
 - **RC payer** = decided by the first operation that yields a payer (operations yielding none are skipped, `resource_user.cpp:54-65`): `witness_set_properties` -> its `owner`, `recover_account` -> `account_to_recover`, `witness_block_approve` -> its `witness`, any other operation -> the first account of its required active, else owner, else posting authorities (`resource_user.cpp:17-46`)
-- Non-consensus until HF29: when the payer lacks RC, a new transaction (API or P2P) is rejected, a re-applied pending transaction is dropped and a transaction the node tries to put into a block it produces is skipped; a block being applied (from P2P or sync, or the node's own produced block) or replayed is accepted, the shortfall logged from HF26. HF29 (defined in 1.28.8 code, inactive on mainnet): the RC payer and balance checks assert in every mode, which makes RC part of consensus (Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet); Part 08, section Non-Consensus Status)
+- Non-consensus until HF29: when the payer lacks RC, a new transaction (API or P2P) is rejected, a re-applied pending transaction is dropped and a transaction the node tries to put into a block it produces is skipped; a block being applied (from P2P or sync, or the node's own produced block) or replayed is accepted, the shortfall logged from HF26. HF29 (defined since 1.28.8, inactive on mainnet): the RC payer and balance checks assert in every mode, which makes RC part of consensus (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet); Part 08, section Non-Consensus Status). Since 1.28.10 the digest of each closed RC stats stamp (a rolling SHA-256 of the payer's RC mana after each transaction of an applied or replayed block, `rc_objects.cpp:32`, `rc_utility.cpp:996-1005`) is published into the chain state, before HF29 too (`rc_utility.cpp:780-785`); for these stamps under HF29 (switch `STAMP_BLOCK_EXTENSION`), see Part 08, section Rolling Hash (Stamp)
 
 ---
 
@@ -64,10 +64,10 @@ For each resource type i:
 
   5. Price from rational curve:
      cost[i] = (((pool_regen_share * coeff_a) >> shift) + 1) * usage[i] / (coeff_b + max(current_pool[i], 0)) + 1
-     # only when pool_regen_share > 0; zero usage costs 0 (rc_utility.cpp:272-276, :319-321; Part 08)
+     # only when pool_regen_share > 0; zero usage costs 0 (rc_utility.cpp:326-330, :373-375; Part 08)
 
   6. Total:
-     total_cost = sum(cost[i])   # recorded as the transaction's rc_cost; the flood surcharge (below) is taken from mana on top (rc_utility.cpp:844-845, :563)
+     total_cost = sum(cost[i])   # recorded as the transaction's rc_cost; the flood surcharge (below) is taken from mana on top (rc_utility.cpp:988-989, :601, :642)
 ```
 
 Key behavior: as a resource pool drains (high demand), price increases.
@@ -103,6 +103,10 @@ Broadcast as `custom_json` with id `"rc"`, requires **posting authority**: `requ
 }]
 ```
 
+HF29 switch `DELEGATE_RC_OPERATION`, since 1.28.10 (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): operation 37 is `delegate_rc_operation` (`libraries/protocol/include/hive/protocol/operations.hpp:62`; before 1.28.10 that slot held the never-used `reset_account_operation` placeholder), the delegation of the `"rc"` custom_json as a regular operation, signed with the posting authority of `from` (`libraries/protocol/include/hive/protocol/hive_operations.hpp:865-874`); its evaluator rejects it before HF29 (`rc/rc_utility.cpp:163-170`). Delegation rules: Part 08.
+
+In both forms the delegation is a `delegate_rc_operation`, with the same `validate()` (`hive_operations.cpp:776-797`) and the same delegation code, `do_delegate_rc` (`rc_utility.cpp:50-144`); the custom_json form also pays the execution time of a `custom_json` on top of the delegation's usage (`resource_count.cpp:437-442`, `:548-555`). In the custom_json form a failed check fails the transaction only when the node is in control; otherwise the failed delegation leaves no delegation change and its transaction stands (`hive_evaluator.cpp:396-403`; RC accounting of the failed custom_json: Part 15, section Discrepancies and Potential Issues, item 4). With operation 37 a failed check fails the transaction in every mode (`database.cpp:2944-2948`; Part 08, section Semantics (HF26+)). Since 1.28.10 each effective custom_json delegation is also reported to plugins, account history among them, as a `delegate_rc_operation` right after its custom_json, with the same `op_in_trx` and with `from` and every delegatee as impacted accounts: a notification, not an operation of the block (`rc_utility.cpp:848-870`, `database.cpp:1011-1025`, `forward_impacted.cpp:289-296`; Part 08, section Operation under RC Delegation).
+
 | Rule | Detail |
 |------|--------|
 | Max delegatees per op | 100 |
@@ -112,7 +116,9 @@ Broadcast as `custom_json` with id `"rc"`, requires **posting authority**: `requ
 | Effect on delegator mana | Creating/increasing immediately deducts from current_mana |
 | Removing delegation | Does **not** return mana to delegator (prevents pump-and-spend attack) |
 | Receiver effect | Mana immediately adjusted by the delta |
-| Delegation overflow | If the delegator's effective VESTS fall below its `delegated_rc`, its delegations are reduced or removed in delegatee account id order; removals past the per-change limit continue in later blocks (Part 08, section Delegation Overflow) |
+| Delegation overflow | If the delegator's effective VESTS fall below its `delegated_rc`, its delegations are reduced or removed in delegatee account id order; removals past the per-change limit continue at the end of each block, the block of the change included, until done (Part 08, section Delegation Overflow) |
+
+HF29 switch `STRICT_RC_DELEGATION_RULES`, since 1.28.10 (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): the minimum RC delegation and the refusal to delegate while the account still has expired delegations awaiting removal (`rc_expired_delegation_object`, `rc/rc_objects.hpp:200-207`) apply to RC delegations in blocks as well as to new transactions (`rc/rc_utility.cpp:54-68`).
 
 ---
 
@@ -126,10 +132,12 @@ When the mempool holds more than `flood_level` blocks of pending transactions (p
 ```
 surcharge = (blocks_in_mempool - flood_level) * flood_surcharge * rc_cost / HIVE_100_PERCENT   # flood_surcharge: node option rc-flood-surcharge, default 10000
 ```
-**Exempt**: a single-operation transaction with `feed_publish`, `witness_update` or `witness_set_properties` whose payer's witness object is marked `elected` (`schedule == witness_object::elected`); the check runs only while the mempool is over the flood level (Part 08, section RC Cost Calculation, Step 7; Part 15, Key Discovery 8).
+**Exempt**: a single-operation transaction with `feed_publish`, `witness_update` or `witness_set_properties` whose payer's witness object is marked `elected` (`schedule == witness_object::elected`); for the surcharge, the check runs only while the mempool is over the flood level (Part 08, section RC Cost Calculation, Step 7; Part 15, Key Discovery 8).
+
+**Relay hold** (node policy, not consensus): since 1.28.10 the node also uses the flood level and the same privilege test to decide whether a transaction received from a P2P peer is relayed at once or held in pending (`rc_utility.cpp:649-661`, `database.cpp:698-710`; node option `rc-flood-relay-percent`, default 75, `chain_plugin.cpp:1895-1898`; Part 06, section Pending Transaction Reapplication).
 
 ### Witness Exemption
-Only the single-operation transactions above are exempt: a witness operation bundled with any other operation pays the surcharge. A node that accepts such an exempt transaction as new puts it at the front of its popped-transaction list (`database.cpp:647-653`), which is re-applied before the other pending transactions when the pending list is rebuilt (`db_with.hpp:199-210`; Part 15, Key Discovery 8).
+Only the single-operation transactions above are exempt: a witness operation bundled with any other operation pays the surcharge. A node that accepts such an exempt transaction as new puts it at the front of its popped-transaction list (`database.cpp:849-854`), which is re-applied before the other pending transactions when the pending list is rebuilt (`db_with.hpp:222-230`; Part 15, Key Discovery 8).
 
 ### New Account RC Adjustment
 Accounts created since HF20 receive a permanent `rc_adjustment`: the account creation fee in force when the account is created, converted to VESTS at that moment (for a claimed account the fee at `create_claimed_account`, not the fee paid for the claim), giving them immediate RC capacity. Accounts that existed at HF20 received a fixed adjustment of ~2020.75 VESTS.

@@ -23,7 +23,7 @@ Need to look something up? Go to `reference/`:
 | Resource Credits: cost calculation, mana, delegation | `reference/rc.md` |
 | Hardfork history: what changed when | `reference/hardforks.md` |
 
-The table above is the **protocol** layer (hive-core release `1.28.8`).
+The table above is the **protocol** layer (hive-core release `1.28.11`). Version labels: see Key Facts.
 
 **Doing a task** ("build and broadcast a transfer", "display an asset", "build a HAF app",
 "debug a rejected transaction")? Start at `reference/tasks.md`: it gives the ordered reading
@@ -60,7 +60,8 @@ operation semantics (`reference/hivemind/operations.md`), API methods
 - 3-second blocks, 21 witnesses, DPoS consensus
 - 50 regular + 43 virtual = 93 operations
 - 3 native assets: HIVE (3 dec), HBD (3 dec), VESTS (6 dec)
-- 28 hardforks active on mainnet, HF28 the latest; HF29 is defined in 1.28.8 code, inactive on mainnet (`reference/hardforks.md`)
+- 28 hardforks active on mainnet, HF28 the latest; HF29 is defined in code since 1.28.8 (eleven switches since 1.28.10), inactive on mainnet (`reference/hardforks.md`)
+- Version labels: "since 1.28.10" = absent at the 1.28.8 release, present at 1.28.10 and at the 1.28.11 anchor; there is no 1.28.9 release, only the deployed release candidate 1.28.9-rc2, which may already have some of these changes. A 1.28.11 mainnet build still reports version 1.28.10 (`HIVE_BLOCKCHAIN_VERSION`)
 - RC is non-consensus until HF29: enforced for new and re-applied pending transactions and while producing a block, not when applying or replaying blocks (`research/hive-core/findings/08-resource-credits.md`, section Non-Consensus Status)
 - Legacy wire format: HIVE="STEEM", HBD="SBD", prefix="STM"
 - No per-client API rate limiting in hived
@@ -156,7 +157,7 @@ either applied or answered. Do not edit `reference/` or `research/` files direct
 ## Research Coverage
 
 ### hive-core (Complete)
-10-part source-level analysis of hived, completed 2026-04-04, plus 7 zoom parts. Anchored to hived `1.28.8` (`274384a8a`).
+10-part source-level analysis of hived, completed 2026-04-04, plus 7 zoom parts. Anchored to hived `1.28.11` (`523aafd5c`).
 
 | Part | Focus |
 |------|-------|
@@ -193,8 +194,8 @@ protocol semantics rather than re-deriving them.
 7-part source-level analysis of the Hive Application Framework, completed 2026-06-24.
 Anchored to HAF `1.28.6` (`222c848355`), whose embedded protocol layer is hive-core `1.28.6`
 (`10ac0ce94`), an earlier hive-core KB anchor; the hive-core KB moved to `1.28.7` (a maintenance release
-that left HAF's embedded protocol unchanged) and then to `1.28.8`, which changes the protocol layer (for example, it
-defines HF29). Documents HAF's own surface (SQL indexing + the app framework).
+that left HAF's embedded protocol unchanged), then to `1.28.8`, and to `1.28.11` (through 1.28.10), which change the protocol layer (for example, they
+define HF29). Documents HAF's own surface (SQL indexing + the app framework).
 
 | Part | Focus |
 |------|-------|
@@ -230,4 +231,4 @@ mechanics are cross-referenced, not re-derived.
 ## Source
 
 - **Repository:** [hive/hive](https://gitlab.syncad.com/hive/hive) on GitLab
-- **Version:** release `1.28.8` (`274384a8a`)
+- **Version:** release `1.28.11` (`523aafd5c`)

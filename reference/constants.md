@@ -1,6 +1,6 @@
 # Hive Configuration Constants Reference
 
-Source: hive-core release 1.28.8. Constants from `libraries/protocol/include/hive/protocol/config.hpp` unless noted.
+Source: hive-core release 1.28.11 (`523aafd5cd`). Constants from `libraries/protocol/include/hive/protocol/config.hpp` unless noted.
 
 Percentage values use basis-point encoding: `HIVE_100_PERCENT = 10,000`, `HIVE_1_PERCENT = 100`, `HIVE_1_BASIS_POINT = 1`.
 
@@ -17,7 +17,7 @@ Percentage values use basis-point encoding: `HIVE_100_PERCENT = 10,000`, `HIVE_1
 | `HIVE_ONE_DAY_SECONDS` | 86,400 | |
 | `HIVE_SECONDS_PER_YEAR` | 31,536,000 | |
 | `HIVE_MAX_TIME_UNTIL_EXPIRATION` | 3,600 s | Runtime expiration cap (1 hr); before HF28 also the hard limit on the `expiration` field |
-| `HIVE_MAX_TIME_UNTIL_SIGNATURE_EXPIRATION` | 86,400 s | HF28+: max offset of the `expiration` field (1 day); the node still treats the tx as expired 1 hr after first validation (`database.cpp:2550-2562`) |
+| `HIVE_MAX_TIME_UNTIL_SIGNATURE_EXPIRATION` | 86,400 s | HF28+: max offset of the `expiration` field (1 day); the node still treats the tx as expired 1 hr after first validation (`database.cpp:2792-2804`) |
 | `HIVE_CASHOUT_WINDOW_SECONDS` | 604,800 s | Post payout window (7 days) |
 | `HIVE_CASHOUT_WINDOW_SECONDS_PRE_HF12` | 86,400 s | 1 day |
 | `HIVE_CASHOUT_WINDOW_SECONDS_PRE_HF17` | 43,200 s | 12 hours |
@@ -41,18 +41,18 @@ Percentage values use basis-point encoding: `HIVE_100_PERCENT = 10,000`, `HIVE_1
 |----------|-------|-------------|
 | `HIVE_MAX_BLOCK_SIZE` | 2,097,152 B | 2 MB hard maximum |
 | `HIVE_MIN_BLOCK_SIZE_LIMIT` | 65,536 B | = MAX_TRANSACTION_SIZE; floor of the witness-voted `maximum_block_size` |
-| `HIVE_MIN_BLOCK_SIZE` | 115 B | A smaller block is only logged, not rejected (`database.cpp:2288-2289`) |
+| `HIVE_MIN_BLOCK_SIZE` | 115 B | A smaller block is only logged, not rejected (`database.cpp:2530-2531`) |
 | `HIVE_MAX_TRANSACTION_SIZE` | 65,536 B | 64 KB; not checked against transactions (the push path limits one to the voted `maximum_block_size` minus 256 bytes); only defines `HIVE_MIN_BLOCK_SIZE_LIMIT` (Part 02, section Transaction-Level Constraints) |
 | `HIVE_MIN_TRANSACTION_SIZE_LIMIT` | 1,024 B | 1 KB; not used by chain code (reported by `get_config`) |
 | `HIVE_MAX_MEMO_SIZE` | 2,048 | Bytes (a memo holds at most 2,047) |
 | `HIVE_MAX_PERMLINK_LENGTH` | 256 | Bytes (a permlink holds at most 255) |
 | `HIVE_MAX_WITNESS_URL_LENGTH` | 2,048 | Bytes (a witness URL holds at most 2,048) |
-| `HIVE_MAX_URL_LENGTH` | 127 | Not used by chain code (reported by `get_config`); witness URLs are checked against `HIVE_MAX_WITNESS_URL_LENGTH` (`hive_operations.cpp:280`, `:370`) |
+| `HIVE_MAX_URL_LENGTH` | 127 | Not used by chain code (reported by `get_config`); witness URLs are checked against `HIVE_MAX_WITNESS_URL_LENGTH` (`hive_operations.cpp:282`, `:372`) |
 | `HIVE_MAX_SHARE_SUPPLY` | 10^15 | Max total HIVE supply |
 | `HIVE_MAX_SATOSHIS` | 2^62 - 1 | Max single asset field |
 | `HIVE_BLOCKCHAIN_PRECISION` | 1,000 | 10^3 (HIVE/HBD precision) |
-| `HIVE_BLOCK_GENERATION_POSTPONED_TX_LIMIT` | 5 | Block production stops taking pending txs once more than 5 did not fit (node policy, `block_producer.cpp:164-165`) |
-| `HIVE_PENDING_TRANSACTION_EXECUTION_LIMIT` | 200 ms | Time budget for re-applying pending txs after a block; the rest are kept unapplied up to the mempool size limit (node policy, `db_with.hpp:109-110`) |
+| `HIVE_BLOCK_GENERATION_POSTPONED_TX_LIMIT` | 5 | Block production stops taking pending txs once more than 5 did not fit (node policy, `block_producer.cpp:181-182`) |
+| `HIVE_PENDING_TRANSACTION_EXECUTION_LIMIT` | 200 ms | Time budget for re-applying pending txs after a block; the rest are kept unapplied up to the mempool size limit (node policy, `database.hpp:755-759`, `db_with.hpp:128-129`) |
 | `HIVE_MAX_UNDO_HISTORY` | 10,000 | Head - LIB must stay below it, else the block being applied fails (Part 06, section Undo History and Reorg Depth Limits) |
 
 ## Witness / DPoS
@@ -146,6 +146,7 @@ Percentage values use basis-point encoding: `HIVE_100_PERCENT = 10,000`, `HIVE_1
 | `HIVE_PROPOSAL_FEE_INCREASE_DAYS` | 60 | Days before fee increases |
 | `HIVE_PROPOSAL_FEE_INCREASE_AMOUNT` | 1,000 | Since HF24: +1 HBD per whole day of proposal duration beyond the first 60 days |
 | `HIVE_PROPOSAL_CONVERSION_RATE` | 5 | 0.05% (5 basis points) |
+| `HIVE_PROPOSAL_MAX_DAILY_PAY` | 292,471,208,677 | Since 1.28.10: 292,471,208.677 HBD (`protocol/config.hpp:471`); its use: HF29 switch `FIX_DHF_DAILY_PAY_OVERFLOW` (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)) |
 | `HIVE_PROPOSAL_MAINTENANCE_PERIOD` | 3,600 s | Process proposals hourly |
 | `HIVE_PROPOSAL_MAINTENANCE_CLEANUP` | 86,400 s | 1 day |
 | `HIVE_DAILY_PROPOSAL_MAINTENANCE_PERIOD` | 86,400 s | 1 day |
@@ -200,7 +201,7 @@ Percentage values use basis-point encoding: `HIVE_100_PERCENT = 10,000`, `HIVE_1
 | Constant | Value | Description |
 |----------|-------|-------------|
 | `HIVE_ADDRESS_PREFIX` | `"STM"` | Public key prefix (kept from Steem) |
-| `HIVE_NUM_HARDFORKS` | 28 | Hardforks a build registers: 28 on mainnet builds; 29 on testnet and mirrornet builds since 1.28.8 (HF29 defined in 1.28.8 code, inactive on mainnet; Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet)) |
+| `HIVE_NUM_HARDFORKS` | 28 | Hardforks a build registers: 28 on mainnet builds; 29 on testnet and mirrornet builds since 1.28.8 (HF29 defined since 1.28.8, inactive on mainnet; Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)) |
 | `HIVE_MAX_COMMENT_DEPTH` | 65,535 | Consensus limit since HF17 |
 | `HIVE_MAX_COMMENT_DEPTH_PRE_HF17` | 6 | Very shallow |
 | `HIVE_SOFT_MAX_COMMENT_DEPTH` | 255 | Applied only when the node is in control (new transactions, blocks it produces); node policy |
@@ -243,5 +244,6 @@ Source: the `IS_TEST_NET` branch of `protocol/config.hpp` and the defaults in `t
 | `HIVE_INIT_SUPPLY` | 0 | 243,000,000,000 | 243M HIVE |
 | `HIVE_HBD_INIT_SUPPLY` | 0 | 7,000,000,000 | 7M HBD |
 | `HIVE_GLOBAL_REMOVE_THRESHOLD` | 200 | 20 | |
+| Price-feed deviation limit (not a `protocol/config.hpp` constant) | 100 | 0 = off (default; `alternate-chain-spec` key `max_feed_deviation_from_median`) | Since 1.28.10. Node policy: when the node is in control (new transactions, blocks it produces), it refuses a price feed more than this many times above or below the market median of the feed history (`hive_evaluator.cpp:36-57`, `testnet_blockchain_configuration.hpp:48-50`, `chain_plugin.cpp:2164-2168`; Part 04, section feed_publish_evaluator) |
 | Symbol names | HIVE/HBD | TESTS/TBD | |
 | Chain ID | `beeab0de00...00` (literal hex) | `18dcf0a285365fc58b71f18b3d3fec954aa0c141c44e4e5cb4cf777b9eab274e` | Mainnet id is the literal value via the `fc::sha256` hex ctor (`protocol/config.hpp:141`), **not** a hash; testnet's is `fc::sha256::hash("testnet")` (`protocol/config.hpp:72`), which hashes the fc-packed string (length byte 0x07, then `testnet`; fc `include/fc/io/raw.hpp:210`), not plain SHA-256 of `testnet` |

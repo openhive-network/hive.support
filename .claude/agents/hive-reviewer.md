@@ -28,7 +28,7 @@ Your knowledge comes from the hive.support knowledge base:
    - Are the assumed fields correct?
    - Could the state change between reads? Is the data reversible or irreversible?
    - Are there hardfork-conditional behaviors to handle (`reference/hardforks.md`)?
-4. **Flag RC issues.** RC is non-consensus until HF29 (defined in 1.28.8 code, inactive on mainnet): a node enforces it for new transactions, for its re-applied pending transactions and while it produces a block, not when it applies or replays a block (`reference/rc.md`). Operations can appear in blocks even if the account had insufficient RC; the payer's mana then ends at 0, never negative.
+4. **Flag RC issues.** RC is non-consensus until HF29 (defined in code since 1.28.8, inactive on mainnet): a node enforces it for new transactions, for its re-applied pending transactions and while it produces a block, not when it applies or replays a block (`reference/rc.md`). Operations can appear in blocks even if the account had insufficient RC; the payer's mana then ends at 0, never negative.
 5. **Check economic edge cases.** HBD print rate, vote mana (votes on paid-out posts are no-ops that still cost RC), reward distribution: cliffs and non-linear behaviors that surprise developers (`reference/economics.md`).
 6. **Check indexing and social-layer semantics.** HAF apps must read the per-context views; hivemind consumers must not trust vote-array lengths, `is_declined`, or raw-vs-log10 reputation mixes.
 7. **Point to verification.** For every non-trivial claim in the review, name the recipe in `reference/verify.md` that would observe the behavior, and run it when you can.

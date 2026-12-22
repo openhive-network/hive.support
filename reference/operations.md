@@ -1,6 +1,6 @@
 # Hive Operations Reference
 
-Source: hive-core release 1.28.8. 50 regular operations (IDs 0-49) + 43 virtual operations (IDs 50-92).
+Source: hive-core release 1.28.11 (`523aafd5cd`). 50 regular operations (IDs 0-49) + 43 virtual operations (IDs 50-92).
 
 ---
 
@@ -45,7 +45,7 @@ Source: hive-core release 1.28.8. 50 regular operations (IDs 0-49) + 43 virtual 
 | 34 | cancel_transfer_from_savings | Transfer | active | active |
 | 35 | custom_binary | Custom | multi-level | disabled |
 | 36 | decline_voting_rights | Governance | owner | active |
-| 37 | reset_account | -- | -- | disabled (never implemented) |
+| 37 | delegate_rc | RC | posting | rejected before HF29 (HF29 inactive on mainnet) |
 | 38 | set_reset_account | -- | -- | disabled (never implemented) |
 | 39 | claim_reward_balance | Transfer | posting | active |
 | 40 | delegate_vesting_shares | Vesting | active | active |
@@ -67,7 +67,7 @@ Source: hive-core release 1.28.8. 50 regular operations (IDs 0-49) + 43 virtual 
 - **pow2_operation (30)**: Mining disabled at HF17.
 - **witness_block_approve_operation (16)**: Never included in a block, its evaluator always rejects. Since HF26 it travels only as a stand-alone fast-confirmation transaction that the node handles out of band (Part 04, section Out-of-Band Operation Handling).
 - **custom_binary_operation (35)**: Evaluator always rejects. Dead code.
-- **reset_account_operation (37)**: validate() always fails. Never implemented placeholder.
+- **delegate_rc_operation (37)**: Since 1.28.10 (before 1.28.10 that slot held the never-used `reset_account_operation` placeholder). `validate()` accepts a well-formed one; its evaluator rejects it before HF29, which is inactive on mainnet, so RC delegation goes through custom_json id "rc". Plugins such as account history nevertheless receive operation 37 entries: since 1.28.10 each effective "rc" delegation is reported as one (delegate_rc_operation (ID: 37) below, Notes).
 - **set_reset_account_operation (38)**: validate() always fails. Never implemented placeholder.
 - **account_create_with_delegation_operation (41)**: Deprecated at HF20. Evaluator rejects.
 
@@ -158,7 +158,7 @@ Source: hive-core release 1.28.8. 50 regular operations (IDs 0-49) + 43 virtual 
 **Authority**: active (from)
 **Fields**: from (account), to (account), amount (asset), memo (string), recurrence (uint16 hours), executions (uint16), extensions (pair_id)
 **Validation**: from != to; HIVE or HBD; amount >= 0 (0 = cancel); recurrence >= 24 hours; executions >= 1 since 1.28.8 (>= 2 at 1.28.7); memo <= 2047 bytes, UTF-8
-**Evaluator**: Creates/updates/deletes scheduled recurring transfer. Sufficient balance required for first execution. Max open transfers per account limited. pair_id extension allows multiple recurrent transfers between same accounts. Executions minimum, HF29 switch `ALLOW_MODIFY_LAST_RECURRENT_TRANSFER` (defined in 1.28.8 code, inactive on mainnet): a recurrent transfer may be modified or deleted with `executions == 1`; before HF29 the evaluator requires at least 2 on every path, and creation always does (Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet)).
+**Evaluator**: Creates/updates/deletes scheduled recurring transfer. Sufficient balance required for first execution. Max open transfers per account limited. pair_id extension allows multiple recurrent transfers between same accounts. Executions minimum, HF29 switch `ALLOW_MODIFY_LAST_RECURRENT_TRANSFER` (defined in code since 1.28.8, inactive on mainnet): a recurrent transfer may be modified or deleted with `executions == 1`; before HF29 the evaluator requires at least 2 on every path, and creation always does (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)).
 **Virtual ops**: fill_recurrent_transfer_operation (each execution); failed_recurrent_transfer_operation (insufficient funds)
 **Notes**: HF25+. Auto-deleted after HIVE_MAX_CONSECUTIVE_RECURRENT_TRANSFER_FAILURES consecutive failures.
 
@@ -179,7 +179,7 @@ Source: hive-core release 1.28.8. 50 regular operations (IDs 0-49) + 43 virtual 
 **Evaluator**: Updates account authorities and metadata. Owner changes rate-limited (HF11+): once per hour (HF26+: twice per hour). Creates owner_authority_history_object on owner change.
 
 ### account_update2_operation (ID: 43)
-**Authority**: owner if owner set; active if active/posting/memo_key/json_metadata set; posting if only posting_json_metadata set
+**Authority**: owner if owner set; active if active/posting/memo_key/json_metadata set; posting when none of owner, active, posting, memo_key and json_metadata is set, so also for an update with only posting_json_metadata or with nothing at all, which validate() does not reject (`hive_operations.hpp:94-95`, `hive_operations.cpp:107-123`; Part 02, section Account Operations)
 **Fields**: account (account), owner/active/posting (optional authorities), memo_key (optional public_key), json_metadata (json), posting_json_metadata (json), extensions
 **Evaluator**: Same as account_update but memo_key is optional and adds posting_json_metadata field. Three-tier authority model.
 **Notes**: HF21+. The only operation allowing profile metadata updates with just posting authority.
@@ -201,7 +201,7 @@ Source: hive-core release 1.28.8. 50 regular operations (IDs 0-49) + 43 virtual 
 ### request_account_recovery_operation (ID: 24)
 **Authority**: active (recovery_account)
 **Fields**: recovery_account (account), account_to_recover (account), new_owner_authority (authority), extensions
-**Evaluator**: Creates recovery request valid for HIVE_ACCOUNT_RECOVERY_REQUEST_EXPIRATION_PERIOD (24h). Recovery account must be the target's configured recovery partner (default: top-voted witness). weight_threshold == 0 cancels. Authority size: HF29 switch `FIX_ENFORCEMENT_OF_AUTHORITY_SIZE_ON_RECOVERY_REQUEST` (defined in 1.28.8 code, inactive on mainnet; Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet); Part 16, Key Discovery 3; Part 11, Key Discovery 5).
+**Evaluator**: Creates recovery request valid for HIVE_ACCOUNT_RECOVERY_REQUEST_EXPIRATION_PERIOD (24h). Recovery account must be the target's configured recovery partner (default: top-voted witness). weight_threshold == 0 cancels. Authority size: HF29 switch `FIX_ENFORCEMENT_OF_AUTHORITY_SIZE_ON_RECOVERY_REQUEST` (defined in code since 1.28.8, inactive on mainnet; Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet); Part 16, Key Discovery 3; Part 11, Key Discovery 5).
 
 ### recover_account_operation (ID: 25)
 **Authority**: must satisfy BOTH new_owner_authority AND recent_owner_authority
@@ -224,7 +224,7 @@ Source: hive-core release 1.28.8. 50 regular operations (IDs 0-49) + 43 virtual 
 **Authority**: active (publisher)
 **Fields**: publisher (account), exchange_rate (price)
 **Validation**: Must be HIVE/HBD pair; both sides > 0
-**Evaluator**: Updates witness's published price feed. HF20+: must be HBD base / HIVE quote. Median computation happens in update_median_feed() at end-of-block.
+**Evaluator**: Updates witness's published price feed. HF20+: must be HBD base / HIVE quote. Since 1.28.10 a node in control (a new transaction from API or P2P, or a block it produces) refuses a feed more than 100 times above or below the market median of the feed history (`market_median_history`) in builds without `IS_TEST_NET` (testnet builds: `alternate-chain-spec` key `max_feed_deviation_from_median`, 0 = off by default); node policy, not a rule for blocks of other producers (`hive_evaluator.cpp:36-57`, `:642`; Part 04, section feed_publish_evaluator). Median computation happens in update_median_feed() at end-of-block.
 
 ### witness_update_operation (ID: 11)
 **Authority**: active (owner)
@@ -236,9 +236,9 @@ Source: hive-core release 1.28.8. 50 regular operations (IDs 0-49) + 43 virtual 
 **Authority**: custom -- signed by witness signing key (from props["key"])
 **Fields**: owner (account), props (flat_map<string, bytes>), extensions
 **Validation**: props["key"] required; individual property values validated if present
-**Evaluator**: Selective property update. Properties: key, new_signing_key, account_creation_fee, maximum_block_size, hbd_interest_rate, hbd_exchange_rate, url, account_subsidy_budget, account_subsidy_decay. Accepts legacy "sbd_" prefixed names (looked up first; before HF24 the evaluator reads only those). `key` must equal the witness's current signing key (`hive_evaluator.cpp:128-133`), so a witness whose signing key is the null key cannot use this operation (no signature exists for the null key); `witness_update` (active authority) sets a new key. Unknown keys are ignored by `validate()` and the evaluator: a misspelled key gives a valid operation that changes nothing. The value ranges are checked in `validate()` only.
+**Evaluator**: Selective property update. Properties: key, new_signing_key, account_creation_fee, maximum_block_size, hbd_interest_rate, hbd_exchange_rate, url, account_subsidy_budget, account_subsidy_decay. Accepts legacy "sbd_" prefixed names (looked up first; before HF24 the evaluator reads only those). `key` must equal the witness's current signing key (`hive_evaluator.cpp:162-167`), so a witness whose signing key is the null key cannot use this operation (no signature exists for the null key); `witness_update` (active authority) sets a new key. Unknown keys are ignored by `validate()` and the evaluator: a misspelled key gives a valid operation that changes nothing. The value ranges are checked in `validate()` only; in addition, since 1.28.10 a node in control refuses an `hbd_exchange_rate` (or legacy `sbd_exchange_rate`) more than 100 times above or below the market median, as for feed_publish (node policy, not a rule for blocks of other producers; `hive_evaluator.cpp:213`; Part 04, section feed_publish_evaluator).
 **Encoding**: `props` is a JSON array of `[name, hex]` pairs (an object is rejected); in binary the entries are in key order. Each value is the `fc::raw` packing of the key's type, as hex, integers little-endian: `key`/`new_signing_key` `public_key_type` (33 bytes: the base58 part after `STM` minus its 4-byte checksum), `account_creation_fee` `asset` (16 or 12 bytes), `maximum_block_size` `uint32_t`, `hbd_interest_rate` `uint16_t` (basis points of 10000), `hbd_exchange_rate` `price` (HBD base + HIVE quote, 24, 28 or 32 bytes: each asset's symbol is decoded on its own), `url` string (varint length + UTF-8), `account_subsidy_budget` `int32_t`, `account_subsidy_decay` `uint32_t`. An asset is an int64 amount plus either the 8-byte legacy symbol (HIVE `03535445454d0000`, HBD `0353424400000000`) or the 4-byte NAI (HIVE `2320bcbe`, HBD `0320bcbe`); both are accepted. Examples: rate 800 (8%) = `"2003"`; fee 1.000 HIVE = `"e80300000000000003535445454d0000"` or `"e8030000000000002320bcbe"`; price 0.034 HBD / 1.000 HIVE = `"22000000000000000353424400000000e80300000000000003535445454d0000"`; url `https://testurl` = `"0f68747470733a2f2f7465737475726c"` (Part 02, section Witness Operations).
-**Trap**: decoding is lenient. Hex becomes `len/2` bytes and an odd last character is never read; extra bytes are ignored; an empty value is skipped. So `"2003z"` and `"20030000"` read as 800, the JSON number `800` (read as `"800"`, one byte) fails, and `8` or `"8"` becomes an empty value: `validate()` passes and the evaluator stores the default 1000, a 10% vote (`hive_evaluator.cpp:120`, `:152-154`, `:192-193`; Part 02, section Witness Operations).
+**Trap**: decoding is lenient. Hex becomes `len/2` bytes and an odd last character is never read; extra bytes are ignored; an empty value is skipped. So `"2003z"` and `"20030000"` read as 800, the JSON number `800` (read as `"800"`, one byte) fails, and `8` or `"8"` becomes an empty value: `validate()` passes and the evaluator stores the default 1000, a 10% vote (`hive_evaluator.cpp:154`, `:186-188`, `:227-228`; Part 02, section Witness Operations).
 **Notes**: HF20+. Does not use owner/active/posting authority at all.
 
 ### account_witness_vote_operation (ID: 12)
@@ -260,7 +260,7 @@ Source: hive-core release 1.28.8. 50 regular operations (IDs 0-49) + 43 virtual 
 ### limit_order_create_operation (ID: 5)
 **Authority**: active (owner)
 **Fields**: owner (account), orderid (uint32), amount_to_sell (asset), min_to_receive (asset), fill_or_kill (bool), expiration (time)
-**Validation**: HIVE:HBD pair, though validate() also admits an SMT NAI symbol paired with HIVE (Part 02, section SMT residue in limit-order validation); implied price valid (both > 0). Market check, HF29 switch `FIX_LIMIT_ORDER_ASSETS` (defined in 1.28.8 code, inactive on mainnet): `limit_order_create` and `limit_order_create2` accept only the HIVE:HBD market; a 1.28.8 node already rejects other markets in new transactions submitted to it and in blocks it produces (Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet)).
+**Validation**: HIVE:HBD pair, though validate() also admits an SMT NAI symbol paired with HIVE (Part 02, section SMT residue in limit-order validation); implied price valid (both > 0). Market check, HF29 switch `FIX_LIMIT_ORDER_ASSETS` (defined in code since 1.28.8, inactive on mainnet): `limit_order_create` and `limit_order_create2` accept only the HIVE:HBD market (`hive_evaluator_transfer.cpp:540-546, 578-584`). A node, from 1.28.8 through 1.28.11, already rejects other markets in new transactions submitted to it and in blocks it produces (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)).
 **Evaluator**: Creates limit order on internal HIVE/HBD DEX. Deducts sell amount. Immediately attempts matching. fill_or_kill reverts if not fully filled. Max 28-day expiration (HF20+).
 **Virtual ops**: fill_order_operation (on match); limit_order_cancelled_operation (on cancel/expiry)
 
@@ -284,7 +284,7 @@ Source: hive-core release 1.28.8. 50 regular operations (IDs 0-49) + 43 virtual 
 **Authority**: active (creator)
 **Fields**: creator (account), receiver (account), start_date (time), end_date (time), daily_pay (HBD asset), subject (string), permlink (string), extensions
 **Validation**: end_date > start_date; daily_pay HBD >= 0; subject 1-80 bytes, UTF-8; permlink non-empty
-**Evaluator**: Creates DHF proposal. Fee: 10 HBD base + 1 HBD/day beyond 60 days (HF24+). Permlink must point to a post by creator or receiver. End date must be in future (start can be past).
+**Evaluator**: Creates DHF proposal. Fee: 10 HBD base + 1 HBD/day beyond 60 days (HF24+). Permlink must point to a post by creator or receiver. End date must be in future (start can be past). HF29 switch `FIX_DHF_DAILY_PAY_OVERFLOW` (defined in code since 1.28.10, inactive on mainnet; Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): `create_proposal` rejects a `daily_pay` above `HIVE_PROPOSAL_MAX_DAILY_PAY` = 292471208677, i.e. 292,471,208.677 HBD (`dhf_evaluator.cpp:90-94`, `libraries/protocol/include/hive/protocol/config.hpp:471`); HF29's one-time migration lowers the `daily_pay` of every existing proposal above that bound to it, with no virtual operation (`database_hardfork.cpp:511-528`).
 **Virtual ops**: proposal_fee_operation
 **Notes**: HF21+.
 
@@ -299,7 +299,7 @@ Source: hive-core release 1.28.8. 50 regular operations (IDs 0-49) + 43 virtual 
 **Authority**: active (proposal_owner)
 **Fields**: proposal_owner (account), proposal_ids (flat_set<int64>), extensions
 **Validation**: proposal_ids non-empty, max 5 IDs
-**Evaluator**: Two-phase removal: immediate physical removal (throttled) then marks remaining as removed. Only creator can remove own proposals. HF28+: removing a nonexistent proposal is a hard error. HF29 switch `VALIDATE_ALL_PROPOSAL_IDS` (defined in 1.28.8 code, inactive on mainnet): stricter validation of the listed proposal ids (Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet)).
+**Evaluator**: Two-phase removal: immediate physical removal (throttled) then marks remaining as removed. HF28+: removing a nonexistent proposal is a hard error. HF29 switch `VALIDATE_ALL_PROPOSAL_IDS` (defined in code since 1.28.8, inactive on mainnet; Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): `remove_proposal` checks every listed id: since 1.28.10 the id must be in [0, 2^32-1], and an existing proposal must belong to `proposal_owner` (`dhf_evaluator.cpp:259-274`, `:291-292`); a proposal already flagged for removal counts as nonexistent, so listing it again fails (`:285-289`; unit test `tests/unit/tests/proposal_tests.cpp:3708-3710`; switch `hardfork.d/1_29.hf:29-30`). HF29 makes the range and owner checks of every id unconditional. Before HF29 a 1.28.10 or 1.28.11 node applies them to new transactions submitted to it (API or P2P) and to blocks it produces, and to every block while the witness schedule in force records a `majority_version` of 1.28.9 or newer (`dhf_evaluator.cpp:23-30`, `:262-264`). That value is tallied once per round of 21 blocks from the versions the scheduled witnesses last reported in their blocks: the highest version that at least `HIVE_HARDFORK_REQUIRED_WITNESSES` (17) of them run, counting newer versions too (`database_witness.cpp:264-276`; `witness_schedule.cpp:59-71`, `:341-343`, `:383-386`, `:499`, `:510-512`); since HF26 the value in force during a round was tallied at the start of the previous round, over that round's witnesses (`witness_schedule.cpp:527-538`).
 **Notes**: HF21+.
 
 ### update_proposal_operation (ID: 47)
@@ -390,7 +390,15 @@ Source: hive-core release 1.28.8. 50 regular operations (IDs 0-49) + 43 virtual 
 **Fields**: required_auths (set<account>), required_posting_auths (set<account>), id (string max 32), json (json string)
 **Validation**: Total auths 1-40; valid JSON
 **Evaluator**: Looks up custom_operation_interpreter by id. If registered, delegates. If none, silently succeeds. JSON size <= 8192 bytes (HF26+). Most commonly used custom op.
-**Notes**: Well-known IDs: "rc" (RC delegation, the only chain-interpreted id), "follow", "reblog", "community", "notify" (the four ids hivemind interprets; they must carry exactly one posting auth and no active auth to be indexed, see reference/hivemind/operations.md), "ssc-mainnet-hive" (Hive Engine).
+**Notes**: Well-known IDs: "rc" (RC delegation, the only chain-interpreted id; under HF29 the same delegation can also be sent as operation 37, delegate_rc_operation (ID: 37) below), "follow", "reblog", "community", "notify" (the four ids hivemind interprets; they must carry exactly one posting auth and no active auth to be indexed, see reference/hivemind/operations.md), "ssc-mainnet-hive" (Hive Engine).
+
+### delegate_rc_operation (ID: 37)
+**Authority**: posting (from)
+**Fields**: from (account), delegatees (flat_set<account>), max_rc (int64, default 0; 0 = remove the delegation), extensions
+**Validation**: from valid; 1-100 delegatees (`HIVE_RC_MAX_ACCOUNTS_PER_DELEGATION_OP`), each a valid account name other than from; max_rc >= 0 (`hive_operations.cpp:776-797`). The same `validate()` serves the payload of the "rc" custom_json.
+**Evaluator**: HF29 switch `DELEGATE_RC_OPERATION` (defined in code since 1.28.10, inactive on mainnet; Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): operation 37 is `delegate_rc_operation` (`libraries/protocol/include/hive/protocol/operations.hpp:62`; before 1.28.10 that slot held the never-used `reset_account_operation` placeholder), the delegation of the `"rc"` custom_json as a regular operation, signed with the posting authority of `from` (`libraries/protocol/include/hive/protocol/hive_operations.hpp:865-874`); its evaluator rejects it before HF29 (`rc/rc_utility.cpp:163-170`). Delegation rules: Part 08. From HF29 it runs the delegation core it shares with the custom_json form (`rc/rc_utility.cpp:50-144`; Part 08, section RC Delegation), and an exception from it fails its transaction in every node mode, as for any regular operation (Part 04, section delegate_rc_operation_evaluator).
+**Virtual ops**: None
+**Notes**: Before HF29, so on mainnet, RC delegation is sent as custom_json id "rc" (HF26+). Since 1.28.10 each effective delegation sent that way (from HF26, not tied to HF29, so a replay also reports those of past blocks) is also reported to plugins, account history among them, as a `delegate_rc_operation` placed right after its custom_json, with the same `op_in_trx` and with `from` and every delegatee as impacted accounts: a notification, not an operation of the block (`rc/rc_utility.cpp:848-870`, `database.cpp:1011-1025`, `forward_impacted.cpp:289-296`; Part 04, section 1.6 Custom Operation Dispatch).
 
 ---
 

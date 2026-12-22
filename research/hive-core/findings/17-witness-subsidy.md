@@ -1,6 +1,6 @@
 # Findings: witness-subsidy
 
-> Source: hive-core, pinned SHA `274384a8adddf54b69965a7fd43d8eb0ddda7701` (release `1.28.8`).
+> Source: hive-core, pinned SHA `523aafd5cd153c2a078a49df757f2387a2cad404` (release `1.28.11`).
 > Entry files: `libraries/chain/rc/rc_utility.cpp`, `libraries/chain/database_witness.cpp`.
 > Every `file:line` below is from the worktree at that SHA.
 
@@ -17,7 +17,7 @@ pool of the block's producing witness, whose `schedule` must be `elected`: the n
 subsidized claims chain-wide, the per-witness pool limits those in one witness's blocks to that
 witness's own share. The same witness-voted rd params are also pushed into the RC subsystem
 (`resource_new_accounts`), the single point where the RC pool, non-consensus until HF29 (Part 01,
-section HF29 (Defined in 1.28.8, Inactive on Mainnet)), is force-slaved to a consensus value - this part documents the **witness side** of that bridge, which Parts 08 and 15
+section HF29 (Defined Since 1.28.8, Inactive on Mainnet)), is force-slaved to a consensus value - this part documents the **witness side** of that bridge, which Parts 08 and 15
 explicitly deferred.
 
 ## Key Discoveries
@@ -30,27 +30,27 @@ explicitly deferred.
     `global_property_object.hpp:264`).
   - Per-witness: `witness_object::available_witness_account_subsidies` (`int64_t`,
     `witness_objects.hpp:161`).
-- **Where**: Consumption at `hive_evaluator_account.cpp:423-437`; per-block replenishment at
-  `database.cpp:1869-1883` (`process_subsidized_accounts`).
+- **Where**: Consumption at `hive_evaluator_account.cpp:421-435`; per-block replenishment at
+  `database.cpp:2097-2111` (`process_subsidized_accounts`).
 - **Impact**: The global pool limits subsidized claims chain-wide; the per-witness pool limits the
   subsidized claims in the blocks a witness produces to that witness's own accumulated share. The
-  inline comment at `hive_evaluator_account.cpp:411-416` gives the rationale: RC is not consensus
-  (until HF29, Part 01, section HF29 (Defined in 1.28.8, Inactive on Mainnet)), so subsidized claims
+  inline comment at `hive_evaluator_account.cpp:409-414` gives the rationale: RC is not consensus
+  (until HF29, Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)), so subsidized claims
   are limited to the producing witness's own share of subsidies, and the check runs only when the
   transaction can be attributed to a block producer.
 
 ### 2. Parameter pipeline: vote → median → rd params → (consensus pools + RC pool)
 - **What**: Witnesses set `account_subsidy_budget`/`account_subsidy_decay` only via
   `witness_set_properties_operation` (the legacy `witness_update_operation` copies only the account
-  creation fee, the maximum block size and the HBD interest rate, `hive_evaluator.cpp:55-60`); these
+  creation fee, the maximum block size and the HBD interest rate, `hive_evaluator.cpp:89-94`); these
   are stored on the witness's `props` (`chain_properties`). Each witness-schedule rotation,
   `update_median_witness_props`
   takes the **median over the scheduled witnesses** and converts it — through
   `rd_setup_dynamics_params` — into two cached `rd_dynamics_params` on the witness schedule object:
   `account_subsidy_rd` (network) and `account_subsidy_witness_rd` (per-witness). The network rd is
   *also* copied into the RC `resource_new_accounts` params via `set_pool_params`.
-- **Where**: vote storage `hive_evaluator.cpp:156-164,194-197`; median + rd setup
-  `witness_schedule.cpp:88-145`; RC push `witness_schedule.cpp:437-438` → `rc_utility.cpp:864-882`.
+- **Where**: vote storage `hive_evaluator.cpp:190-198,229-232`; median + rd setup
+  `witness_schedule.cpp:154-211`; RC push `witness_schedule.cpp:544-545` -> `rc_utility.cpp:1008-1026`.
 - **Impact**: All four downstream artifacts (global pool growth, per-witness pool growth, RC pool
   level, RC price curve for fee-less claims, the only claims charged on `resource_new_accounts`,
   `rc/resource_count.cpp:425-430`) trace back to the same two median-voted numbers.
@@ -70,11 +70,11 @@ explicitly deferred.
 ### 4. Per-witness scaling: 125% budget, 21× decay, replenished once per round — so the GLOBAL pool runs out first
 - **What**: The per-witness rd is derived from the same medians but scaled:
   `w_budget = median_budget · 125%`, `w_decay = median_decay · 2100%` (i.e. ×21 = ×`HIVE_MAX_WITNESSES`),
-  each clamped to `int32`/`uint32` (`witness_schedule.cpp:116-125`). The per-witness pool is advanced
+  each clamped to `int32`/`uint32` (`witness_schedule.cpp:182-191`). The per-witness pool is advanced
   by `rd_apply` **only on the block the witness itself produces, and only if it is `elected`**
-  (`database_witness.cpp:207-217`, called for `gpo.get_current_witness()` at `database.cpp:1881-1882`).
+  (`database_witness.cpp:235-245`, called for `gpo.get_current_witness()` at `database.cpp:2109-2110`).
 - **Where**: scaling constants `protocol/config.hpp:406-413`; once-per-round application
-  `database_witness.cpp:210-216`.
+  `database_witness.cpp:238-244`.
 - **Impact**: ×21 decay compensates for the pool decaying only ~once per 21-block round, giving the
   same *real-time* decay as the network pool (comment `protocol/config.hpp:410-412`). The +25% budget boost
   makes the summed per-witness print capacity (~20 × 996/round ≈ 19,920) exceed the global budget
@@ -86,7 +86,7 @@ explicitly deferred.
   per-witness subsidies — **but only when `is_processing_block()`**. When merely validating a loose
   transaction (not yet in a block), only the *global* pool is checked; the per-witness/elected checks
   are skipped.
-- **Where**: `hive_evaluator_account.cpp:417-437`; rationale comment `:411-416`.
+- **Where**: `hive_evaluator_account.cpp:415-435`; rationale comment `:409-414`.
 - **Impact**: This prevents nodes from dropping (and refusing to propagate) otherwise-valid
   subsidized claims just because the *current head* witness happens to have an exhausted pool. The
   per-witness rule binds only once the tx is attributed to a concrete block producer.
@@ -94,7 +94,7 @@ explicitly deferred.
 ### 6. The RC `resource_new_accounts` pool is force-slaved to the consensus pool every block
 - **What**: In `finalize_block`, the RC pool for `resource_new_accounts` is computed like any other
   resource and then **discarded** in favor of `dgpo.available_account_subsidies`, logging any delta.
-- **Where**: `rc_utility.cpp:801-810`.
+- **Where**: `rc_utility.cpp:945-954`.
 - **Impact**: This is the only hard coupling between the RC system, non-consensus until HF29 (Part 08,
   section Non-Consensus Status), and consensus. The witness-voted subsidy params therefore control
   *both* the consensus free-account allowance *and*
@@ -104,9 +104,9 @@ explicitly deferred.
 
 ### 7. `witness_schedule_object::min_witness_account_subsidy_decay` is a dead field (always 0)
 - **What**: This field is declared, default-0, copied in `copy_values_from`, FC-reflected, and
-  surfaced by **three** APIs (database_api, condenser_api, debug_node_api) — but **never assigned a
+  surfaced by **four** APIs (database_api, condenser_api, debug_node_api, and wallet_bridge_api's `get_witness_schedule`, which returns database_api's object, `wallet_bridge_api.cpp:208-217`) - but **never assigned a
   computed value anywhere in chain code**. The real per-witness decay backstop is written to
-  `account_subsidy_witness_rd.min_decay` instead (`witness_schedule.cpp:144`).
+  `account_subsidy_witness_rd.min_decay` instead (`witness_schedule.cpp:210`).
 - **Where**: declaration `witness_objects.hpp:206`; the only writes are the default-init and the
   `copy_values_from` propagation (`witness_objects.hpp:230`); never set in
   `witness_schedule.cpp`/`database_init.cpp`.
@@ -130,7 +130,7 @@ explicitly deferred.
 | `account_subsidy_decay` | `uint32_t` | `347321` (`HIVE_DEFAULT_ACCOUNT_SUBSIDY_DECAY`) | Fraction-per-block of pool that expires; `1 << 36` = 100%/block (`witness_objects.hpp:56-61`). 347321 gives a ~4.76-day half-life at one decay per block (the code comment says 5 days; see The rd math). |
 
 (Validation ranges: budget ∈ `[HIVE_RD_MIN_BUDGET=1, HIVE_RD_MAX_BUDGET=268435455]`, decay ∈
-`[HIVE_RD_MIN_DECAY=64, HIVE_RD_MAX_DECAY=4294967295]` — `hive_operations.cpp:375-395`.)
+`[HIVE_RD_MIN_DECAY=64, HIVE_RD_MAX_DECAY=4294967295]` — `hive_operations.cpp:377-397`.)
 
 ### `rd_dynamics_params` — `util/rd_dynamics.hpp:26-59`
 `resource_unit`, `budget_per_time_unit (int32)`, `pool_eq`, `max_pool_size`, `decay_params`,
@@ -148,7 +148,7 @@ decay_per_time_unit_denom_shift = HIVE_RD_DECAY_DENOM_SHIFT (36)}`.
   `set_available_account_subsidies()` (`global_property_object.hpp:167`, `:185`).
 - `witness_object::available_witness_account_subsidies` - `int64_t`, `witness_objects.hpp:161`.
 - `account_object::pending_claimed_accounts` — incremented on claim, decremented on
-  `create_claimed_account` (`hive_evaluator_account.cpp:450,470`).
+  `create_claimed_account` (`hive_evaluator_account.cpp:448,468`).
 
 ## Constants (all from `protocol/config.hpp`)
 
@@ -186,8 +186,8 @@ rd_setup_dynamics_params(user, sys, out):             # util/rd.cpp:56-119
     assert  decay(pool_eq-1) < budget                           # :118  (pool_eq is minimal)
 ```
 
-`rd_validate_user_params` (`:14-21`) bounds-checks budget/decay — **but it is called only for the
-network params** (`witness_schedule.cpp:128`), not the per-witness params (see D3).
+`rd_validate_user_params` (`util/rd.cpp:14-21`) bounds-checks budget/decay - **but it is called only for the
+network params** (`witness_schedule.cpp:194`), not the per-witness params (see D3).
 
 Default-parameter derivations (for orientation; arithmetic, not code):
 - Network `pool_eq = ceil((797·2^36)/347321) ≈ 157.7M` units `≈ 15,769` accounts (cap on global stockpile).
@@ -199,104 +199,104 @@ Default-parameter derivations (for orientation; arithmetic, not code):
 
 ## Lifecycle / message flow
 
-1. **Vote.** `witness_set_properties_evaluator` (HF20+, `hive_evaluator.cpp:113-208`) writes
+1. **Vote.** `witness_set_properties_evaluator` (HF20+, `hive_evaluator.cpp:147-243`) writes
    `account_subsidy_budget`/`decay` into the witness's `props` only if the corresponding key is
-   present (`hive_evaluator.cpp:156-164,194-197`); the legacy `witness_update_evaluator`
-   (`hive_evaluator.cpp:62-99`) copies only the account creation fee, the maximum block size and the
-   HBD interest rate (`hive_evaluator.cpp:55-60`). `validate()` enforces the
-   rd ranges (`hive_operations.cpp:375-395`).
+   present (`hive_evaluator.cpp:190-198,229-232`); the legacy `witness_update_evaluator`
+   (`hive_evaluator.cpp:96-133`) copies only the account creation fee, the maximum block size and the
+   HBD interest rate (`hive_evaluator.cpp:89-94`). `validate()` enforces the
+   rd ranges (`hive_operations.cpp:377-397`).
 2. **Median + rd setup.** Once per round, inside `update_witness_schedule(4)`
-   (`witness_schedule.cpp:152-396`), `update_median_witness_props` (`:58-150`):
-   - medians of `account_subsidy_budget` (`:88-93`), `account_subsidy_decay` (`:95-100`), and of the
-     witnesses' current `available_witness_account_subsidies` (`:102-107`);
+   (`witness_schedule.cpp:218-503`), `update_median_witness_props` (`:124-216`):
+   - medians of `account_subsidy_budget` (`witness_schedule.cpp:154-159`), `account_subsidy_decay` (`:161-166`), and of the
+     witnesses' current `available_witness_account_subsidies` (`witness_schedule.cpp:168-173`);
    - builds network user params and per-witness user params (x125% / x21, clamped)
-     (`witness_schedule.cpp:109-125`);
-   - `rd_validate_user_params(network)` (`:128`); `rd_setup_dynamics_params` for both rds (`:138-139`);
+     (`witness_schedule.cpp:175-191`);
+   - `rd_validate_user_params(network)` (`witness_schedule.cpp:194`); `rd_setup_dynamics_params` for both rds (`:204-205`);
    - per-witness `min_decay` backstop: `min_decay = 90% · rd_compute_pool_decay(witness_rd.decay,
      median_available_witness_subsidies, 1)`, stored on `account_subsidy_witness_rd.min_decay`
-     (`witness_schedule.cpp:141-144`).
+     (`witness_schedule.cpp:207-210`).
 3. **Push to RC.** Still per round, `set_pool_params(wso)` copies `account_subsidy_rd` into
    `resource_param_array[resource_new_accounts]` and regenerates the price curve **iff** it changed
-   (`witness_schedule.cpp:437-438` → `rc_utility.cpp:864-882`; curve gen `rc_curve.cpp:33-99`).
-4. **Per-block replenish.** `process_subsidized_accounts` (`database.cpp:1869-1883`, called from
-   `_apply_block` at `database.cpp:2357`, **after** `update_witness_schedule` at `database.cpp:2345`):
+   (`witness_schedule.cpp:544-545` -> `rc_utility.cpp:1008-1026`; curve gen `rc_curve.cpp:33-99`).
+4. **Per-block replenish.** `process_subsidized_accounts` (`database.cpp:2097-2111`, called from
+   `_apply_block` at `database.cpp:2599`, **after** `update_witness_schedule` at `database.cpp:2587`):
    - global pool: `available_account_subsidies = rd_apply(account_subsidy_rd, available_account_subsidies)` — **every block**;
    - per-witness pool: `update_witness_schedule_for_elected(current_witness, account_subsidy_witness_rd)`
-     applies `rd_apply` **only if `current_witness.schedule == elected`** (`database_witness.cpp:210-216`).
-5. **RC reconciliation.** `rc().finalize_block` (`rc_utility.cpp:765-828`) recomputes every RC pool,
+     applies `rd_apply` **only if `current_witness.schedule == elected`** (`database_witness.cpp:238-244`).
+5. **RC reconciliation.** `rc().finalize_block` (`rc_utility.cpp:909-972`) recomputes every RC pool,
    then overwrites `resource_new_accounts` with `dgpo.get_available_account_subsidies()`
-   (`rc_utility.cpp:801-810`).
-6. **Consume.** `claim_account_operation` with `fee == 0` (`hive_evaluator_account.cpp:394-453`):
+   (`rc_utility.cpp:945-954`).
+6. **Consume.** `claim_account_operation` with `fee == 0` (`hive_evaluator_account.cpp:392-451`):
    if `is_processing_block()`, require `elected` + per-witness pool ≥ 10000 and subtract 10000
-   (`hive_evaluator_account.cpp:417-430`); then unconditionally require global pool >= 10000 and
-   subtract 10000 (`hive_evaluator_account.cpp:432-437`); `pending_claimed_accounts++`. Later,
-   `create_claimed_account_operation` (`hive_evaluator_account.cpp:455-479`) spends one
+   (`hive_evaluator_account.cpp:415-428`); then unconditionally require global pool >= 10000 and
+   subtract 10000 (`hive_evaluator_account.cpp:430-435`); `pending_claimed_accounts++`. Later,
+   `create_claimed_account_operation` (`hive_evaluator_account.cpp:453-477`) spends one
    `pending_claimed_accounts` to instantiate the account.
 
 ## Hardfork-conditional behavior
 
 - **HF20** introduces the entire subsidy system. `witness_set_properties` (`HIVE_HARDFORK_0_20__1620`,
-  `hive_evaluator.cpp:115`), `claim_account`/`create_claimed_account` (`HIVE_HARDFORK_0_20__1771`,
-  `hive_evaluator_account.cpp:396,457`). Both markers equal `HIVE_HARDFORK_0_20`
-  (`hardfork.d/0_20.hf:32,38`). RC itself is HF20-gated (`rc_utility.cpp:767,832`). See Part 09 for
+  `hive_evaluator.cpp:149`), `claim_account`/`create_claimed_account` (`HIVE_HARDFORK_0_20__1771`,
+  `hive_evaluator_account.cpp:394,455`). Both markers equal `HIVE_HARDFORK_0_20`
+  (`hardfork.d/0_20.hf:32,38`). RC itself is HF20-gated (`rc_utility.cpp:911,976`). See Part 09 for
   activation history.
-- **HF20 activation block** (`database_hardfork.cpp:331-412`): resets `available_account_subsidies = 0`
-  (`database_hardfork.cpp:340`); loads RC params from the compiled jsonball and **immediately
-  overrides** `resource_new_accounts` via `set_pool_params(wso)` (`database_hardfork.cpp:381`). Note: the **per-witness**
+- **HF20 activation block** (`database_hardfork.cpp:332-413`): resets `available_account_subsidies = 0`
+  (`database_hardfork.cpp:341`); loads RC params from the compiled jsonball and **immediately
+  overrides** `resource_new_accounts` via `set_pool_params(wso)` (`database_hardfork.cpp:382`). Note: the **per-witness**
   pools are *not* reset here.
-- **Genesis** (`database_init.cpp:308-332`): builds both rds from the default `median_props`, but does
+- **Genesis** (`database_init.cpp:372-396`): builds both rds from the default `median_props`, but does
   **not** compute `account_subsidy_witness_rd.min_decay` (stays 0 until the first
   `update_median_witness_props`). Benign — see D4.
 - **HF26** (`HIVE_HARDFORK_1_26_FUTURE_WITNESS_SCHEDULE`): `update_witness_schedule4`, and with it
   `update_median_witness_props`, runs on the future schedule object; each rotation first promotes the
   future object to the current one with `copy_values_from`, which also copies `median_props`,
-  `account_subsidy_rd` and `account_subsidy_witness_rd` (`witness_schedule.cpp:410-431`,
+  `account_subsidy_rd` and `account_subsidy_witness_rd` (`witness_schedule.cpp:517-538`,
   `witness_objects.hpp:219`, `:228-229`). The subsidy params in force during a round are therefore
   the medians of that round's witnesses, taken one rotation earlier (Part 06, section Future Witness
   Schedule (HF26+)); the subsidy math is unchanged.
 - **HF27** (`HIVE_HARDFORK_1_27_FIX_TIMESHARE_WITNESS_SCHEDULING`): not subsidy-specific, but it
-  changes which schedule object vote-weight math reads (`database_witness.cpp:71-72`,
-  `witness_schedule.cpp:23-24`); relevant only because it touches the same witness scheduling path
+  changes which schedule object vote-weight math reads (`database_witness.cpp:66-67`,
+  `witness_schedule.cpp:89-90`); relevant only because it touches the same witness scheduling path
   that drives subsidy median computation.
 - **HF28** (`HIVE_HARDFORK_1_28_GLOBAL_WITNESS_PROPS`): moves *when* global witness props are copied
-  to dgpo (`witness_schedule.cpp:147-148,428-429`); does not change subsidy math.
-- **HF29** (defined in 1.28.8, inactive on mainnet): no subsidy code path in this part is HF29-gated
-  (`hive_evaluator_account.cpp:394-453`, `database.cpp:1869-1883`, `database_witness.cpp:207-217`,
-  `witness_schedule.cpp:58-150`, `rc_utility.cpp:765-828`, `:864-882`); the "until HF29" remarks on
-  RC refer to its `RC_IS_CONSENSUS` switch (Part 01, section HF29 (Defined in 1.28.8, Inactive on
+  to dgpo (`witness_schedule.cpp:213-214,535-536`); does not change subsidy math.
+- **HF29** (defined since 1.28.8, inactive on mainnet): no subsidy code path in this part is HF29-gated
+  (`hive_evaluator_account.cpp:392-451`, `database.cpp:2097-2111`, `database_witness.cpp:235-245`,
+  `witness_schedule.cpp:124-216`, `rc_utility.cpp:909-972`, `:1008-1026`); the "until HF29" remarks on
+  RC refer to its `RC_IS_CONSENSUS` switch (Part 01, section HF29 (Defined Since 1.28.8, Inactive on
   Mainnet)).
 
 ## Code References
 
 | Component | File | Line | Purpose |
 |-----------|------|------|---------|
-| Per-block pool update (both pools) | `chain/database.cpp` | 1869-1883 | `process_subsidized_accounts` |
-| Call site (block apply) | `chain/database.cpp` | 2357 | inside `_apply_block` (`:2200`), after schedule update |
-| Per-witness pool `rd_apply` (elected only) | `chain/database_witness.cpp` | 207-217 | `update_witness_schedule_for_elected` |
-| Median + rd param derivation | `chain/witness_schedule.cpp` | 58-150 | `update_median_witness_props` |
-| ↳ median budget / decay | `chain/witness_schedule.cpp` | 88-100 | medians over scheduled witnesses |
-| ↳ per-witness ×125% / ×21 scaling | `chain/witness_schedule.cpp` | 116-125 | `w_budget` / `w_decay` |
-| ↳ rd setup + `min_decay` backstop | `chain/witness_schedule.cpp` | 138-144 | both rds + 90% decay floor |
-| RC param push on schedule change | `chain/witness_schedule.cpp` | 437-438 | `set_pool_params(wso)` |
-| RC param/curve update | `chain/rc/rc_utility.cpp` | 864-882 | `set_pool_params` |
-| RC pool -> consensus override | `chain/rc/rc_utility.cpp` | 801-810 | new_accounts slaved to `available_account_subsidies` |
+| Per-block pool update (both pools) | `chain/database.cpp` | 2097-2111 | `process_subsidized_accounts` |
+| Call site (block apply) | `chain/database.cpp` | 2599 | inside `_apply_block` (`:2443`), after schedule update |
+| Per-witness pool `rd_apply` (elected only) | `chain/database_witness.cpp` | 235-245 | `update_witness_schedule_for_elected` |
+| Median + rd param derivation | `chain/witness_schedule.cpp` | 124-216 | `update_median_witness_props` |
+| ↳ median budget / decay | `chain/witness_schedule.cpp` | 154-166 | medians over scheduled witnesses |
+| ↳ per-witness ×125% / ×21 scaling | `chain/witness_schedule.cpp` | 182-191 | `w_budget` / `w_decay` |
+| ↳ rd setup + `min_decay` backstop | `chain/witness_schedule.cpp` | 204-210 | both rds + 90% decay floor |
+| RC param push on schedule change | `chain/witness_schedule.cpp` | 544-545 | `set_pool_params(wso)` |
+| RC param/curve update | `chain/rc/rc_utility.cpp` | 1008-1026 | `set_pool_params` |
+| RC pool -> consensus override | `chain/rc/rc_utility.cpp` | 945-954 | new_accounts slaved to `available_account_subsidies` |
 | RC regen-share weights | `chain/include/.../rc/rc_objects.hpp` | 81-95,108 | `recalculate_resource_weights` / `get_weight_divisor` |
-| RC cost / regen share | `chain/rc/rc_utility.cpp` | 299-329 | `compute_cost`; `pool_regen_share` at `:319` |
+| RC cost / regen share | `chain/rc/rc_utility.cpp` | 353-383 | `compute_cost`; `pool_regen_share` at `:373` |
 | RC price-curve generation | `chain/rc/rc_curve.cpp` | 33-99 | `generate_rc_curve_params` (a=37/1000, u=1/2) |
-| Consumption (fee==0 path) | `chain/hive_evaluator_account.cpp` | 394-453 | `claim_account_evaluator` |
-| -> block-attribution / elected / per-witness | `chain/hive_evaluator_account.cpp` | 417-430 | `is_processing_block()` gate |
-| -> global pool assert/decrement | `chain/hive_evaluator_account.cpp` | 432-437 | unconditional |
-| Account instantiation | `chain/hive_evaluator_account.cpp` | 455-479 | `create_claimed_account_evaluator` |
-| Vote storage | `chain/hive_evaluator.cpp` | 113-208 | `witness_set_properties_evaluator` |
-| Vote validation | `protocol/hive_operations.cpp` | 375-395 | budget/decay ranges |
+| Consumption (fee==0 path) | `chain/hive_evaluator_account.cpp` | 392-451 | `claim_account_evaluator` |
+| -> block-attribution / elected / per-witness | `chain/hive_evaluator_account.cpp` | 415-428 | `is_processing_block()` gate |
+| -> global pool assert/decrement | `chain/hive_evaluator_account.cpp` | 430-435 | unconditional |
+| Account instantiation | `chain/hive_evaluator_account.cpp` | 453-477 | `create_claimed_account_evaluator` |
+| Vote storage | `chain/hive_evaluator.cpp` | 147-243 | `witness_set_properties_evaluator` |
+| Vote validation | `protocol/hive_operations.cpp` | 377-397 | budget/decay ranges |
 | rd math | `chain/util/rd.cpp` | 14-119 | apply / decay / setup / validate |
 | rd structs | `chain/include/.../util/rd_dynamics.hpp` | 11-59 | `rd_decay_params`, `rd_dynamics_params` |
 | `chain_properties` | `chain/include/.../witness_objects.hpp` | 34-62 | voted budget/decay |
 | Per-witness pool field | `chain/include/.../witness_objects.hpp` | 161 | `available_witness_account_subsidies` |
 | Schedule rd cache + dead field | `chain/include/.../witness_objects.hpp` | 204-206,230 | `account_subsidy_rd`, `min_witness_account_subsidy_decay` |
 | Global pool field | `chain/include/.../global_property_object.hpp` | 264 | `available_account_subsidies` |
-| Genesis init | `chain/database_init.cpp` | 308-332 | both rds (no `min_decay`) |
-| HF20 init | `chain/database_hardfork.cpp` | 331-412 | reset global pool; override RC new_accounts |
+| Genesis init | `chain/database_init.cpp` | 372-396 | both rds (no `min_decay`) |
+| HF20 init | `chain/database_hardfork.cpp` | 332-413 | reset global pool; override RC new_accounts |
 | Constants | `protocol/include/.../config.hpp` | 392-419 | rd + subsidy constants |
 | jsonball placeholder | `jsonball/data/resource_parameters.json` | new_accounts entry | budget 797, unit 10^4, "recalculated with account subsidy witness params" |
 
@@ -332,10 +332,10 @@ Default-parameter derivations (for orientation; arithmetic, not code):
 ## Discrepancies and Potential Issues
 
 - **D1 — `min_witness_account_subsidy_decay` is dead/misleading (medium-relevance, non-consensus).**
-  Declared, copied, reflected, and exposed by database_api/condenser_api/debug_node_api, but never
+  Declared, copied, reflected, and exposed by database_api/condenser_api/debug_node_api/wallet_bridge_api, but never
   assigned a computed value (`witness_objects.hpp:206`; verified no writes outside default-init and
   `copy_values_from`). API consumers always read `0`; the real floor is the nested
-  `account_subsidy_witness_rd.min_decay` (`witness_schedule.cpp:144`). Either wire it up or drop it
+  `account_subsidy_witness_rd.min_decay` (`witness_schedule.cpp:210`). Either wire it up or drop it
   from the API surface.
 
 - **D2 - "0.5 accounts per block" comment is ~6.3x off (doc-only).** `protocol/config.hpp:417`. Budget 797 /
@@ -347,29 +347,29 @@ Default-parameter derivations (for orientation; arithmetic, not code):
 
 - **D3 — Per-witness rd params bypass `rd_validate_user_params` and can exceed `HIVE_RD_MAX_BUDGET`
   (robustness note; not exploitable).** Only the network params are validated
-  (`witness_schedule.cpp:128`); the comment there ("median of valid params should always be valid")
+  (`witness_schedule.cpp:194`); the comment there ("median of valid params should always be valid")
   reasons about the network params only. The per-witness budget is `median·1.25`, so at the votable
   max it reaches `268,435,455·1.25 = 335,544,318` > `HIVE_RD_MAX_BUDGET (268,435,455)`. The
   `static_assert` in `rd_setup_dynamics_params` (`rd.cpp:91-92`) proves `budget << 36 < 2^64` *only*
   for `budget ≤ HIVE_RD_MAX_BUDGET`; the per-witness budget violates that premise, and correctness is
   preserved **only** because the intermediate `temp` is `uint128_t` (`rd.cpp:94`). The subsequent
   divide by `w_decay ≥ 64·21 = 1344` keeps `pool_eq` within `uint64`. Division-by-zero is impossible
-  because `HIVE_RD_MIN_DECAY = 64 > 0` floors every votable decay. No bug at current constants, but
+  because `HIVE_RD_MIN_DECAY = 64 > 0` floors every votable decay. No bug with the constants of 1.28.11, but
   the safety margin depends on the uint128 intermediate and on `HIVE_RD_MAX_BUDGET` staying ≤ ~2^28.
 
-- **D4 — Genesis omits the per-witness `min_decay` (benign).** `database_init.cpp:308-332` mirrors
+- **D4 — Genesis omits the per-witness `min_decay` (benign).** `database_init.cpp:372-396` mirrors
   `update_median_witness_props` but skips the `rd_compute_pool_decay`/90% backstop step, so
   `account_subsidy_witness_rd.min_decay = 0` until the first witness-schedule rotation populates it.
   Harmless (claims are HF20-gated and the global pool is reset at HF20 anyway).
 
 - **D5 - Part 08's former "50% regen share for new_accounts" contradicted the code (KB correction,
   resolved in the KB).** See Cross-references. Code yields 100%; the `2 x sum` divisor Part 08 assumed
-  does not exist. Part 08's section Resource Weights (Popularity-Based Regen Share) now states the
+  does not exist. Part 08's section Resource Weights (Popularity-Based Regen Share) states the
   100% share.
 
 - **Observation (not a defect) — pre-HF20 accumulation.** `process_subsidized_accounts` has no
   hardfork guard and runs in `_apply_block` from genesis. Pre-HF20 the global pool would grow toward
-  `pool_eq`, but HF20 resets it to 0 (`database_hardfork.cpp:340`). Per-witness pools also grow
+  `pool_eq`, but HF20 resets it to 0 (`database_hardfork.cpp:341`). Per-witness pools also grow
   pre-HF20 for elected producers and are **not** reset at HF20, so witnesses could carry a non-zero
   per-witness balance into HF20 — immaterial since claims are HF20-gated, but worth recording.
 
@@ -377,10 +377,10 @@ Default-parameter derivations (for orientation; arithmetic, not code):
 
 1. **Backup-witness reachability of subsidized claims (economics).** Per-witness `pool_eq ≈ 938`
    accounts at defaults and replenishment only on the witness's own blocks - but a subsidized claim in
-   a block requires the producing witness's `schedule == elected` (`hive_evaluator_account.cpp:420`).
+   a block requires the producing witness's `schedule == elected` (`hive_evaluator_account.cpp:418`).
    Can a `timeshare`/backup witness ever
    accumulate or use a per-witness balance? The pool is advanced only when `schedule == elected`
-   (`database_witness.cpp:210`), so backups appear to neither accrue nor spend. Confirming the exact
+   (`database_witness.cpp:238`), so backups appear to neither accrue nor spend. Confirming the exact
    accrual/eligibility across schedule transitions (e.g. a witness moving elected→timeshare→elected)
    needs a runtime/test trace — candidate for a future zoom or a `rc_tests.cpp` reading.
 2. **Effect of irregular production cadence on the ×21 decay assumption.** The ×21 multiplier assumes
@@ -388,16 +388,16 @@ Default-parameter derivations (for orientation; arithmetic, not code):
    a different *effective* real-time decay. Quantifying the drift is out of scope here (needs
    simulation against `update_witness_missed_blocks`).
 3. **Is the dead `min_witness_account_subsidy_decay` (D1) a renamed/relocated field?** Worth a quick
-   git-history check to see whether it once held the value now in `account_subsidy_witness_rd.min_decay`
+   git-history check to see whether it once held the value held at 1.28.11 in `account_subsidy_witness_rd.min_decay`
    — informs whether to wire it up or remove it.
-   **Answered from git history up to 1.28.8: yes, relocated.** Commit `00f227212` ("Factor out
+   **Answered from git history up to 1.28.11: yes, relocated.** Commit `00f227212` ("Factor out
    functionality into rd_apply #2786", 2018-08-23, an ancestor of 1.28.8) replaced the write
    `_wso.min_witness_account_subsidy_decay = min_decay` in `update_median_witness_props` with
    `_wso.account_subsidy_witness_rd.min_decay = min_decay`, and the read
    `decay = std::max( decay, wso.min_witness_account_subsidy_decay )` in `process_subsidized_accounts`
    with the `rd.min_decay` floor of the new `rd_apply`; the old field stayed declared and reflected,
    and since commit `bf3b6202a` (2022-07-24, the HF26 future witness schedule) `copy_values_from`
-   also copies it, as at 1.28.8 (D1).
+   also copies it, as at 1.28.11 (D1).
 
 ```results
 PART: 17
@@ -406,10 +406,10 @@ STATUS: COMPLETE
 OUTPUT_FILES:
 - research/hive-core/findings/17-witness-subsidy.md
 KEY_FINDINGS:
-- Subsidized (fee==0) account creation runs two parallel rd-decaying pools: a network consensus pool (dgpo.available_account_subsidies) and a per-witness pool (witness_object.available_witness_account_subsidies); a claim in a block draws HIVE_ACCOUNT_SUBSIDY_PRECISION=10000 units from BOTH, outside a block only from the network pool (database.cpp:1869-1883, hive_evaluator_account.cpp:417-437).
-- Witness-voted budget/decay are medianed each round (witness_schedule.cpp:58-150) into account_subsidy_rd (network) and account_subsidy_witness_rd (per-witness, scaled +25% budget / x21 decay so the global pool is the binding constraint); the network rd is also pushed into the RC resource_new_accounts params (set_pool_params, rc_utility.cpp:864-882).
-- Per-witness pool is advanced by rd_apply only on the producing witness's own block and only if elected (database_witness.cpp:207-217); claim's per-witness/elected checks fire only when is_processing_block() so loose txs still propagate (hive_evaluator_account.cpp:411-430).
-- min_witness_account_subsidy_decay (witness_schedule_object) is a dead field: never computed, always 0, yet exposed by 3 APIs; the real floor lives in account_subsidy_witness_rd.min_decay (D1). Config comment "0.5 accounts/block" mismatches budget 797/precision 10000 = ~0.0797/block (D2).
+- Subsidized (fee==0) account creation runs two parallel rd-decaying pools: a network consensus pool (dgpo.available_account_subsidies) and a per-witness pool (witness_object.available_witness_account_subsidies); a claim in a block draws HIVE_ACCOUNT_SUBSIDY_PRECISION=10000 units from BOTH, outside a block only from the network pool (database.cpp:2097-2111, hive_evaluator_account.cpp:415-435).
+- Witness-voted budget/decay are medianed each round (witness_schedule.cpp:124-216) into account_subsidy_rd (network) and account_subsidy_witness_rd (per-witness, scaled +25% budget / x21 decay so the global pool is the binding constraint); the network rd is also pushed into the RC resource_new_accounts params (set_pool_params, rc_utility.cpp:1008-1026).
+- Per-witness pool is advanced by rd_apply only on the producing witness's own block and only if elected (database_witness.cpp:235-245); claim's per-witness/elected checks fire only when is_processing_block() so loose txs still propagate (hive_evaluator_account.cpp:409-428).
+- min_witness_account_subsidy_decay (witness_schedule_object) is a dead field: never computed, always 0, yet exposed by 4 APIs; the real floor lives in account_subsidy_witness_rd.min_decay (D1). Config comment "0.5 accounts/block" mismatches budget 797/precision 10000 = ~0.0797/block (D2).
 - CORRECTION to Part 08: new_accounts gets 100% of rc_regen as pool_regen_share (get_weight_divisor = sum of OTHER weights only; rc_objects.hpp:83,92,94,108), not the 50% Part 08 formerly stated; Part 08 now states 100% (D5).
 CROSS_REFS:
 - Part 15 (rc-consensus): completes its explicitly-deferred witness-side subsidy zoom; agrees on the new_accounts->consensus bridge.
