@@ -212,7 +212,7 @@
           "ts/packages/signers-beekeeper/src/index.ts:36-48",
           "ts/packages/signers-beekeeper/src/index.ts:85-89",
           "ts/packages/signers-{beekeeper,external,keychain,metamask,peakvault}",
-          "ts/README.md:80-91",
+          "ts/README.md:80-92",
           "python/wax/wax/_private/transaction.py:113-115"
         ]
       },

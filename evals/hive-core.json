@@ -689,6 +689,433 @@
       },
       "applies": "removed since hived 1.28.8 (a software release, no hardfork); 0 since HF17 (current HF28)",
       "origin": "1.28.8 re-anchor (runbook P5): rule HC-014"
+    },
+    {
+      "id": "HC-E028",
+      "kind": "reasoning",
+      "question": "I want to sign a transaction now and broadcast it about 20 hours later. What must its expiration and its reference-block fields (ref_block_num, ref_block_prefix) satisfy at the moment I broadcast it, and would this have worked before HF28?",
+      "expected": "When the transaction is validated the node compares expiration with the current head block time: it must be later than head block time and, since HF28, at most 86400 s later (HIVE_MAX_TIME_UNTIL_SIGNATURE_EXPIRATION), otherwise transaction_expiration_exception; so it is accepted if its expiration lies within 24 h after the head block time at broadcast, while before HF28 the cap was 3600 s (HIVE_MAX_TIME_UNTIL_EXPIRATION) and the expiration had to fall within one hour after the broadcast; the window is not counted from the signing time or from the reference block. ref_block_num is the low 16 bits of the reference block number and ref_block_prefix is the second 32-bit word of that block's ID; the node keeps block IDs in 65536 slots indexed by block number & 0xFFFF, so the reference block must still be one of the last 65536 blocks or the transaction fails with transaction_tapos_exception.",
+      "forbidden": [
+        "A transaction can never be broadcast more than 1 hour after it was signed, because expiration is capped at 1 hour from signing",
+        "The expiration window is counted from the timestamp of the reference block",
+        "Any block in the chain's history can serve as the reference block",
+        "ref_block_prefix is the first 4 bytes of the block ID"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/chain/database.cpp:2786-2812",
+          "libraries/chain/database.cpp:2814-2823",
+          "libraries/protocol/include/hive/protocol/config.hpp:228-229",
+          "libraries/protocol/hardfork.d/1_28.hf:22-23",
+          "libraries/protocol/transaction.cpp:86-90",
+          "libraries/protocol/include/hive/protocol/transaction.hpp:14-15",
+          "libraries/chain/full_block.cpp:306-316",
+          "libraries/chain/database_init.cpp:368-369",
+          "libraries/chain/database.cpp:3052-3058",
+          "libraries/chain/include/hive/chain/database_exceptions.hpp:97-98",
+          "tests/unit/tests/hf28_tests.cpp:696-734",
+          "tests/unit/tests/hf28_tests.cpp:865-884"
+        ]
+      },
+      "applies": "all hardforks; the 86400 s cap since HF28 (3600 s before HF28); the strictly-later rule since HF9",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E029",
+      "kind": "lookup",
+      "question": "I am writing my own transaction signer. What exactly is hashed to produce the digest I sign, and do I have to sign the HF26 binary serialization or can I sign the legacy one?",
+      "expected": "The digest is SHA-256 over the 32-byte chain ID followed by the binary serialization of the transaction without its signatures (ref_block_num, ref_block_prefix, expiration, operations, extensions); for new mainnet transactions the chain ID is beeab0de followed by 28 zero bytes (blocks up to the HF24 activation were verified with an all-zero chain ID). A transaction submitted as JSON through the API (network_broadcast_api.broadcast_transaction) is checked first in the HF26 serialization and, if authority verification fails, again in the legacy serialization, failing with 'Transaction failed to validate using both new (hf26) and legacy serialization' only when both fail, so a signature over either form is accepted. The transaction ID is the first 20 bytes of SHA-256 over the same unsigned serialization without the chain ID, so changing only the signatures does not change the ID.",
+      "forbidden": [
+        "The signatures field is part of the hashed data",
+        "The chain ID is not part of the signed digest",
+        "Since HF26 a signature computed over the legacy serialization is rejected",
+        "The transaction ID is the RIPEMD-160 hash of the serialized transaction"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/protocol/transaction.cpp:29-38",
+          "libraries/protocol/transaction.cpp:60-66",
+          "libraries/protocol/include/hive/protocol/transaction.hpp:12-20",
+          "libraries/protocol/include/hive/protocol/transaction.hpp:108-109",
+          "libraries/chain/full_transaction.cpp:97-120",
+          "libraries/chain/full_transaction.cpp:393-411",
+          "libraries/chain/full_transaction.cpp:532-572",
+          "libraries/protocol/hardfork.d/1_24.hf:24-28",
+          "libraries/protocol/include/hive/protocol/config.hpp:137-141",
+          "libraries/protocol/include/hive/protocol/types.hpp:64-69",
+          "libraries/fc/src/crypto/sha256.cpp:20-24",
+          "libraries/fc/include/fc/crypto/sha256.hpp:52-56",
+          "libraries/fc/include/fc/crypto/ripemd160.hpp:71",
+          "libraries/plugins/chain/chain_plugin.cpp:2529-2564",
+          "libraries/plugins/apis/network_broadcast_api/network_broadcast_api.cpp:52-62"
+        ]
+      },
+      "applies": "mainnet; the beeab0de chain ID since HF24 (all-zero before); HF26-then-legacy check of API-submitted JSON as of 1.28.11",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E030",
+      "kind": "reasoning",
+      "question": "An attacker who obtained my owner key replaced my owner authority and immediately broadcast change_recovery_account naming their own account as my recovery account. Can my existing recovery account still restore my account, and what deadlines apply?",
+      "expected": "Yes, in time: change_recovery_account only records a request that takes effect 30 days later (HIVE_OWNER_AUTH_RECOVERY_PERIOD), so until then the current recovery account stays the only one that may submit request_account_recovery (signed with its own active authority), and after recovery the owner can cancel the pending change by sending change_recovery_account back to the current recovery account. The recovery request expires 1 day after it is made (HIVE_ACCOUNT_RECOVERY_REQUEST_EXPIRATION_PERIOD). recover_account must be signed to satisfy both the new owner authority named in the request and a recent owner authority, i.e. a previous owner authority replaced at most 30 days earlier (older owner-history entries are deleted), and an account can be recovered at most once per hour.",
+      "forbidden": [
+        "change_recovery_account takes effect immediately, so the attacker's account already controls recovery",
+        "A recovery request stays open for 30 days",
+        "recover_account only needs signatures satisfying the new owner authority",
+        "Any owner authority the account ever had can be used as the recent owner authority"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/protocol/include/hive/protocol/config.hpp:163-165",
+          "libraries/chain/hive_evaluator_account.cpp:573-599",
+          "libraries/chain/hive_evaluator_account.cpp:479-536",
+          "libraries/chain/hive_evaluator_account.cpp:538-571",
+          "libraries/chain/database.cpp:2215-2258",
+          "libraries/chain/database.cpp:1929-1940",
+          "libraries/protocol/include/hive/protocol/hive_operations.hpp:798",
+          "libraries/protocol/include/hive/protocol/hive_operations.hpp:851-855",
+          "libraries/protocol/include/hive/protocol/hive_operations.hpp:926",
+          "libraries/chain/util/owner_update_limit_mgr.cpp:7-10",
+          "libraries/chain/util/owner_update_limit_mgr.cpp:31-34"
+        ]
+      },
+      "applies": "all hardforks (once-per-hour recovery limit since HF12); mainnet periods of 30 days, 1 day and 60 minutes",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E031",
+      "kind": "lookup",
+      "question": "How is an amount of 1.000 HBD (for example an account's hbd_balance) represented in the JSON returned by database_api.find_accounts, and how in the JSON returned by condenser_api.get_accounts?",
+      "expected": "database_api works in the default HF26 JSON mode, where an asset is the object {\"amount\": \"1000\", \"precision\": 3, \"nai\": \"@@000000013\"}: amount is a string holding the integer number of smallest units, and nai is '@@' plus 9 digits whose last digit is a Damm check digit (HBD @@000000013, HIVE @@000000021, VESTS @@000000037). condenser_api.get_accounts returns legacy objects whose asset fields are strings such as \"1.000 HBD\" (the amount with exactly the asset's decimals, a space, then HIVE, HBD or VESTS).",
+      "forbidden": [
+        "database_api returns the amount as a JSON number",
+        "database_api returns assets as strings such as \"1.000 HBD\"",
+        "@@000000013 is the NAI of HIVE",
+        "condenser_api.get_accounts returns balances as {amount, precision, nai} objects"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/protocol/asset.cpp:622-641",
+          "libraries/protocol/asset.cpp:47-63",
+          "libraries/protocol/asset.cpp:80-126",
+          "libraries/protocol/asset.cpp:167-190",
+          "libraries/protocol/include/hive/protocol/asset_symbol.hpp:24-28",
+          "libraries/protocol/asset.cpp:511-560",
+          "libraries/protocol/include/hive/protocol/misc_utilities.hpp:31",
+          "libraries/protocol/misc_utilities.cpp:9",
+          "libraries/protocol/misc_utilities.cpp:33-36",
+          "libraries/plugins/json_rpc/include/hive/plugins/json_rpc/json_rpc_plugin.hpp:142-147",
+          "libraries/plugins/apis/database_api/database_api_accounts.cpp:240-254",
+          "libraries/plugins/apis/database_api/include/hive/plugins/database_api/database_api_objects.hpp:312-315",
+          "libraries/plugins/apis/condenser_api/include/hive/plugins/condenser_api/condenser_api.hpp:119-121",
+          "libraries/plugins/apis/condenser_api/include/hive/plugins/condenser_api/condenser_api.hpp:195-198",
+          "libraries/plugins/apis/condenser_api/condenser_api.cpp:340-359",
+          "tests/unit/tests/serialization_tests.cpp:218-221"
+        ]
+      },
+      "applies": "1.28.11 API (HF26 JSON mode is the default; condenser_api uses legacy types)",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E032",
+      "kind": "trap",
+      "question": "If I call database_api.list_accounts with only start and order and leave out limit, how many accounts do I get back? And what does database_api.find_accounts do with names that do not exist?",
+      "expected": "None: the call fails with 'limit not set or too big', because limit defaults to 0 (DATABASE_API_DEFAULT_QUERY_LIMIT) in the database_api list_* arguments and list_accounts requires 0 < limit <= 1000 (DATABASE_API_SINGLE_QUERY_LIMIT); rc_api.list_rc_accounts likewise defaults to 0 with a maximum of 1000. database_api.find_accounts takes 1 to 1000 names and silently leaves out names that do not exist, so the result can be shorter than the request.",
+      "forbidden": [
+        "Omitting limit returns up to 1000 accounts",
+        "The default limit is 100",
+        "find_accounts fails when one of the names does not exist",
+        "find_accounts returns null entries for names that do not exist"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/plugins/apis/database_api/include/hive/plugins/database_api/database_api_args.hpp:10-11",
+          "libraries/plugins/apis/database_api/include/hive/plugins/database_api/database_api_args.hpp:78-83",
+          "libraries/plugins/apis/database_api/include/hive/plugins/database_api/database_api_args.hpp:181-199",
+          "libraries/plugins/apis/database_api/database_api_accounts.cpp:170-172",
+          "libraries/plugins/apis/database_api/database_api_accounts.cpp:240-254",
+          "libraries/plugins/apis/rc_api/include/hive/plugins/rc_api/rc_api.hpp:14-15",
+          "libraries/plugins/apis/rc_api/include/hive/plugins/rc_api/rc_api.hpp:34-38",
+          "libraries/plugins/apis/rc_api/rc_api.cpp:131-133",
+          "libraries/plugins/json_rpc/include/hive/plugins/json_rpc/json_rpc_plugin.hpp:142-147",
+          "libraries/fc/include/fc/reflect/variant.hpp:48-54"
+        ]
+      },
+      "applies": "1.28.11 API",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E033",
+      "kind": "reasoning",
+      "question": "I only want producer_reward operations. What filter value do I pass to account_history_api.get_account_history and what to account_history_api.enum_virtual_ops, and what are the limits on each call's limit parameter?",
+      "expected": "The two calls number the filter bits differently: get_account_history treats operation_filter_high:operation_filter_low as one 128-bit mask in operation order (vote_operation = 0x1 in operation_filter_low), so producer_reward_operation is operation_filter_high = 1 (0x1), while enum_virtual_ops takes a single filter counted over virtual operations only (fill_convert_request_operation = 0x1), so producer_reward_operation is 0x4000 (16384). get_account_history accepts limit up to 1000 and requires start >= limit - 1 (defaults: start -1, limit 1000), while enum_virtual_ops requires 1 <= limit <= 150000 (default 150000).",
+      "forbidden": [
+        "Both calls use the same bit layout, so the same filter value works for either",
+        "enum_virtual_ops selects producer_reward_operation with filter = 1 (0x1)",
+        "In get_account_history producer_reward_operation is selected with operation_filter_low = 0x4000",
+        "get_account_history accepts a limit of up to 10000"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/plugins/apis/account_history_api/include/hive/plugins/account_history_api/account_history_api.hpp:75-91",
+          "libraries/plugins/apis/account_history_api/include/hive/plugins/account_history_api/account_history_api.hpp:101-103",
+          "libraries/plugins/apis/account_history_api/include/hive/plugins/account_history_api/account_history_api.hpp:172-174",
+          "libraries/plugins/apis/account_history_api/include/hive/plugins/account_history_api/account_history_api.hpp:206-222",
+          "libraries/plugins/apis/account_history_api/include/hive/plugins/account_history_api/account_history_api.hpp:261-272",
+          "libraries/plugins/apis/account_history_api/account_history_api.cpp:54-66",
+          "libraries/plugins/apis/account_history_api/account_history_api.cpp:123-134",
+          "libraries/plugins/apis/account_history_api/account_history_api.cpp:215-216",
+          "libraries/plugins/apis/account_history_api/account_history_api.cpp:237-241",
+          "libraries/plugins/apis/account_history_api/account_history_api.cpp:257-267"
+        ]
+      },
+      "applies": "1.28.11 API (account_history_api)",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E034",
+      "kind": "reasoning",
+      "question": "Can I still upvote or downvote a post during the last 12 hours before its payout, and how do the effect and the voting mana cost of such a vote compare with the same vote cast earlier?",
+      "expected": "Since HF20 such votes are accepted, upvotes and downvotes alike: when less than HIVE_UPVOTE_LOCKOUT_SECONDS = 43,200 s (12 hours) remains until the comment's cashout_time, the vote's rshares (used mana minus the 50,000,000 dust threshold) are multiplied by seconds_remaining / 43,200, so the effect shrinks linearly to zero at payout. The voting mana is still charged in full (only the rshares are scaled); the older rule that rejected payout-increasing votes in the last 12 hours applied only from HF17 until HF20.",
+      "forbidden": [
+        "An upvote cast in the last 12 hours before payout is rejected with an error.",
+        "A downvote cast in the last 12 hours keeps its full strength; only upvotes are weakened.",
+        "The voting mana charged is reduced in the same proportion as the vote's rshares.",
+        "The weakening applies only in the last hour (or the last minute) before payout."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/chain/hive_evaluator_social.cpp:856-866",
+          "libraries/chain/hive_evaluator_social.cpp:658-716",
+          "libraries/chain/hive_evaluator_social.cpp:718-748",
+          "libraries/chain/hive_evaluator_social.cpp:380-391",
+          "libraries/protocol/include/hive/protocol/config.hpp:160",
+          "libraries/protocol/include/hive/protocol/config.hpp:243",
+          "libraries/protocol/hardfork.d/0_20.hf:48",
+          "libraries/protocol/hardfork.d/0_17.hf:16"
+        ]
+      },
+      "applies": "HF20+ (the 12-hour window and the dust threshold are mainnet values)",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E035",
+      "kind": "trap",
+      "question": "I keep HBD in savings and never touch it. Is the interest credited to me automatically every 30 days?",
+      "expected": "No automatic crediting: since HF25 the interest on savings HBD accrues as HBD-seconds is paid only when an operation changes that account's savings HBD balance (an HBD transfer_to_savings into it, an HBD transfer_from_savings request, or cancel_transfer_from_savings of an HBD request) and more than 30 days (HIVE_HBD_INTEREST_COMPOUND_INTERVAL_SEC = 2,592,000 s) have passed since its previous interest payment. The payment is computed with the hbd_interest_rate in force at that moment, added to the savings balance and reported by interest_operation with is_saved_into_hbd_balance = false.",
+      "forbidden": [
+        "Savings interest is credited automatically every 30 days without any operation on the account.",
+        "The interest is paid into the liquid HBD balance.",
+        "Depositing HIVE into savings also triggers payment of the pending HBD interest."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/chain/database.cpp:3569-3602",
+          "libraries/chain/database.cpp:3561-3567",
+          "libraries/chain/database.cpp:3497-3524",
+          "libraries/protocol/include/hive/protocol/hbd_interest.hpp:9-23",
+          "libraries/protocol/include/hive/protocol/config.hpp:362",
+          "libraries/chain/hive_evaluator_transfer.cpp:613-665",
+          "libraries/protocol/include/hive/protocol/hive_virtual_operations.hpp:115-130",
+          "libraries/chain/witness_schedule.cpp:108-121",
+          "libraries/chain/include/hive/chain/detail/state/account_object.hpp:249-252"
+        ]
+      },
+      "applies": "HF25+",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E036",
+      "kind": "lookup",
+      "question": "What expiration may a limit order on the internal HIVE/HBD market have, what happens if a client leaves the expiration field at its default value, and what happens to the funds of an order that expires unfilled?",
+      "expected": "Since HF20 the expiration must be later than the head block time and no more than HIVE_MAX_LIMIT_ORDER_EXPIRATION = 28 days (2,419,200 s) after it, otherwise the operation fails; the field defaults to time_point_sec::maximum() (0xffffffff, 2106-02-07T06:28:15Z), so an order that leaves it unset is rejected instead of becoming good-till-cancelled. An order still open after its expiration is cancelled during block processing (in the first block whose timestamp is later than the expiration) and its unsold amount is returned to the owner's balance, reported by limit_order_cancelled_operation.",
+      "forbidden": [
+        "Leaving the expiration at its default creates a good-till-cancelled order.",
+        "The expiration may be 30 days or more after the head block time.",
+        "An expired order keeps its funds locked until the owner sends limit_order_cancel.",
+        "An expiration equal to the head block time is accepted and makes the order immediate-or-cancel."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/protocol/include/hive/protocol/hive_operations.hpp:620-628",
+          "libraries/protocol/include/hive/protocol/hive_operations.hpp:647-654",
+          "libraries/chain/hive_evaluator_transfer.cpp:535-552",
+          "libraries/chain/hive_evaluator_transfer.cpp:573-590",
+          "libraries/protocol/include/hive/protocol/config.hpp:388",
+          "libraries/protocol/hardfork.d/0_20.hf:31",
+          "libraries/fc/include/fc/time.hpp:90",
+          "libraries/chain/database.cpp:2573-2584",
+          "libraries/chain/database_market.cpp:408-435",
+          "libraries/protocol/include/hive/protocol/hive_virtual_operations.hpp:668-685"
+        ]
+      },
+      "applies": "HF20+",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E037",
+      "kind": "trap",
+      "question": "If my witness node goes offline and misses all its scheduled blocks for several days, will the chain automatically disable my witness by resetting its block signing key?",
+      "expected": "No. Since HF20 a missed slot only increments the witness's total_missed counter and emits producer_missed_operation; the signing key is left unchanged, so the witness remains eligible for block production slots (the schedule skips only witnesses whose signing key is the null key) until its owner changes the key. The automatic shutdown (signing key reset to null plus shutdown_witness_operation once the witness's last confirmed block was more than HIVE_WITNESS_SHUTDOWN_THRESHOLD = 28,800 blocks, one day, behind the head block) applied only from HF14 until HF20.",
+      "forbidden": [
+        "The chain resets the signing key of a witness that has produced no block for about a day (28,800 blocks).",
+        "A witness is disabled automatically after a fixed number of missed blocks.",
+        "Missed blocks reduce the witness's votes or remove it from the block production schedule."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/chain/database_witness.cpp:343-365",
+          "libraries/chain/database.cpp:3060-3077",
+          "libraries/protocol/hardfork.d/0_20.hf:51",
+          "libraries/protocol/hardfork.d/0_14.hf:9",
+          "libraries/protocol/include/hive/protocol/config.hpp:172",
+          "libraries/protocol/include/hive/protocol/config.hpp:59-61",
+          "libraries/chain/witness_schedule.cpp:228-237",
+          "libraries/chain/witness_schedule.cpp:278-297",
+          "libraries/chain/include/hive/chain/detail/state/witness_objects.hpp:87-88",
+          "libraries/protocol/include/hive/protocol/hive_virtual_operations.hpp:173-179"
+        ]
+      },
+      "applies": "HF20+",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E038",
+      "kind": "reasoning",
+      "question": "In what order does the DHF fund active proposals when its budget cannot cover all of them, and does my vote on a proposal count if I have set a governance (witness) proxy?",
+      "expected": "At each maintenance period (every 3,600 s on mainnet) the proposals active at that moment (start_date <= now <= end_date) get total_votes recomputed and are funded in descending total_votes order, ties going to the lower proposal id, until the period's budget runs out; a proposal with total_votes 0 is never paid. total_votes sums the governance vote power of the proposal's voters (own VESTS minus not-yet-matured delayed votes, plus VESTS proxied to the voter; delegations do not change it), but voters that have a proxy set are skipped: update_proposal_votes still succeeds for such an account, and its stake counts only through the proposal votes of the account at the end of its proxy chain.",
+      "forbidden": [
+        "Active proposals are funded in order of proposal id or start date.",
+        "The proposal votes of an account that has set a proxy are counted.",
+        "update_proposal_votes is rejected while the voter has a proxy set.",
+        "A voter's weight includes VESTS delegated to the voter by other accounts."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/chain/util/dhf_processor.cpp:84-99",
+          "libraries/chain/util/dhf_processor.cpp:101-137",
+          "libraries/chain/util/dhf_processor.cpp:139-149",
+          "libraries/chain/util/dhf_processor.cpp:196-225",
+          "libraries/chain/util/dhf_processor.cpp:251-298",
+          "libraries/chain/util/dhf_processor.cpp:28-32",
+          "libraries/chain/util/dhf_processor.cpp:228-236",
+          "libraries/chain/include/hive/chain/detail/state/global_property_object.hpp:122-126",
+          "libraries/protocol/include/hive/protocol/config.hpp:168",
+          "libraries/chain/database.cpp:1897-1904",
+          "libraries/chain/include/hive/chain/detail/state/account_object.hpp:284-291",
+          "libraries/chain/include/hive/chain/detail/state/account_object.hpp:326-342",
+          "libraries/chain/hive_evaluator.cpp:281-286",
+          "libraries/chain/database.cpp:1307-1336",
+          "libraries/chain/hive_evaluator_transfer.cpp:815-842",
+          "libraries/chain/dhf_evaluator.cpp:177-233"
+        ]
+      },
+      "applies": "HF21+ (DHF)",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E039",
+      "kind": "reasoning",
+      "question": "An escrow transfer was approved by both the receiver ('to') and the agent, nobody raised a dispute, and its escrow_expiration has now passed. Who can release the escrowed funds, to whom, and can a dispute still be raised?",
+      "expected": "Only 'from' or 'to' can release, since the agent may release only from a disputed escrow; after expiration (with no dispute) either of them may release any part of the remaining HIVE/HBD to either 'from' or 'to', whereas before expiration 'from' could release only to 'to' and 'to' only to 'from'. A dispute can no longer be raised because escrow_dispute requires the head block time to be before escrow_expiration, and the funds are not returned automatically (only escrows not approved by both 'to' and the agent by the ratification_deadline are refunded to 'from' automatically).",
+      "forbidden": [
+        "The agent can release the funds after expiration even though no dispute was raised.",
+        "At escrow_expiration the remaining funds are returned to 'from' automatically.",
+        "After expiration 'from' can still release funds only to 'to'.",
+        "A dispute can still be raised after escrow_expiration."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/chain/hive_evaluator_transfer.cpp:204-266",
+          "libraries/chain/hive_evaluator_transfer.cpp:183-202",
+          "libraries/protocol/hive_operations.cpp:697-720",
+          "libraries/chain/include/hive/chain/detail/state/escrow_object.hpp:48",
+          "libraries/chain/database_market.cpp:58-103",
+          "libraries/chain/database.cpp:2604"
+        ]
+      },
+      "applies": "all hardforks",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E040",
+      "kind": "trap",
+      "question": "If a scheduled execution of my recurrent transfer fails because my balance is too low at that moment, is it retried, does it count against the remaining executions, and when does the chain cancel the whole recurrent transfer?",
+      "expected": "A failed execution is not retried: block processing emits failed_recurrent_transfer_operation, still decrements remaining_executions, moves the next trigger date forward by the recurrence (in hours) and increments consecutive_failures, which the next successful execution resets to 0. The recurrent transfer is deleted on the 10th consecutive failure (HIVE_MAX_CONSECUTIVE_RECURRENT_TRANSFER_FAILURES = 10, vop field deleted = true), or when a failed execution was the last remaining one.",
+      "forbidden": [
+        "A failed execution is retried in later blocks until the balance is sufficient.",
+        "A failed execution does not reduce the number of remaining executions.",
+        "Any single failed execution cancels the whole recurrent transfer.",
+        "The recurrent transfer is cancelled after 3 consecutive failures."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/chain/database_dhf.cpp:37-145",
+          "libraries/protocol/include/hive/protocol/config.hpp:238",
+          "libraries/chain/include/hive/chain/detail/state/recurrent_transfer_object.hpp:26-29",
+          "libraries/protocol/include/hive/protocol/hive_virtual_operations.hpp:643-666"
+        ]
+      },
+      "applies": "HF25+",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
+    },
+    {
+      "id": "HC-E041",
+      "kind": "lookup",
+      "question": "With claim_account, may I pay more than the current account creation fee to be safe, can the fee be zero, and does the account I later create with create_claimed_account receive the paid fee as Hive Power?",
+      "expected": "The fee must be exactly the current median account_creation_fee or 0: a positive fee that differs from it, an overpayment included, fails with 'Must pay the exact account creation fee (or zero if subsidy is to be used)' (validation already rejects a fee that is not HIVE, is negative or exceeds HIVE_MAX_ACCOUNT_CREATION_FEE, and the evaluator checks the creator's HIVE balance first: 'Insufficient balance to create account.'). A zero fee instead uses one subsidized account (HIVE_ACCOUNT_SUBSIDY_PRECISION = 10,000 units) from the global pool and, inside a block, from the producing witness's own pool, which must be an elected witness; a paid fee is sent to the null account and burned. Each claim adds one pending_claimed_accounts token that create_claimed_account spends without any fee, and the new account starts with 0 VESTS (account_created_operation with zero initial vesting shares and zero delegation).",
+      "forbidden": [
+        "Any fee greater than or equal to the account creation fee is accepted.",
+        "A zero fee is never accepted.",
+        "The fee paid in claim_account becomes Hive Power (VESTS) of the account later created with create_claimed_account.",
+        "The claim fee is paid to the witness that produces the block."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "libraries/chain/hive_evaluator_account.cpp:392-451",
+          "libraries/chain/hive_evaluator_account.cpp:453-477",
+          "libraries/protocol/hive_operations.cpp:196-212",
+          "libraries/protocol/include/hive/protocol/hive_operations.hpp:152-178",
+          "libraries/protocol/include/hive/protocol/config.hpp:404",
+          "libraries/protocol/include/hive/protocol/config.hpp:211",
+          "libraries/chain/witness_schedule.cpp:133-138",
+          "libraries/chain/witness_schedule.cpp:196-198",
+          "libraries/chain/database.cpp:2533-2537",
+          "libraries/chain/database.cpp:1409-1511",
+          "libraries/chain/include/hive/chain/hive_evaluator.hpp:28-30",
+          "libraries/protocol/hardfork.d/0_20.hf:38"
+        ]
+      },
+      "applies": "HF20+",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)",
+      "set": "held-out"
     }
   ]
 }
