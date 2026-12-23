@@ -160,7 +160,10 @@ translates user queries to BM25 syntax in plpython.
   `hivemind_app.max_posts_per_call` GUC, part 05); raises
   "Full-text search is not available (pg_search extension
   not installed)" when the extension is absent; the BM25 query must match the
-  partial-index predicate (`is_top_level_post`). Since 1.28.10 the start post
+  partial-index predicate (`is_top_level_post`). Each result is a bridge post object
+  (`search-api/find_text.sql:243`; `search-api/find_similar.sql:100`, both
+  `create_bridge_post_object`), so `author_reputation` is on the `rep_log10` scale.
+  Since 1.28.10 the start post
   (`start_author`/`start_permlink`) is an exclusive keyset over all matches in
   the sort order, and a start post the search would not return (no match for
   the pattern or the `author` filter, or not top-level) raises -32602 "Assert
@@ -255,7 +258,13 @@ translates user queries to BM25 syntax in plpython.
   `rep_log10` - the classic condenser formula (first-4-digits log trick,
   `(GREATEST(log10-9,0) * sign * 9) + 25`, 0 -> 25, ROUND 2)
   (`utilities/rep_log10.sql:1-22`) - note the *9 here vs the *7.5 variant
-  used for notification scores (part 04); `json_stringify_numeric`
+  used for notification scores (part 04). The logarithm is the floor of a float8
+  log10 plus the fractional part of the log10 of the first four significant digits, so
+  it can differ from an exact one by 0.01, and near powers of ten the float8 floor can
+  round a digit up: 999999999999998 and 999999999999999 display 88.00 where an exact
+  computation gives 79.00. The display scale is not bounded by 100: over the bigint
+  range the values reach -65.00 and 115.00, the extremes just below 10^18 [computed in
+  IEEE double arithmetic, not run on PostgreSQL]; `json_stringify_numeric`
   (`hivemind_app`) for bigint fields: a JSON number within +-(2^53-1), else a
   JSON string (`hive/db/sql_scripts/utility_functions.sql:160-171`).
 - **Profiles**: `get_profiles(accounts, observer)` returns id/name/created/

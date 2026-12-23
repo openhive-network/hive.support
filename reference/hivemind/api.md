@@ -177,7 +177,7 @@ The seven post routes (`/posts`, `/posts/{author}/{permlink}`, `.../discussion`,
 
 | Aspect | bridge object | condenser object |
 |--------|---------------|------------------|
-| author_reputation | `rep_log10` (25-ish scale) | RAW bigint |
+| author_reputation | `rep_log10` (display scale: 25 for abs(raw) below 10^9, -65.00..115.00 overall, not capped at 100) | RAW bigint |
 | empty category | '' | 'undefined' |
 | moderation | stats{hide, gray, total_votes, flag_weight, muted_reasons incl. runtime bits 3/4, is_pinned}; blacklists + reputation-0/1 markers | none |
 | community | community/community_title/author_role/author_title | none |

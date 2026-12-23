@@ -93,7 +93,7 @@ part 06, Cross-references to existing parts).
 | valid_account/permlink/tag/community/date/offset/limit; valid_number/bigint | normalization + range + parameter name in the error |
 | find_account_id / find_comment_id / find_category_id / find_tag_id / find_community_id | resolution (comments: live posts only; accounts: -1, the "no account" id (0 at 1.28.6), for an empty or NULL name and, unchecked, an unknown one) |
 | json_date | NULL / 'infinity' / 9999-12-31 -> sentinel **1969-12-31T23:59:59** |
-| rep_log10 | display reputation `GREATEST(log10-9,0)*sign*9+25` (0 -> 25, ROUND 2; log10 from the digit count and the first four significant digits) - contrast notification scores `*7.5+25` |
+| rep_log10 | display reputation `GREATEST(log10-9,0)*sign*9+25` (0 -> 25, ROUND 2; the floor of log10 plus the fractional log10 of the first four significant digits; -65.00..115.00, not capped at 100; float8 edges near powers of ten, findings part 07) - contrast notification scores `*7.5+25` |
 | json_stringify_numeric | bigint fields: a JSON number within +-(2^53-1), else a JSON string |
 | get_notify_type_from_id / get_notify_message / parse_notify_type_ids_from_json | type names 1-17 (since 1.28.10 from the array `get_notify_type_names()`); `<src>/<dst>/<payload>` templates; a mention reads `mentioned you`, `... and 1 other` or `... and N others` (since 1.28.8); the parser reads the `type` filter of `bridge.account_notifications` (since 1.28.10) |
 | get_muted_accounts_list | the `muted_id`s of `muted_accounts_by_id_view`: direct mutes + the mutes of followed mute lists (one level); only caller the REST ops exclusion (list methods read the view themselves) |

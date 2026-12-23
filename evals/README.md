@@ -11,7 +11,7 @@ difference is the KB's measured value, and every miss is a work item for the KB.
 | [hive-core.json](hive-core.json) | 41 protocol questions (14 held-out) | hived `1.28.11` |
 | [wax.json](wax.json) | 17 client-library questions (7 held-out) | wax `2.0.2` |
 | [haf.json](haf.json) | 27 indexing-framework questions (18 held-out) | HAF `1.28.11` |
-| [hivemind.json](hivemind.json) | 10 social-API questions | hivemind `1.28.11` |
+| [hivemind.json](hivemind.json) | 22 social-API questions (10 held-out) | hivemind `1.28.11` |
 | `results/` | one report per run (`YYYY-MM-DD-<model>.md`) | |
 
 ## Item schema
@@ -47,7 +47,9 @@ difference is the KB's measured value, and every miss is a work item for the KB.
   facts.
 - `evidence.source` is the `file:line` at the topic's pinned commit, as cited by the KB; the
   maintainers' audits keep those citations honest, so eval ground truth is source code,
-  not the KB's prose.
+  not the KB's prose. A citation into another topic's tree starts with that topic's name and
+  a space (`hive-core libraries/...`, `haf src/...`); `hive:` marks wax's bundled hive
+  submodule.
 - `leak_risk: "claude-md"` marks items whose one-line answer also appears in the repo's
   `CLAUDE.md` Key Facts. A baseline run inside this repository may see that file, so reports
   show results with and without these items.

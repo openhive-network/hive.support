@@ -134,8 +134,8 @@ of the `master` lineage) is its ancestor; rc tags are scattered
 - `stats.muted_reasons` in responses = stored bitmask (bits 0-2) PLUS
   runtime-computed bits 3 (`MUTED_REPUTATION`) and 4 (`MUTED_ROLE_COMMUNITY`).
 - Two reputation formulas: display `rep_log10` = `GREATEST(log10|rep|-9,0)*sign*9+25`
-  (0 and any |rep| below 10^9 -> 25, rounded to 2 decimals; log10 from the digit count and
-  the first four significant digits);
+  (0 and any |rep| below 10^9 -> 25, rounded to 2 decimals; the floor of log10 plus the
+  fractional log10 of the first four significant digits);
   notification scores use `*7.5+25`. Condenser post objects return RAW
   reputation; bridge objects return `rep_log10`.
 - Condenser's ranked dispatch detects communities by the `hive-` name prefix

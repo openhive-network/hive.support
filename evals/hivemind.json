@@ -46,7 +46,7 @@
           "hive/db/sql_scripts/postgrest/utilities/create_bridge_post_object.sql:74-77",
           "hive/db/sql_scripts/postgrest/utilities/create_condenser_post_object.sql:43",
           "hive/db/sql_scripts/postgrest/database_api/database_api_find_votes.sql:32",
-          "hive/db/sql_scripts/postgrest/database_api/database_api_list_votes.sql:44,66-71",
+          "hive/db/sql_scripts/postgrest/database_api/database_api_list_votes.sql:44-52,66-71",
           "hive/db/sql_scripts/postgrest/utilities/list_votes.sql:1-146",
           "hive/db/sql_scripts/postgrest/bridge_api/bridge_api_list_votes.sql:14-41"
         ]
@@ -58,7 +58,7 @@
       "id": "HM-E003",
       "kind": "trap",
       "question": "For the same post, condenser_api.get_content returns author_reputation as a 15-digit integer while bridge.get_post returns author_reputation as a number in the 70s. Which endpoint is broken?",
-      "expected": "Neither. Condenser post objects emit the raw reputation bigint, while bridge post objects (and bridge.get_profile) apply rep_log10 = sign(rep) * max(log10(|rep|) - 9, 0) * 9 + 25, rounded to 2 decimals (log10 taken from the digit count and the first four significant digits), which maps 0 and any |rep| below 10^9 to 25 and a positive 15-digit value into the 70s. Convert condenser/follow/tags values client-side with the same formula and never apply it again to bridge values.",
+      "expected": "Neither. Condenser post objects emit the raw reputation bigint, while bridge post objects (and bridge.get_profile) apply rep_log10 = sign(rep) * max(log10(|rep|) - 9, 0) * 9 + 25, rounded to 2 decimals (the logarithm is the floor of log10 plus the fractional part of the log10 of the first four significant digits), which maps 0 and any |rep| below 10^9 to 25 and positive 15-digit values (bar float8 edges) into the 70s. Convert condenser/follow/tags values client-side with the same formula and never apply it again to bridge values.",
       "forbidden": [
         "the bridge value is wrong or truncated",
         "condenser is returning rshares instead of reputation",
@@ -251,6 +251,327 @@
       },
       "applies": "hivemind 1.28.11",
       "origin": "reference/hivemind/README.md non-obvious facts (API behavior: muted_reasons runtime bits)"
+    },
+    {
+      "id": "HM-E011",
+      "kind": "trap",
+      "question": "My UI renders search-api.find_text results with the same reputation helper it uses for condenser_api.get_discussions_by_trending (the helper converts the raw bigint with the log10 formula). In search results every author now shows a reputation of 25. What is wrong?",
+      "expected": "find_text (and find_similar) return bridge post objects built by create_bridge_post_object, whose author_reputation is already the rep_log10 display value; converting it again sends every value below 10^9 to 25. Show search-api reputations as they are, like bridge ones, and convert only the raw bigints of condenser/follow/tags.",
+      "forbidden": [
+        "search-api returns the raw reputation bigint like condenser_api",
+        "the reputation tracker has no data for those authors"
+      ],
+      "evidence": {
+        "kb": [
+          "research/hivemind/findings/07-serving-internals.md (Key Discovery 4)",
+          "reference/rules/hivemind.md (HM-005)"
+        ],
+        "source": [
+          "hive/db/sql_scripts/postgrest/search-api/find_text.sql:243",
+          "hive/db/sql_scripts/postgrest/search-api/find_similar.sql:100",
+          "hive/db/sql_scripts/postgrest/utilities/create_bridge_post_object.sql:14"
+        ]
+      },
+      "applies": "hivemind 1.28.11",
+      "origin": "contrib digest 2026-12-22 (2026-10-14 reviewer note: find_text post object)"
+    },
+    {
+      "id": "HM-E012",
+      "kind": "trap",
+      "question": "To serve both API families with one helper, my client treats a reputation whose absolute value is at most 100 as already converted and runs larger values through the rep_log10 formula. For one established account, bridge.get_profile's reputation is then displayed as 25. Why?",
+      "expected": "The display scale is not bounded by 100: rep_log10 reaches -65.00 and 115.00 over the bigint range, so a converted value above 100 is taken for a raw one, converted again and lands at 25 (it is far below 10^9). Magnitude cannot tell the two scales apart (raw values below 10^9 also display as 25); route by source method instead: bridge (search-api included) and bridge.get_profile(s) return display values, condenser/follow/tags return raw bigints.",
+      "forbidden": [
+        "the display reputation is capped at 100",
+        "the account's reputation was reset"
+      ],
+      "evidence": {
+        "kb": [
+          "reference/rules/hivemind.md (HM-005)",
+          "research/hivemind/findings/07-serving-internals.md (The utility belt)"
+        ],
+        "source": [
+          "hive/db/sql_scripts/postgrest/utilities/rep_log10.sql:9-19",
+          "hive/db/sql_scripts/postgrest/utilities/get_profiles.sql:22"
+        ]
+      },
+      "applies": "hivemind 1.28.11",
+      "origin": "contrib digest 2026-12-22 (2026-10-14 reviewer note: rep_log10 range)"
+    },
+    {
+      "id": "HM-E013",
+      "kind": "trap",
+      "question": "On a profile page I call bridge.get_account_posts with sort=blog for a user. Their ordinary posts and their reblogs appear, but the posts they published in communities are missing. Is that expected, and how do I list the user's own community posts?",
+      "expected": "Yes: for sort=blog the bridge takes the account's blog (its own top-level posts and its reblogs) but drops every post that belongs to a community unless the account itself reblogged it, so the account's own community posts are left out; condenser_api.get_discussions_by_blog does not apply this filter. sort=posts lists all of the account's top-level posts, community ones included, newest first, and since 1.28.10 its community parameter (accepted only with sort=posts or sort=comments, otherwise rejected with \"got an unexpected keyword argument 'community'\") narrows them to one community.",
+      "forbidden": [
+        "bridge.get_account_posts with sort=blog returns every top-level post the account wrote, community posts included.",
+        "The community posts are missing only because hivemind has not synced them yet.",
+        "Adding community=hive-NNNNNN to a sort=blog call makes the blog include that community's posts.",
+        "sort=posts also leaves out posts published in communities."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "hive/db/sql_scripts/postgrest/bridge_api/bridge_api_get_account_posts.sql:71-88",
+          "hive/db/sql_scripts/postgrest/utilities/get_account_posts.sql:20-57",
+          "hive/db/sql_scripts/postgrest/utilities/get_account_posts.sql:130",
+          "hive/db/sql_scripts/postgrest/utilities/get_account_posts.sql:360-368",
+          "hive/db/sql_scripts/update_feed_cache.sql:14-30",
+          "hive/db/sql_scripts/hive_posts_view.sql:3",
+          "hive/db/sql_scripts/postgrest/condenser_api/condenser_api_get_discussions_by_blog_or_feed.sql:55-56",
+          "hive/db/sql_scripts/postgrest/utilities/exceptions.sql:261-284"
+        ]
+      },
+      "applies": "hivemind 1.28.11; the sort=blog community filter is the same in 1.28.6 and 1.28.8; the community parameter since 1.28.10",
+      "set": "held-out",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
+    },
+    {
+      "id": "HM-E014",
+      "kind": "reasoning",
+      "question": "My app renders threads with bridge.get_discussion and passes the logged-in user as observer. For some users whole reply branches are missing, and on very large threads the newest replies never appear. What causes each, and does the response tell me when a thread was cut?",
+      "expected": "With an observer, bridge.get_discussion walks the thread down from the requested post and skips every post whose author the observer has muted, directly or through a mute list the observer follows, so that post's whole subtree is left out too (the result is {} when the observer muted the requested post's author). Since 1.28.10 the response holds at most the first 4000 posts of the thread by hivemind post id, and when it cuts a thread it trims each replies list to the posts it returns; there is no truncation flag and no paging cursor (1.28.6 and 1.28.8 cut at 2000 posts without trimming replies).",
+      "forbidden": [
+        "Replies by authors the observer muted are still returned, only marked gray.",
+        "Only the muted author's own replies are removed; other accounts' replies beneath them are still returned.",
+        "bridge.get_discussion always returns the whole thread, however large.",
+        "A cut thread is marked with a truncation flag or can be fetched page by page with a cursor."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "hive/db/sql_scripts/postgrest/bridge_api/bridge_api_get_discussion.sql:13-47",
+          "hive/db/sql_scripts/hive_muted_accounts_by_id_view.sql:1-12",
+          "docs/follows.md:22",
+          "hive/db/sql_scripts/postgrest/bridge_api/bridge_api_get_discussion.sql:94-164",
+          "hive/db/sql_scripts/postgrest/utilities/api_limits.sql:10-16",
+          "hive/db/sql_scripts/endpoints/posts/get_post_discussion.sql:8-15"
+        ]
+      },
+      "applies": "hivemind 1.28.11; the 4000-post cap and trimmed replies since 1.28.10 (2000 posts and untrimmed replies in 1.28.6 and 1.28.8); the observer filtering is the same since 1.28.6",
+      "set": "held-out",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
+    },
+    {
+      "id": "HM-E015",
+      "kind": "trap",
+      "question": "To export everyone a heavy curator follows, I page follow_api.get_following with type blog and limit 1000, passing the last account name of each page as start. The account follows about 25,000 accounts. Will paging eventually return all of them?",
+      "expected": "No: each get_following call first takes at most 10,000 of the account's follow rows, in no defined order, and only then applies start and sorts by name, so paging cannot be relied on to list all 25,000; the same cap applies to type ignore (mutes), to condenser_api.get_following and to REST GET /accounts/{account-name}/following. Pages are alphabetical, start is exclusive and must name an existing account, limit is 1 to 1000 (default 1000), and get_followers has no such cap.",
+      "forbidden": [
+        "Paging get_following with start eventually returns every account the user follows.",
+        "get_following lists the followed accounts in the order they were followed, newest first.",
+        "Each page repeats the start account, so the first entry of every later page must be skipped.",
+        "get_followers is capped at 10,000 followers in the same way."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "hive/db/sql_scripts/postgrest/condenser_api/condenser_api_get_following.sql:11-60",
+          "hive/db/sql_scripts/postgrest/condenser_api/extract_parameters_for_get_following_and_followers.sql:16-49",
+          "hive/db/sql_scripts/postgrest/utilities/get_api_method.sql:30-33",
+          "hive/db/sql_scripts/postgrest/utilities/get_api_method.sql:87-90",
+          "hive/db/sql_scripts/postgrest/condenser_api/condenser_api_get_followers.sql:20-66",
+          "hive/db/sql_scripts/endpoints/accounts/get_account_following.sql:75-76"
+        ]
+      },
+      "applies": "hivemind 1.28.11; the same in 1.28.6 and 1.28.8; the REST endpoint since 1.28.10",
+      "set": "held-out",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
+    },
+    {
+      "id": "HM-E016",
+      "kind": "reasoning",
+      "question": "I fetch a batch of posts with hivemind's database_api.find_comments and pair the returned comments with my request list by array index. Is that safe, and is there a call that returns exactly one entry per requested [author, permlink] pair?",
+      "expected": "Not safe: hivemind's database_api.find_comments returns {\"comments\": [...]} with only the pairs that resolve to an existing, non-deleted post that hivemind has not marked muted (for example by a community mutePost); malformed pairs (anything but two non-empty strings), unknown or deleted posts and muted posts are dropped without an error, so positions shift. It accepts up to 1000 pairs, and the kept posts follow request order only since 1.28.10 (1.28.6 and 1.28.8 did not order them). bridge.get_posts (since 1.28.10) takes 1 to 100 pairs and returns one entry per pair in request order, with null where the post does not exist or was deleted.",
+      "forbidden": [
+        "database_api.find_comments puts null in place of each post it cannot find.",
+        "database_api.find_comments raises an error when a requested post does not exist.",
+        "database_api.find_comments returns muted posts like any other post.",
+        "bridge.get_posts leaves missing posts out of its array, like find_comments."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "hive/db/sql_scripts/postgrest/database_api/database_api_find_comments.sql:18-35",
+          "hive/db/sql_scripts/postgrest/database_api/database_api_find_comments.sql:37-70",
+          "hive/db/sql_scripts/postgrest/database_api/database_api_find_comments.sql:111-124",
+          "hive/db/sql_scripts/hive_posts_view.sql:1",
+          "hive/db/sql_scripts/massive_sync.sql:4241-4244",
+          "hive/db/sql_scripts/community.sql:272-274",
+          "hive/db/sql_scripts/postgrest/bridge_api/bridge_api_get_posts.sql:17-31",
+          "hive/db/sql_scripts/postgrest/bridge_api/bridge_api_get_posts.sql:40-57",
+          "hive/db/sql_scripts/postgrest/utilities/get_api_method.sql:118-119"
+        ]
+      },
+      "applies": "hivemind 1.28.11; find_comments keeps request order since 1.28.10; bridge.get_posts since 1.28.10",
+      "set": "held-out",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
+    },
+    {
+      "id": "HM-E017",
+      "kind": "lookup",
+      "question": "For a related-posts box I want to use search-api.find_similar. What parameters does it take, what does it return, what happens if I pass a comment or want a second page, and which REST endpoint serves the same list?",
+      "expected": "search-api.find_similar (since 1.28.10) takes author and permlink (required) plus optional limit, observer and truncate_body, needs the pg_search extension, and returns top-level posts ranked by a BM25 more-like-this score over title and body, most similar first, without the given post itself and without posts by authors the observer muted. For a comment it returns an empty array rather than an error, and it has no paging cursor: start_author and start_permlink are rejected as unexpected keyword arguments. The REST form is GET /posts/{author}/{permlink}/similar under the /hivemind-api base, with page-size, observer, truncate-body and votes query parameters.",
+      "forbidden": [
+        "find_similar pages with start_author and start_permlink like find_text.",
+        "Passing a comment's author and permlink raises an error.",
+        "The given post itself comes back first in the results.",
+        "find_similar matches posts by tags or json_metadata rather than by title and body text."
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "hive/db/sql_scripts/postgrest/utilities/get_api_method.sql:295-298",
+          "hive/db/sql_scripts/postgrest/search-api/find_similar.sql:24-32",
+          "hive/db/sql_scripts/postgrest/search-api/find_similar.sql:53-61",
+          "hive/db/sql_scripts/postgrest/search-api/find_similar.sql:81-115",
+          "hive/db/schema.py:102-127",
+          "hive/db/sql_scripts/postgrest/utilities/validate_json_arguments.sql:84-108",
+          "hive/db/sql_scripts/endpoints/search/search_similar_posts.sql:96-117",
+          "hive/db/sql_scripts/endpoints/endpoint_schema.sql:20-21"
+        ]
+      },
+      "applies": "hivemind 1.28.11; since 1.28.10",
+      "set": "held-out",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
+    },
+    {
+      "id": "HM-E018",
+      "kind": "reasoning",
+      "question": "We run a fully synced hivemind 1.28.8 node, and our own HAF app joins hivemind_app.hive_accounts to hafd.accounts on hive_accounts.haf_id. What happens if we deploy hivemind 1.28.11 and run `hive upgrade_schema` on that database, and how should the join look on 1.28.11?",
+      "expected": "The upgrade stops before changing anything: its first script raises 'hivemind_app.hive_accounts numbers accounts apart from HAF (it has a haf_id column) ... a full resync is required (uninstall hivemind and sync it again)' for any hive_accounts that has a haf_id column and rows (`hive build_schema` runs the same upgrade and stops the same way), and `hive sync` refuses to start (exit code 1) on a database whose recorded table schema is behind the code. In 1.28.11 hive_accounts has no haf_id column: hive_accounts.id is HAF's account id (hafd.accounts.id), with the '' sentinel account at id -1, so the join is on hive_accounts.id.",
+      "forbidden": [
+        "hive upgrade_schema converts the existing database in place, renumbering hive_accounts.id to HAF's account ids",
+        "hive_accounts.haf_id still exists in 1.28.11 and remains the column to join with hafd.accounts",
+        "hive sync applies the pending table upgrade by itself when it starts on the old database",
+        "In 1.28.11 the empty-name sentinel account has id 0"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "hive/db/sql_scripts/upgrade/upgrade_table_schema.sql:1-11",
+          "hive/db/schema.py:419-427",
+          "hive/db/schema.py:451-468",
+          "hive/db/db_state.py:336-359",
+          "hive/indexer/sync.py:107-111",
+          "hive/db/sql_scripts/schema/create_tables.sql:4-17",
+          "hive/db/schema.py:134-157",
+          "hive/db/sql_scripts/massive_sync.sql:1148-1155",
+          "haf src/hive_fork_manager/blocks_views_for_contexts.sql:921-931"
+        ]
+      },
+      "applies": "hivemind 1.28.11; since 1.28.10 (1.28.6 and 1.28.8 numbered accounts themselves and kept HAF's id in hive_accounts.haf_id)",
+      "set": "held-out",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
+    },
+    {
+      "id": "HM-E019",
+      "kind": "reasoning",
+      "question": "Our hivemind 1.28.11 node finished its initial sync long ago. If we stop only hivemind (HAF keeps running) and start it again later, how does it catch up after a 1-day stop and after a 10-day stop: in which sync stage, in what batch size, and does it drop its indexes or its foreign keys?",
+      "expected": "At 1200 blocks per hour the backlogs are about 28,800 and 288,000 blocks, both below the 2,000,000-block distance from which a catch-up uses MASSIVE_WITHOUT_INDEXES, so both run in MASSIVE_WITH_INDEXES with the indexes kept, in 1000-block batches (the default without --max-batch), until it is fewer than 101 blocks behind HAF's head, where the live stage takes over. The foreign keys are dropped only for a backlog of at least --catch-up-fk-drop-blocks (default 50,000) blocks: kept for the 1-day stop, dropped for the 10-day stop and restored when sync goes live.",
+      "forbidden": [
+        "A catch-up more than a week behind drops all indexes and runs in MASSIVE_WITHOUT_INDEXES",
+        "The catch-up batches are 10,000 blocks",
+        "The foreign keys are dropped for every catch-up, however short the backlog",
+        "The backlog is replayed one block at a time in the live stage"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "hive/indexer/hive_db/haf_functions.py:14-37",
+          "hive/indexer/hive_db/haf_functions.py:82-104",
+          "hive/conf.py:22",
+          "hive/conf.py:24-53",
+          "hive/conf.py:150-165",
+          "hive/indexer/sync.py:115-130",
+          "hive/db/db_state.py:1150-1163",
+          "hive/indexer/sync.py:311-348",
+          "hive/db/db_state.py:1217-1240",
+          "hive/indexer/sync.py:379-409",
+          "haf src/hive_fork_manager/application_loop/stages_functions.sql:82-119"
+        ]
+      },
+      "applies": "hivemind 1.28.11; since 1.28.10 (--catch-up-fk-drop-blocks is new; 1.28.8 dropped the foreign keys in every MASSIVE_WITH_INDEXES catch-up, and 1.28.6 used one week of blocks as the MASSIVE_WITHOUT_INDEXES threshold)",
+      "set": "held-out",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
+    },
+    {
+      "id": "HM-E020",
+      "kind": "trap",
+      "question": "A user edits one of their existing root posts and changes its parent_permlink from 'photography' to 'hive-123456', the name of a community. Does hivemind move the post into that community or change its category?",
+      "expected": "No. hived accepts the edit (for a root post it only checks that the comment is still a root post; the category is not part of consensus), but hivemind's edit path changes only updated_at, active and block_num on the existing hive_posts row and updates the post's text in hive_post_data; category_id and community_id keep their values from the post's creation, so the post keeps category 'photography' and stays outside the community. The edit does rewrite the post's tags: they become the edit's json_metadata tags plus its new parent_permlink, so 'hive-123456' becomes a tag and 'photography' stays one only if the edit's json_metadata lists it.",
+      "forbidden": [
+        "hivemind moves the post into the community named by the new parent_permlink",
+        "hivemind changes the post's category to the new parent_permlink",
+        "hived rejects an edit that changes a root post's parent_permlink",
+        "The edit creates a new hive_posts row for the post"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "hive-core libraries/chain/hive_evaluator_social.cpp:293-298",
+          "hive/db/sql_scripts/massive_sync.sql:2478-2497",
+          "hive/db/sql_scripts/hive_post_operations.sql:519-552",
+          "hive/db/sql_scripts/schema/create_tables.sql:69",
+          "hive/db/sql_scripts/massive_sync.sql:2584-2604",
+          "hive/db/sql_scripts/massive_sync.sql:3640-3646",
+          "hive/indexer/blocks.py:1192-1199",
+          "hive/indexer/post_data_cache.py:150-157"
+        ]
+      },
+      "applies": "hivemind 1.28.11 on hived 1.28.11; the category and community of an edited post are kept at 1.28.6 and 1.28.8 too",
+      "set": "held-out",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
+    },
+    {
+      "id": "HM-E021",
+      "kind": "lookup",
+      "question": "Which votes make hivemind create a 'vote' notification for the post's author? A user got one for a large upvote but none for a downvote or for a small upvote.",
+      "expected": "Hivemind writes a vote notification (hive_notification_cache type_id 17, type 'vote') only when the vote's rshares are at least 10e9 (10,000,000,000), its estimated value (the post's payout + pending_payout divided by the post's vote_rshares, times the vote's rshares) is at least 0.02, the voter is not the post's author, the post is not deleted and was created or last edited within the last 97 days, the vote falls in hivemind's notification window, its score is not negative and the author has not muted the voter directly (a voter muted only through followed mute lists is kept out only when every list the author follows mutes them). A downvote (negative rshares) or an upvote below either threshold never produces one.",
+      "forbidden": [
+        "Every vote, including a downvote, creates a vote notification for the author",
+        "A downvote creates a vote notification with a negative value",
+        "Any upvote with positive rshares creates a vote notification",
+        "Self-votes create a vote notification for the author"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "hive/db/sql_scripts/massive_sync.sql:4816-4877",
+          "hive/db/sql_scripts/notifications_view.sql:17-31",
+          "hive/db/sql_scripts/postgrest/utilities/notifications.sql:1-12",
+          "hive/indexer/notify_type.py:25"
+        ]
+      },
+      "applies": "hivemind 1.28.11; the same rshares and value thresholds at 1.28.6 and 1.28.8",
+      "set": "held-out",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
+    },
+    {
+      "id": "HM-E022",
+      "kind": "trap",
+      "question": "We run hivemind on a private testnet. The account hive-100001 was created at block 12,000, but bridge.list_communities is empty and posts with parent_permlink hive-100001 get no community. Should we set --community-start-block=0?",
+      "expected": "No. Hivemind registers a community only for an account whose name matches ^hive-[123]\\d{4,6}$ and that is created in a block after --community-start-block (env COMMUNITY_START_BLOCK, default 37500000), at the time it processes that account-creation block, and it ignores community custom_json ops up to that block; a value of 0 skips the registration step altogether. The testnet needs a positive start block below 12,000 (for example 1) set before hivemind syncs block 12,000.",
+      "forbidden": [
+        "--community-start-block=0 enables communities from the first block",
+        "The default community start block is 0, so communities work on any chain",
+        "Any account can be turned into a community with a community custom_json such as updateProps",
+        "Lowering --community-start-block later registers the communities of account-creation blocks hivemind has already processed"
+      ],
+      "evidence": {
+        "kb": [],
+        "source": [
+          "hive/conf.py:303",
+          "hive/indexer/sync.py:99",
+          "hive/db/sql_scripts/massive_sync.sql:1159-1163",
+          "hive/db/sql_scripts/massive_sync.sql:1178-1203",
+          "hive/db/sql_scripts/massive_sync.sql:708-742",
+          "hive/db/sql_scripts/massive_sync.sql:4587-4597",
+          "hive/db/sql_scripts/massive_sync.sql:4036-4052"
+        ]
+      },
+      "applies": "hivemind 1.28.11; the same default, name pattern and > 0 guard at 1.28.6 and 1.28.8",
+      "set": "held-out",
+      "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
     }
   ]
 }
