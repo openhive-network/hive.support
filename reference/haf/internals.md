@@ -27,22 +27,22 @@ hived ──(sql_serializer C++ plugin)──> Postgres ──(hive_fork_manager
 |-----|------|
 | `sql_serializer/` | hived plugin: cache -> dump -> Postgres |
 | `hive_fork_manager/` | SQL framework (schemas, contexts, tables, views, rewind) |
-| `applications/`, `query_supervisor/`, `transaction_controllers/` | Python app helper package `utils/` (out of date at 1.28.11; the app loop itself is SQL in `hive_fork_manager/`; part 01, section "Components (`src/`)"), query limits, DB tx helpers |
+| `applications/`, `query_supervisor/`, `transaction_controllers/` | Python app helper package `utils/` (out of date at 1.28.12; the app loop itself is SQL in `hive_fork_manager/`; part 01, section "Components (`src/`)"), query limits, DB tx helpers |
 | `filter_utils/`, `pq_utils/`, `psql_utils/` | the `op_body_filter` tool for writing body-filter regexes (the filters themselves are in `sql_serializer/`, [filtering.md](filtering.md)), libpq/Postgres C++ utils |
 
 ## Dataflow (sql_serializer)
 
-hived signals -> `sql_serializer_plugin_impl` (`sql_serializer.cpp:297`) handlers
-(`connect_signals`, `sql_serializer.cpp:640-677`): `pre_apply_operation` (cache each op + impacted
+hived signals -> `sql_serializer_plugin_impl` (`sql_serializer.cpp:304`) handlers
+(`connect_signals`, `sql_serializer.cpp:647-684`): `pre_apply_operation` (cache each op + impacted
 accounts; virtual ops, the hardfork one included, come through it too: there is no post-apply
 operation handler), `pre/post_apply_block`, `pre/post_reindex`, `end_of_syncing`, `switch_fork`
 (during P2P sync or lite-mode live sync, drops the cached data above the fork block,
-`indexation_state.cpp:693-711`) and `fail_apply_block` (rolls the cache back to its snapshot,
-`sql_serializer.cpp:661-676`). Since 1.28.10
+`indexation_state.cpp:709-727`) and `fail_apply_block` (rolls the cache back to its snapshot,
+`sql_serializer.cpp:668-683`). Since 1.28.10
 the operation handler also receives the `delegate_rc_operation` (operation 37) that hived
 reports, in blocks from HF26 on, for each effective RC delegation of an "rc" custom_json; HAF
 stores it after that custom_json as an `op_type_id` 37 row with the same `trx_in_block`
-and `op_pos` (`sql_serializer.cpp:789-843`; part 01, section "Dataflow: `sql_serializer`
+and `op_pos` (`sql_serializer.cpp:796-850`; part 01, section "Dataflow: `sql_serializer`
 (hived -> Postgres)"; hive-core Part 02, section "RC Delegation Operation"). Data accumulates in
 `cached_data_t` (parallel vectors), then a mode-specific trigger flushes via a dumper.
 
@@ -50,15 +50,27 @@ and `op_pos` (`sql_serializer.cpp:789-843`; part 01, section "Dataflow: `sql_ser
 
 | Mode | Flush trigger (`indexation_state.cpp`) | Dumper | Write path |
 |------|----------------------------------------|--------|-----------|
-| MASSIVE / reindex (replay) | `reindex_flush_trigger` (`indexation_state.cpp:79`) | `reindex_data_dumper` | `COPY` into the irreversible tables (not `INSERT`s, `container_data_writer.h:111-132`), high-volume tables split across writer threads (`chunks_for_writers_spillter.h:142-163`); all tables in one transaction while the foreign keys are kept (`reindex_data_dumper.cpp:84-121`) |
-| P2P | `p2p_flush_trigger` (`indexation_state.cpp:107`) | `reindex_data_dumper` | as MASSIVE, for the blocks that became irreversible, once the irreversible block moved by at least `MINIMUM_BLOCKS_PER_FLUSH` (1000) since the last flush (`indexation_state.cpp:120-132`, `:452-472`) |
-| LIVE | `live_flush_trigger` (`indexation_state.cpp:95`) | `livesync_data_dumper` | one fork-aware `hive.push_block` call per block, through HAF's WAL; since 1.28.10 the WAL thread commits all queued calls in one transaction, each block atomic (at 1.28.6 one call per transaction) (`livesync_data_dumper.cpp:283-325`) |
-| LIVE (lite: `psql-lite-mode` or `psql-lite-schema`) | `lite_live_flush_trigger` (`indexation_state.cpp:139`) | `livesync_data_dumper` | `hive.push_block_lite` (`livesync_data_dumper.cpp:71`), irreversible blocks only, one per flush (`indexation_state.cpp:139-166`); since 1.28.10 the P2P sync's reversible tail stays cached at LIVE entry and is written as it becomes irreversible (`:569-576`) |
+| MASSIVE / reindex (replay) | `reindex_flush_trigger` (`indexation_state.cpp:83`) | `reindex_data_dumper` | `COPY` into the irreversible tables (not `INSERT`s, `container_data_writer.h:111-132`), high-volume tables split across writer threads (`chunks_for_writers_spillter.h:142-163`); all tables in one transaction while the foreign keys are kept (`reindex_data_dumper.cpp:84-121`) |
+| P2P | `p2p_flush_trigger` (`indexation_state.cpp:111`) | `reindex_data_dumper` | as MASSIVE, for the blocks that became irreversible, once the irreversible block moved by at least `MINIMUM_BLOCKS_PER_FLUSH` (1000) since the last flush (`indexation_state.cpp:124-136`, `:456-476`) |
+| LIVE | `live_flush_trigger` (`indexation_state.cpp:99`) | `livesync_data_dumper` | one fork-aware `hive.push_block` call per block, through HAF's WAL; since 1.28.10 the WAL thread commits all queued calls in one transaction, each block atomic (at 1.28.6 one call per transaction) (`livesync_data_dumper.cpp:284-326`) |
+| LIVE (lite: `psql-lite-mode` or `psql-lite-schema`) | `lite_live_flush_trigger` (`indexation_state.cpp:143`) | `livesync_data_dumper` | `hive.push_block_lite` (`livesync_data_dumper.cpp:72`), irreversible blocks only, one per flush (`indexation_state.cpp:143-170`); since 1.28.10 the P2P sync's reversible tail stays cached at LIVE entry and is written as it becomes irreversible (`:573-580`) |
 
 A started node begins in `START`. Without a replay it goes straight to `LIVE` at its first block only if the
 head block is younger than `psql-livesync-threshold` * 3 seconds or hived has already signalled the end of
 syncing; otherwise it passes through P2P until that signal. The option counts 3-second block intervals and defaults to 0, so by default a
-restart normally goes through P2P (`sql_serializer.cpp:1068`; `indexation_state.cpp:237-240`, `:306-355`).
+restart normally goes through P2P (`sql_serializer.cpp:1075`; `indexation_state.cpp:241-244`, `:310-359`).
+
+**Stops and exit codes** (since 1.28.12; part 01, section "Dataflow: `sql_serializer` (hived -> Postgres)"):
+
+| hived's exit code | Meaning | Restart? |
+|---|---|---|
+| 0 | a normal stop; a failure that appears only while hived is stopping does not change it | - |
+| 90 | HAF stopped hived because a database operation failed (`exit_codes.hpp:6`): a write, or `hive.connect` refusing the database at the first block of a start without replay | a limited number of times: it helps only if the cause was temporary, the log names it |
+| 91 | refused to continue an interrupted massive sync over P2P: the first block does not follow the last one in the database (`exit_codes.hpp:9`, `indexation_state.cpp:397-433`) | no: replay from a `block_log`, or start with a new database |
+| 255 | an exception while hived was starting, not new in 1.28.12. HAF's causes: the extension `hive_fork_manager` is missing or the irreversible data are inconsistent (`sql_serializer.cpp:97-100`, `:125-134`, `:1124-1126`), a wrong option value (`:1107-1120`), a database it refuses at the start of a replay (`tests/integration/system/haf/test_replay_restart_over_populated_db.py:65-68`), PostgreSQL that cannot be reached | only after the cause in the log is gone: a PostgreSQL that was not reachable answers again |
+
+At 1.28.11 the stops with 90 and 91 ended with 0. A stop in P2P or `LIVE` writes only irreversible blocks
+(`indexation_state.cpp:665-701`); at 1.28.11 a stop in P2P wrote the cached reversible ones too.
 
 ## Indexing internals (`include/hive/plugins/sql_serializer/`)
 
@@ -73,11 +85,11 @@ restart normally goes through P2P (`sql_serializer.cpp:1068`; `indexation_state.
   tables further.
 - **WAL**: `write_ahead_log.hpp:14-27` - crash consistency between hived and Postgres in live
   sync, its only user (`write_ahead_log.hpp:38-39`);
-  replayed on startup (`replay_wal_if_necessary`, `sql_serializer.cpp:546`).
+  replayed on startup (`replay_wal_if_necessary`, `sql_serializer.cpp:553`).
 - **Index/constraint management**: `indexes_controler.h:41` - drop indexes+constraints above
   `_psql_index_threshold` (option `psql-index-threshold`, default 20M blocks,
-  `sql_serializer.cpp:1052`) at the start of a massive sync, bulk-insert, recreate at LIVE
-  entry or at a replay's stop block (`indexation_state.cpp:276-281`, `:530-531`). Which
+  `sql_serializer.cpp:1059`) at the start of a massive sync, bulk-insert, recreate at LIVE
+  entry or at a replay's stop block (`indexation_state.cpp:280-285`, `:534-535`). Which
   indexes are dropped follows `psql-massive-index-policy` (since 1.28.10;
   `indexes_controler.h:20-25`): `drop-all` (default, the 1.28.6 behavior: every index and
   PK/UNIQUE constraint of the irreversible tables) or `keep-monotonic` (only those classified

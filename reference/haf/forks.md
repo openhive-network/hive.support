@@ -14,7 +14,7 @@ rewound; in the full schema their tables still get the shadow table and revert f
 `app_register_table` adds a `hive_rowid` column (outside the lite schema) and makes the table
 inherit the context's base table; DDL event triggers then run `hive.register_table` for every table that inherits it, so a
 `CREATE TABLE ... INHERITS (<schema>.<context>)` is registered too, without that call
-(`app_api.sql:527-556`; `event_triggers.sql:188-224`; `findings/05-forks-reversibility.md`,
+(`app_api.sql:521-550`; `event_triggers.sql:188-224`; `findings/05-forks-reversibility.md`,
 section "2. Registration: shadow table + triggers + revert functions"). Per registered table, HAF
 creates:
 

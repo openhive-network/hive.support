@@ -17,12 +17,12 @@ state-provider tables and, since 1.28.10, the `hafd.account_operations` range pa
 operation-stage chunk tables (every update of the extension drops the latter, `operation_stage.sql:26-42`;
 `findings/02-fork-manager-schema.md`, section "Notable findings").
 
-The 1.28.11 update script refuses a database created by HAF 1.28.6: its schema check compares the
-column names and types of the `hafd` tables (partitions and run-time tables aside), and the code of
-the state providers in use, with those of a fresh 1.28.11 install and stops on any difference
+The 1.28.12 update script refuses a database created by HAF 1.28.6: its schema check compares the
+column names and types of the `hafd` tables (partitions and run-time tables aside), and the function
+`hive.start_provider_<name>` of each state provider in use, with those of a fresh 1.28.12 install and stops on any difference
 (`hive_fork_manager_update_script_generator.sh.in:202-227`; `update.sql:827-845`), and it has no migration for
 `hafd.transactions.rc_cost` (since 1.28.8), whose values cannot be backfilled
-(`hive_fork_manager_update_script_generator.sh.in:719-721`). Moving from 1.28.6 to 1.28.11 needs a new
+(`hive_fork_manager_update_script_generator.sh.in:719-721`). Moving from 1.28.6 to 1.28.12 needs a new
 database and a full sync.
 
 ## Context registry (`context_rewind/data_schema.sql`)
@@ -71,7 +71,7 @@ Reversible mirrors (carry `fork_id`): `reversible_blocks.sql:1`,`:14`,`:28`,`:42
 
 - `hafd.blocks`: `dhf_interval_ledger` holds the DGPO's `init_hbd_supply`; since 1.28.8 the serializer
   derives `total_reward_fund_hive`, the reward fund's balance before HF17 and 0 from HF17 on
-  (`src/sql_serializer/sql_serializer.cpp:864-869`, `:894`).
+  (`src/sql_serializer/sql_serializer.cpp:871-876`, `:901`).
 - `hafd.operations`: decode `id` with `hafd.operation_id_to_block_num(id)` and
   `hafd.operation_id_to_pos(id)`, build it with `hafd.operation_id(block_num, pos)`
   (`types/operation/operation_id.sql:3`, `:8`, `:14`); there is no binary body column, and the
@@ -85,14 +85,14 @@ Reversible mirrors (carry `fork_id`): `reversible_blocks.sql:1`,`:14`,`:28`,`:42
   deprecated since 1.28.10; `findings/04-data-model.md`, section "1. Core tables (columns)").
 - `hafd.transactions.rc_cost` (`irreversible_blocks.sql:71`): the RC cost hived computed for the
   transaction while applying its block, NULL for blocks before HF20
-  (`src/sql_serializer/sql_serializer.cpp:945`, `:959`; hive-core Part 15,
+  (`src/sql_serializer/sql_serializer.cpp:952`, `:966`; hive-core Part 15,
   section "Transaction pipeline integration"); the transactions views expose it too.
 - Operation 37 (since 1.28.10): row 37 of `hafd.operation_types` is `delegate_rc_operation` (an update
   renames the never-used `reset_account_operation`, `hive_fork_manager_update_script_generator.sh.in:711-717`),
   and hived reports each effective RC delegation sent as an "rc" `custom_json` (blocks from HF26 on) as
   an operation 37, stored as an `op_type_id` 37 row right after its custom_json with the same
   `trx_in_block` and `op_pos`, so `op_pos` is not unique within a transaction
-  (`src/sql_serializer/sql_serializer.cpp:806`, `:832-842`; hive-core Part 02,
+  (`src/sql_serializer/sql_serializer.cpp:813`, `:839-849`; hive-core Part 02,
   section "RC Delegation Operation").
 - `hafd.account_operations.account_op_seq_no` counts every operation impacting the account, also
   those for which no row is written, so on a filtered node the stored values can have gaps
@@ -116,16 +116,16 @@ Reversible mirrors (carry `fork_id`): `reversible_blocks.sql:1`,`:14`,`:28`,`:42
 - `hafd.fork` (`forks.sql:1`): `(id, block_num, time_of_fork)`.
 - Since 1.28.8 hived also sends `NOTIFY haf_new_block` (each block `hive.push_block` queues) and
   `NOTIFY haf_new_irreversible` (each lite-mode block, each irreversible advance), with no payload
-  (`hived_api.sql:90`, `:137`, `:167`, `:213`). At 1.28.11 `hive.app_next_iteration` listens on both
+  (`hived_api.sql:90`, `:137`, `:167`, `:213`). `hive.app_next_iteration` listens on both
   (`application_loop/loop.sql:335-336`), and without a block limit an app's wait for a block ends on
   one of them (then another 0.25 s) or after 4 s (`app_api_impl.sql:887-904`).
 
 ## The per-context views (the merge)
 
-`blocks_views_for_contexts.sql` generates, per context (`app_api.sql:1-19`), `{schema}.blocks_view`
+`blocks_views_for_contexts.sql` generates, per context (`blocks_views_for_contexts.sql:1199-1220`), `{schema}.blocks_view`
 (`blocks_views_for_contexts.sql:207-318`), `transactions_view`, `transactions_multisig_view`,
 `operations_view`, `operations_view_extended`, `accounts_view`, `account_operations_view` and
-`applied_hardforks_view`, plus `context_data_view`. For an attached forking context each of the eight
+`applied_hardforks_view`, plus `context_data_view` (`blocks_views_for_contexts.sql:1-37`). For an attached forking context each of the eight
 views is a `UNION ALL` of irreversible rows (`num <= min_block`, the `LEAST(irreversible_block, current_block_num)`;
 `blocks_views_for_contexts.sql:121-129`) + the context's-fork reversible rows (if `reversible_range`:
 `num > irreversible_block AND num <= current_block_num`, per `num` the row of the
@@ -134,8 +134,8 @@ these bounds through the `hive.context_view_horizon_*` functions instead of join
 (`blocks_views_for_contexts.sql:85-103`, `:174-187`). An attached non-forking context's views read only
 the irreversible tables up to `min_block` (`blocks_views_for_contexts.sql:288-312`), after
 `hive.app_context_detach` a context's views read the irreversible tables with no block bound
-(`app_api.sql:347-357`), while a context created detached keeps the ordinary views until it is
-attached and detached again (`app_api.sql:51`, `:86`). **Apps query the view, never the raw tables.**
+(`app_api.sql:333-343`), while a context created detached keeps the ordinary views until it is
+attached and detached again (`app_api.sql:44`, `:79`). **Apps query the view, never the raw tables.**
 
 ## Derived data
 
@@ -148,8 +148,8 @@ attached and detached again (`app_api.sql:51`, `:86`). **Apps query the view, ne
 - **State providers** (opt-in per context): `ACCOUNTS` / `METADATA` (`state_providers/accounts.sql`,
   `state_providers/metadata.sql`) maintain the account list / account metadata in per-context tables
   (`hafd.<context>_accounts`, `hafd.<context>_metadata`), registered for rewind when imported into a
-  forking context (`app_api.sql:816-824`). Since 1.28.10 there is no `KEYAUTH` provider: the enum keeps
-  the value, `hive.app_state_provider_import` raises for it (`app_api.sql:783-786`), the update script
+  forking context (`app_api.sql:810-818`). Since 1.28.10 there is no `KEYAUTH` provider: the enum keeps
+  the value, `hive.app_state_provider_import` raises for it (`app_api.sql:777-780`), the update script
   refuses a database whose contexts still have it registered
   (`hive_fork_manager_update_script_generator.sh.in:477-495`), and only the key-authority extraction
   functions remain (`hive.get_keyauths` and its genesis/HF09/HF21/HF24 variants, `get_keyauths.sql:29-118`).
@@ -159,7 +159,7 @@ attached and detached again (`app_api.sql:51`, `:86`). **Apps query the view, ne
 `hafd` **domains** = column types (`account_name_type VARCHAR(16)`, `permlink VARCHAR(255)`,
 `block_id_type bytea`, `asset_symbol int8`, ...; `types/domains.sql`). `hive` **composite
 types** = value/operation shapes (`hive.asset`, `hive.price`, `hive.comment_operation`, ...;
-`types/types.sql`), mirroring the protocol types of the embedded hived: at 1.28.11 hived 1.28.11
-(`523aafd5cd`), the hive-core KB's anchor. Since 1.28.10 operation 37 is `hive.delegate_rc_operation`
+`types/types.sql`), mirroring the protocol types of the embedded hived, which are those of hived
+1.28.11, the hive-core KB's anchor. Since 1.28.10 operation 37 is `hive.delegate_rc_operation`
 (`types/types.sql:284-289`), replacing `hive.reset_account_operation` (hive-core Part 02,
 section "RC Delegation Operation").

@@ -1,6 +1,6 @@
 # HAF Part 04 - Data Model: Tables, Views, Derived Data
 
-**Anchor:** HAF `1.28.11` (`a3da4ba931`).
+**Anchor:** HAF `1.28.12` (`8fde41c10a`).
 **Scope:** the per-column data model - what `hafd.blocks` / `transactions` / `operations`
 actually hold, how the per-context views merge reversible + irreversible rows, and the
 derived data HAF computes (impacted accounts, account-operations, impacted balances, the
@@ -23,11 +23,11 @@ Block header **plus a per-block DGPO snapshot**:
   `total_vesting_fund_hive`, `total_vesting_shares`, `total_reward_fund_hive`, `virtual_supply`,
   `current_supply`, `current_hbd_supply`, `dhf_interval_ledger`. The serializer fills
   `dhf_interval_ledger` with the DGPO's `init_hbd_supply`, not its `dhf_interval_ledger`
-  (`src/sql_serializer/sql_serializer.cpp:894`; the same at 1.28.6). Since 1.28.8 it derives
+  (`src/sql_serializer/sql_serializer.cpp:901`; the same at 1.28.6). Since 1.28.8 it derives
   `total_reward_fund_hive`, a field hived's DGPO no longer has (hive-core Part 05, section
   "dynamic_global_property_object (Singleton)"): the reward fund's balance before HF17 and 0
   from HF17 on, which its code comment gives as the old field's values
-  (`src/sql_serializer/sql_serializer.cpp:864-869`).
+  (`src/sql_serializer/sql_serializer.cpp:871-876`).
 
 So economics queries (HP price, supply, interest) can read the chain state *as of any
 block* without replaying - a notable HAF convenience.
@@ -37,13 +37,13 @@ block* without replaying - a notable HAF convenience.
 `transactions`: `block_num`, `trx_in_block`, `trx_hash` (PK), `ref_block_num`,
 `ref_block_prefix`, `expiration`, `signature` and, since 1.28.8, `rc_cost BIGINT`: the RC cost
 hived computed for the transaction while applying its block, NULL for blocks before HF20
-(`irreversible_blocks.sql:71`; `src/sql_serializer/sql_serializer.cpp:945`, `:959`; hive-core
+(`irreversible_blocks.sql:71`; `src/sql_serializer/sql_serializer.cpp:952`, `:966`; hive-core
 Part 15, section "Transaction pipeline integration"). `transactions_reversible` has it too
 (`reversible_blocks.sql:14-20`), and the transactions views expose it
 (`blocks_views_for_contexts.sql:403`, `:443`, `:476`; `block_views_for_head_block.sql:140`).
 The update script adds no such column to an existing database
 (`hive_fork_manager_update_script_generator.sh.in:719-721`), so its schema check (`:202-227`)
-refuses a 1.28.6 database: going from 1.28.6 to 1.28.11 needs a new database and a full sync.
+refuses a 1.28.6 database: going from 1.28.6 to 1.28.12 needs a new database and a full sync.
 `transactions_multisig`: `(trx_hash, signature)` - the extra signatures for multi-sig
 transactions.
 
@@ -66,7 +66,7 @@ transactions.
   carrier's `trx_in_block` and `op_pos`, placed right after the carrier in the block's `id`
   sequence; a carrier with several embedded delegations reports them in turn, so the k-th gets
   the carrier's `id` + k (hived `libraries/chain/rc/rc_utility.cpp:868-869`;
-  `src/sql_serializer/sql_serializer.cpp:806`, `:832-842`). The seq part of `id` counts these
+  `src/sql_serializer/sql_serializer.cpp:813`, `:839-849`). The seq part of `id` counts these
   rows, so the later operations of such a block get higher ids than in a database synced by
   1.28.6. `hive.get_block_from_views` rebuilds each transaction from the first row of each
   `op_pos`, unless `_include_virtual` (`api_helpers/block_api_support.sql:99-124`).
@@ -158,10 +158,10 @@ sql_serializer fills the table without the SQL function: it computes the same se
 row per impacted account: `account_id`, `transacting_account_id`, `account_op_seq_no` (a
 per-account counter that hived increments for every operation impacting the account, also when no
 row is written for it, `src/sql_serializer/accounts_collector.cpp:125-155`; the serializer runs it
-for every operation before the filter's verdict, `src/sql_serializer/sql_serializer.cpp:807-809`,
+for every operation before the filter's verdict, `src/sql_serializer/sql_serializer.cpp:814-816`,
 so on a filtered node the stored values keep the unfiltered numbering and can have gaps), `operation_id`, `op_type_id` (`irreversible_blocks.sql:141-150`;
 `src/sql_serializer/accounts_collector.cpp:141-155`), with `psql-enable-account-operations-dump`
-on (the default, `src/sql_serializer/sql_serializer.cpp:1066`) and, on a filtered node, only for
+on (the default, `src/sql_serializer/sql_serializer.cpp:1073`) and, on a filtered node, only for
 tracked accounts (part 07, section "Application during indexing"). This is HAF's
 equivalent of the old account-history plugin: "give me every operation that impacted account
 X", in SQL. The encoded operation `id` (block+seq) gives the ordering.
@@ -211,7 +211,7 @@ Beyond raw block data, a context can enable **state providers** (the
 Since 1.28.10 there is no `KEYAUTH` provider (account key authorities at 1.28.6). The enum
 keeps the value (`context_rewind/data_schema.sql:5`), but `hive.app_state_provider_import`
 raises for it, naming the l2_framework HAF application as the replacement
-(`app_api.sql:783-786`); the authority extraction functions `hive.get_keyauths`,
+(`app_api.sql:777-780`); the authority extraction functions `hive.get_keyauths`,
 `hive.get_genesis_keyauths`, `hive.get_hf09_keyauths`, `hive.get_hf21_keyauths` and
 `hive.get_hf24_keyauths` remain (`get_keyauths.sql:29-118`).
 
@@ -219,8 +219,8 @@ Each provider has `start_provider_*` (create its table, e.g. `state_providers/ac
 `update_state_provider_*` (advance it over a block range, e.g. `state_providers/accounts.sql:51`), and
 `drop_state_provider_*` (e.g. `state_providers/accounts.sql:87`). The app advances a context's providers with
 `hive.app_state_providers_update(first, last, context)` for the blocks it processes (one block
-per call while the context is attached; `app_api.sql:831-865`); imported into a forking context,
-their tables become registered tables of the context (`app_api.sql:816-824`), rewound on forks
+per call while the context is attached; `app_api.sql:825-859`); imported into a forking context,
+their tables become registered tables of the context (`app_api.sql:810-818`), rewound on forks
 like any registered table.
 
 ---
@@ -249,12 +249,12 @@ like any registered table.
 | Topic | File:line |
 |-------|-----------|
 | blocks (+ per-block DGPO) | `irreversible_blocks.sql:7-34` |
-| blocks DGPO values written by the serializer | `src/sql_serializer/sql_serializer.cpp:864-869`,`:883-894` |
+| blocks DGPO values written by the serializer | `src/sql_serializer/sql_serializer.cpp:871-876`,`:890-901` |
 | hive_state (+ sync_state enum) | `irreversible_blocks.sql:39`,`:44-53` |
 | transactions / multisig | `irreversible_blocks.sql:63`,`:79` |
-| transactions.rc_cost | `irreversible_blocks.sql:71`; `src/sql_serializer/sql_serializer.cpp:945`,`:959` |
+| transactions.rc_cost | `irreversible_blocks.sql:71`; `src/sql_serializer/sql_serializer.cpp:952`,`:966` |
 | operations (id encoding, JSONB body) | `irreversible_blocks.sql:103-112` |
-| operation 37 rows sharing op_pos | `src/sql_serializer/sql_serializer.cpp:806`,`:832-842`; `api_helpers/block_api_support.sql:99-124` |
+| operation 37 rows sharing op_pos | `src/sql_serializer/sql_serializer.cpp:813`,`:839-849`; `api_helpers/block_api_support.sql:99-124` |
 | operation_types / custom_json_types | `irreversible_blocks.sql:87`,`:96` |
 | operation type 37 renamed by the update | `hive_fork_manager_update_script_generator.sh.in:711-717` |
 | applied_hardforks | `irreversible_blocks.sql:116` |
@@ -263,7 +263,7 @@ like any registered table.
 | get_impacted_accounts | `src/hive_fork_manager/get_impacted_accounts.sql:1` |
 | account_operations (layout, rows) | `irreversible_blocks.sql:141-174`,`:208-210`; `src/sql_serializer/accounts_collector.cpp:19`,`:141-155` |
 | get_impacted_balances / balance-impacting ops | `src/hive_fork_manager/get_impacted_balances.sql:10`,`:28`,`:52` |
-| State providers | `state_providers/{accounts,metadata}.sql`; `app_api.sql:783-786`,`:816-824`,`:831-865` |
+| State providers | `state_providers/{accounts,metadata}.sql`; `app_api.sql:777-780`,`:810-818`,`:825-859` |
 
 ---
 

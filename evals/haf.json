@@ -1,6 +1,6 @@
 {
   "topic": "haf",
-  "anchor": {"version": "1.28.11", "sha": "a3da4ba931f192194de9af0f42117f4dc79766ba"},
+  "anchor": {"version": "1.28.12", "sha": "8fde41c10a3e898ea2dbca6aef2ff55b48b557f2"},
   "items": [
     {
       "id": "HAF-E001",
@@ -26,7 +26,7 @@
           "src/hive_fork_manager/blocks_views_for_contexts.sql:221-223"
         ]
       },
-      "applies": "HAF 1.28.11",
+      "applies": "HAF 1.28.12",
       "origin": "reference/haf/README.md non-obvious facts"
     },
     {
@@ -51,13 +51,13 @@
           "src/hive_fork_manager/context_rewind/data_schema.sql:7"
         ]
       },
-      "applies": "HAF 1.28.11",
+      "applies": "HAF 1.28.12",
       "origin": "reference/haf/README.md non-obvious facts"
     },
     {
       "id": "HAF-E003",
       "kind": "trap",
-      "question": "My app filters custom_json operations by custom_json_type_id (for example the 'follow' and 'reblog' ids) in my context's operations_view. Does HAF 1.28.11 index that column, so the query is fast out of the box?",
+      "question": "My app filters custom_json operations by custom_json_type_id (for example the 'follow' and 'reblog' ids) in my context's operations_view. Does HAF 1.28.12 index that column, so the query is fast out of the box?",
       "expected": "No. HAF deliberately creates no generic index on custom_json_type_id, because it would also cover high-volume ids such as Splinterlands that most apps never read. An app opts in per type for its context with SELECT hive.register_custom_json_type_index('<context>', ARRAY['follow','reblog',...]): once every requested id has a row in hafd.custom_json_types (hived has met it in a block; a request made earlier waits for the missing ones), it registers through hive.register_index_dependency the partial index hive_operations_custom_json_block_num_<ids>_idx ON hafd.operations (hafd.operation_id_to_block_num(id)) WHERE custom_json_type_id IN (...). The older hive.create_custom_json_type_index(ARRAY[...]), a SECURITY DEFINER function (so an app role can index hafd.operations without owning it), is deprecated since 1.28.10 and raises a WARNING.",
       "forbidden": [
         "Yes, hafd.operations ships with an index on custom_json_type_id",
@@ -80,7 +80,7 @@
           "src/hive_fork_manager/custom_json_type_schema_update.sql:271-333"
         ]
       },
-      "applies": "HAF 1.28.11",
+      "applies": "HAF 1.28.12",
       "origin": "contrib 2026-07-23"
     },
     {
@@ -102,23 +102,23 @@
           "research/haf/findings/02-fork-manager-schema.md (2. The context registry)"
         ],
         "source": [
-          "src/hive_fork_manager/app_api.sql:209-233",
+          "src/hive_fork_manager/app_api.sql:202-226",
           "src/hive_fork_manager/app_api_impl.sql:843-845",
           "src/hive_fork_manager/application_loop/loop.sql:357-359",
           "src/hive_fork_manager/context_rewind/data_schema.sql:9-39",
           "src/hive_fork_manager/hived_api.sql:1092 (proc_perform_dead_app_contexts_auto_detach; confirmed in worktree)",
           "docker/cron_jobs.sql:2 (confirmed in worktree)",
-          "src/hive_fork_manager/app_api.sql:338-360",
+          "src/hive_fork_manager/app_api.sql:324-346",
           "src/hive_fork_manager/app_api_impl.sql:686-707",
           "src/hive_fork_manager/application_loop/loop.sql:159-181",
-          "src/hive_fork_manager/app_api.sql:642-675",
-          "src/hive_fork_manager/app_api.sql:284",
-          "src/hive_fork_manager/app_api.sql:395",
-          "src/hive_fork_manager/app_api.sql:454",
-          "src/hive_fork_manager/app_api.sql:700"
+          "src/hive_fork_manager/app_api.sql:636-669",
+          "src/hive_fork_manager/app_api.sql:277",
+          "src/hive_fork_manager/app_api.sql:381",
+          "src/hive_fork_manager/app_api.sql:444",
+          "src/hive_fork_manager/app_api.sql:694"
         ]
       },
-      "applies": "HAF 1.28.11",
+      "applies": "HAF 1.28.12",
       "origin": "reference/haf/apps.md key behaviors"
     },
     {
@@ -138,22 +138,22 @@
           "research/haf/findings/03-app-development.md (7. Notable findings)"
         ],
         "source": [
-          "src/hive_fork_manager/app_api.sql:209-233",
+          "src/hive_fork_manager/app_api.sql:202-226",
           "src/hive_fork_manager/application_loop/loop.sql:306-583",
           "src/hive_fork_manager/app_api_impl.sql:629-641",
           "src/hive_fork_manager/app_api_impl.sql:849-854",
           "src/hive_fork_manager/app_registry.sql:323-338",
-          "src/hive_fork_manager/operation_stage.sql:234-253",
+          "src/hive_fork_manager/operation_stage.sql:236-255",
           "src/hive_fork_manager/app_api_impl.sql:887-904"
         ]
       },
-      "applies": "HAF 1.28.11",
+      "applies": "HAF 1.28.12",
       "origin": "reference/haf/apps.md key behaviors"
     },
     {
       "id": "HAF-E006",
       "kind": "lookup",
-      "question": "How is hafd.operations.id composed in HAF 1.28.11, and where does an operation's block number come from given that hafd.operations has no block_num column?",
+      "question": "How is hafd.operations.id composed in HAF 1.28.12, and where does an operation's block number come from given that hafd.operations has no block_num column?",
       "expected": "id is a bigint encoded as |32-bit block_num|32-bit in-block sequence| (comment at irreversible_blocks.sql:104), so it sorts by block then position and embeds the block number; the block is derived from the id (hafd.operation_id_to_block_num(id)), which is what the context's operations_view exposes as its block_num column. Ids are therefore not a dense sequence, and the operation type lives in op_type_id, not in the id.",
       "forbidden": [
         "id is a plain BIGSERIAL assigned in insertion order",
@@ -174,14 +174,14 @@
           "src/hive_fork_manager/blocks_views_for_contexts.sql:611 (confirmed in worktree)"
         ]
       },
-      "applies": "HAF 1.28.11",
+      "applies": "HAF 1.28.12",
       "origin": "reference/haf/README.md non-obvious facts"
     },
     {
       "id": "HAF-E007",
       "kind": "reasoning",
       "question": "I am writing a HAF app that computes daily aggregates and can tolerate data lagging by the irreversibility window. Should I leave the context forking (the default), and what changes if I make it non-forking?",
-      "expected": "Make it non-forking (_is_forking => FALSE in hive.app_create_context, or hive.app_context_set_non_forking later): the app is then never rewound on BACK_FROM_FORK, its views and app_next_block serve only irreversible blocks, and neither attaching it nor registering a table creates the fork-capture triggers (since 1.28.10 registering creates them only on an attached forking context; at 1.28.6 it did on any attached context); in lite mode HAF forces non-forking anyway. Keep the default forking context only when the app must see reversible head blocks and wants its registered tables rewound automatically on a fork switch.",
+      "expected": "Make it non-forking (_is_forking => FALSE in hive.app_create_context, or hive.app_context_set_non_forking later, which since 1.28.12 also rebuilds the context's views): the app is then never rewound on BACK_FROM_FORK, its views and app_next_block serve only irreversible blocks, and neither attaching it nor registering a table creates the fork-capture triggers (since 1.28.10 registering creates them only on an attached forking context; at 1.28.6 it did on any attached context); in lite mode HAF forces non-forking anyway. Keep the default forking context only when the app must see reversible head blocks and wants its registered tables rewound automatically on a fork switch.",
       "forbidden": [
         "Non-forking contexts still see the reversible head; they just are not rewound",
         "Forking has no cost; it is only a flag on hafd.contexts",
@@ -196,18 +196,18 @@
           "research/haf/findings/03-app-development.md (3. The consume loop)"
         ],
         "source": [
-          "src/hive_fork_manager/app_api.sql:22-55",
-          "src/hive_fork_manager/app_api.sql:34-37",
+          "src/hive_fork_manager/app_api.sql:15-48",
+          "src/hive_fork_manager/app_api.sql:27-30",
           "src/hive_fork_manager/app_api_impl.sql:861-867",
-          "src/hive_fork_manager/app_api.sql:374",
-          "src/hive_fork_manager/app_api.sql:429",
+          "src/hive_fork_manager/app_api.sql:360-404",
+          "src/hive_fork_manager/app_api.sql:419-467",
           "src/hive_fork_manager/context_rewind/register_table.sql:453-456",
           "src/hive_fork_manager/blocks_views_for_contexts.sql:288-312",
           "src/hive_fork_manager/context_rewind/detach_table.sql:98-101 (confirmed in worktree)",
           "src/hive_fork_manager/app_api_impl.sql:717-731 (confirmed in worktree)"
         ]
       },
-      "applies": "HAF 1.28.11",
+      "applies": "HAF 1.28.12",
       "origin": "reference/haf/apps.md key behaviors; research/haf/findings/05-forks-reversibility.md section 5"
     },
     {
@@ -222,22 +222,22 @@
       ],
       "evidence": {
         "kb": [
-          "reference/haf/filtering.md (Three filter axes (plugin options, sql_serializer.cpp:1069-1072))",
+          "reference/haf/filtering.md (Three filter axes (plugin options, sql_serializer.cpp:1076-1079))",
           "reference/haf/filtering.md (How it applies)",
           "research/haf/findings/07-filtering.md (2. The three filter dimensions)",
           "research/haf/findings/07-filtering.md (6. Notable findings)",
           "reference/haf/README.md (Important Non-Obvious Facts)"
         ],
         "source": [
-          "src/sql_serializer/sql_serializer.cpp:1069-1072",
-          "src/sql_serializer/sql_serializer.cpp:1186",
+          "src/sql_serializer/sql_serializer.cpp:1076-1079",
+          "src/sql_serializer/sql_serializer.cpp:1193",
           "src/sql_serializer/include/hive/plugins/sql_serializer/blockchain_data_filter.hpp:19",
           "src/sql_serializer/include/hive/plugins/sql_serializer/blockchain_data_filter.hpp:36-38",
           "src/sql_serializer/include/hive/plugins/sql_serializer/filter_collector.hpp:27-31",
           "src/sql_serializer/accounts_collector.cpp:15-19"
         ]
       },
-      "applies": "HAF 1.28.11",
+      "applies": "HAF 1.28.12",
       "origin": "reference/haf/filtering.md"
     },
     {
@@ -254,24 +254,24 @@
       "evidence": {
         "kb": [],
         "source": [
-          "src/sql_serializer/sql_serializer.cpp:1052",
-          "src/sql_serializer/indexation_state.cpp:357-369",
-          "src/sql_serializer/indexation_state.cpp:434-464",
-          "src/sql_serializer/indexation_state.cpp:475-507",
-          "src/sql_serializer/indexation_state.cpp:486-489",
-          "src/sql_serializer/indexation_state.cpp:515-531",
+          "src/sql_serializer/sql_serializer.cpp:1059",
+          "src/sql_serializer/indexation_state.cpp:361-373",
+          "src/sql_serializer/indexation_state.cpp:438-468",
+          "src/sql_serializer/indexation_state.cpp:479-511",
+          "src/sql_serializer/indexation_state.cpp:490-493",
+          "src/sql_serializer/indexation_state.cpp:519-535",
           "src/sql_serializer/include/hive/plugins/sql_serializer/indexation_state.hpp:93-94",
           "src/sql_serializer/indexes_controler.cpp:1136-1152",
           "src/hive_fork_manager/hived_api.sql:327-329",
           "src/sql_serializer/indexes_controler.cpp:1234-1248",
-          "src/sql_serializer/sql_serializer.cpp:1053",
+          "src/sql_serializer/sql_serializer.cpp:1060",
           "src/hive_fork_manager/hived_api.sql:310-337",
-          "src/sql_serializer/indexation_state.cpp:249-263",
-          "src/sql_serializer/indexation_state.cpp:327-328",
-          "src/sql_serializer/indexation_state.cpp:599-609"
+          "src/sql_serializer/indexation_state.cpp:253-267",
+          "src/sql_serializer/indexation_state.cpp:331-332",
+          "src/sql_serializer/indexation_state.cpp:603-613"
         ]
       },
-      "applies": "HAF 1.28.11 sql_serializer (all hardforks)",
+      "applies": "HAF 1.28.12 sql_serializer (all hardforks)",
       "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
       "set": "held-out"
     },
@@ -296,18 +296,18 @@
           "src/sql_serializer/filter_collector.cpp:9-39",
           "src/sql_serializer/accounts_collector.cpp:86-123",
           "src/sql_serializer/accounts_collector.cpp:163-179",
-          "src/sql_serializer/sql_serializer.cpp:806-841",
-          "src/sql_serializer/sql_serializer.cpp:855-895",
-          "src/sql_serializer/sql_serializer.cpp:930-940",
-          "src/sql_serializer/sql_serializer.cpp:1069-1072",
-          "src/sql_serializer/sql_serializer.cpp:1186-1191",
+          "src/sql_serializer/sql_serializer.cpp:813-848",
+          "src/sql_serializer/sql_serializer.cpp:862-902",
+          "src/sql_serializer/sql_serializer.cpp:937-947",
+          "src/sql_serializer/sql_serializer.cpp:1076-1079",
+          "src/sql_serializer/sql_serializer.cpp:1193-1198",
           "tests/integration/replay/patterns/accounts_operations_filtered/config.ini:36-41",
           "tests/integration/replay/patterns/accounts_operations_filtered/haf_rows_count.json:1-10",
           "tests/integration/replay/patterns/accounts_filtered/haf_rows_count.json:1-10",
           "tests/integration/replay/patterns/operations_filtered/haf_rows_count.json:1-10"
         ]
       },
-      "applies": "HAF 1.28.11 sql_serializer with filtering enabled (psql-enable-filter=true, the default)",
+      "applies": "HAF 1.28.12 sql_serializer with filtering enabled (psql-enable-filter=true, the default)",
       "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
       "set": "held-out"
     },
@@ -332,11 +332,11 @@
           "src/sql_serializer/accounts_collector.cpp:171-174",
           "src/sql_serializer/include/hive/plugins/sql_serializer/accounts_collector.h:15-25",
           "src/sql_serializer/include/hive/plugins/sql_serializer/accounts_collector.h:50-80",
-          "src/sql_serializer/sql_serializer.cpp:806-807",
+          "src/sql_serializer/sql_serializer.cpp:813-814",
           "src/hive_fork_manager/irreversible_blocks.sql:141-150"
         ]
       },
-      "applies": "HAF 1.28.11 sql_serializer with psql-track-* filters (all hardforks)",
+      "applies": "HAF 1.28.12 sql_serializer with psql-track-* filters (all hardforks)",
       "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
       "set": "held-out"
     },
@@ -354,11 +354,11 @@
       "evidence": {
         "kb": [],
         "source": [
-          "src/hive_fork_manager/app_api.sql:57-90",
+          "src/hive_fork_manager/app_api.sql:50-83",
           "src/hive_fork_manager/context_rewind/rewind_api.sql:57-85",
           "src/hive_fork_manager/context_rewind/event_triggers.sql:76-121",
           "src/hive_fork_manager/context_rewind/event_triggers.sql:188-224",
-          "src/hive_fork_manager/app_api.sql:527-556",
+          "src/hive_fork_manager/app_api.sql:521-550",
           "src/hive_fork_manager/context_rewind/names.sql:32-44",
           "src/hive_fork_manager/context_rewind/register_table.sql:105-131",
           "src/hive_fork_manager/context_rewind/register_table.sql:217",
@@ -369,7 +369,7 @@
           "src/hive_fork_manager/doc/examples/hive_fork_app.py:55-61"
         ]
       },
-      "applies": "HAF 1.28.11, forking contexts on the full (non-lite) schema",
+      "applies": "HAF 1.28.12, forking contexts on the full (non-lite) schema",
       "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
       "set": "held-out"
     },
@@ -387,7 +387,7 @@
       "evidence": {
         "kb": [],
         "source": [
-          "src/hive_fork_manager/app_api.sql:338-360",
+          "src/hive_fork_manager/app_api.sql:324-346",
           "src/hive_fork_manager/context_rewind/rewind_api.sql:154-199",
           "src/hive_fork_manager/context_rewind/rewind_api.sql:201-247",
           "src/hive_fork_manager/context_rewind/back_from_fork.sql:69-97",
@@ -397,7 +397,7 @@
           "src/hive_fork_manager/blocks_views_for_contexts.sql:320-360"
         ]
       },
-      "applies": "HAF 1.28.11, forking contexts (not lite mode)",
+      "applies": "HAF 1.28.12, forking contexts (not lite mode)",
       "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
       "set": "held-out"
     },
@@ -428,14 +428,14 @@
           "src/hive_fork_manager/application_loop/contexts_log_api.sql:44-63"
         ]
       },
-      "applies": "HAF 1.28.11 (stage-based application loop)",
+      "applies": "HAF 1.28.12 (stage-based application loop)",
       "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
       "set": "held-out"
     },
     {
       "id": "HAF-E015",
       "kind": "lookup",
-      "question": "In HAF 1.28.11, which columns of hafd.operations and of the operations views hold an operation's content, what JSON shape do they have, and is there still a binary operation body column?",
+      "question": "In HAF 1.28.12, which columns of hafd.operations and of the operations views hold an operation's content, what JSON shape do they have, and is there still a binary operation body column?",
       "expected": "hafd.operations stores the operation in body_value (JSONB), which holds only the operation's value object; the operations views add body = {\"type\": <hafd.operation_types name without the 'hive::protocol::' prefix>, \"value\": body_value} next to body_value and custom_json_type_id. There is no binary body column, and block_num is not stored but computed in the views from the 64-bit id with hafd.operation_id_to_block_num(id).",
       "forbidden": [
         "The operation is stored as a binary hafd.operation value in a body_binary column.",
@@ -456,7 +456,7 @@
           "src/hive_fork_manager/block_views_for_head_block.sql:233-242"
         ]
       },
-      "applies": "HAF 1.28.11",
+      "applies": "HAF 1.28.12",
       "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
       "set": "held-out"
     },
@@ -475,27 +475,27 @@
           "research/haf/findings/06-indexing-internals.md (7. Supporting machinery)"
         ],
         "source": [
-          "src/sql_serializer/sql_serializer.cpp:1076",
-          "src/sql_serializer/sql_serializer.cpp:1136",
-          "src/sql_serializer/sql_serializer.cpp:591-610",
+          "src/sql_serializer/sql_serializer.cpp:1083",
+          "src/sql_serializer/sql_serializer.cpp:1143",
+          "src/sql_serializer/sql_serializer.cpp:598-617",
           "src/hive_fork_manager/hived_api.sql:672-684",
           "src/hive_fork_manager/hived_api.sql:765-775",
           "src/hive_fork_manager/pruning/prune_irreversible_blocks.sql:1-13",
           "src/hive_fork_manager/pruning/prune_irreversible_blocks.sql:44-116"
         ]
       },
-      "applies": "HAF 1.28.11",
+      "applies": "HAF 1.28.12",
       "origin": "held-out: written from source at HAF 1.28.6 without the KB (2026-12-08)",
       "set": "held-out"
     },
     {
       "id": "HAF-E017",
       "kind": "lookup",
-      "question": "My HAF app reads only three operation types over long block ranges. Does HAF index hafd.operations by operation type, and how do I get an index made for just those types at HAF 1.28.11?",
+      "question": "My HAF app reads only three operation types over long block ranges. Does HAF index hafd.operations by operation type, and how do I get an index made for just those types at HAF 1.28.12?",
       "expected": "HAF creates one general index for all types, hive_operations_op_type_id_block_num on (op_type_id, block number). For an app that reads only a few types over block ranges, since 1.28.10 it requests a much smaller partial index for its context with SELECT hive.register_op_type_partial_index('<context>', ARRAY[<op_type_ids>]::SMALLINT[]): a partial index on hafd.operations keyed on block number, with op_type_id IN (...) as its condition, registered through hive.register_index_dependency so that hived builds it (when requested during HAF's massive sync, at the entry into live sync; later, with CREATE INDEX CONCURRENTLY); contexts that request the same set share one index. The older hive.create_op_type_partial_index is deprecated since 1.28.10 and raises a WARNING.",
       "forbidden": [
         "hafd.operations has no index that involves op_type_id.",
-        "Use hive.create_op_type_partial_index, the supported API for this at 1.28.11.",
+        "Use hive.create_op_type_partial_index, the supported API for this at 1.28.12.",
         "Each context gets its own copy of the index even when several request the same types."
       ],
       "evidence": {
@@ -511,16 +511,16 @@
           "src/hive_fork_manager/custom_json_type_schema_update.sql:423-429"
         ]
       },
-      "applies": "HAF 1.28.11 (since 1.28.10)",
+      "applies": "HAF 1.28.12 (since 1.28.10)",
       "origin": "contrib digest 2026-12-22 (2026-10-14 note, item 1)"
     },
     {
       "id": "HAF-E018",
       "kind": "trap",
-      "question": "In HAF 1.28.11, can my application import the KEYAUTH state provider into its context to track account keys? Which state providers can it import, and what table does each one create?",
+      "question": "In HAF 1.28.12, can my application import the KEYAUTH state provider into its context to track account keys? Which state providers can it import, and what table does each one create?",
       "expected": "No: 'KEYAUTH' is still a value of the hafd.state_providers enum, but hive.app_state_provider_import('KEYAUTH', context) raises an exception saying the provider was removed from HAF and pointing to the l2_framework HAF application. The importable providers are ACCOUNTS, which creates hafd.<context>_accounts (its own SERIAL id and a unique name, filled from account_created_operation), and METADATA, which creates hafd.<context>_metadata (account_id primary key holding the HAF account id, plus json_metadata and posting_json_metadata, both defaulting to an empty string).",
       "forbidden": [
-        "In 1.28.11 hive.app_state_provider_import('KEYAUTH', context) creates the hafd.<context>_keyauth_a and hafd.<context>_keyauth_k tables",
+        "In 1.28.12 hive.app_state_provider_import('KEYAUTH', context) creates the hafd.<context>_keyauth_a and hafd.<context>_keyauth_k tables",
         "KEYAUTH was removed from the hafd.state_providers enum, so passing it fails as an invalid enum value",
         "State provider tables are created in the context's own schema",
         "The id column of hafd.<context>_accounts is the account's id from hafd.accounts"
@@ -529,8 +529,8 @@
         "kb": [],
         "source": [
           "src/hive_fork_manager/context_rewind/data_schema.sql:5",
-          "src/hive_fork_manager/app_api.sql:774-786",
-          "src/hive_fork_manager/app_api.sql:801-805",
+          "src/hive_fork_manager/app_api.sql:768-780",
+          "src/hive_fork_manager/app_api.sql:795-799",
           "src/hive_fork_manager/state_providers/accounts.sql:12-31",
           "src/hive_fork_manager/state_providers/accounts.sql:71-81",
           "src/hive_fork_manager/state_providers/metadata.sql:20-43",
@@ -538,7 +538,7 @@
           "src/hive_fork_manager/block_views_for_head_block.sql:34-62"
         ]
       },
-      "applies": "HAF 1.28.11; the KEYAUTH import raises since 1.28.10 (in 1.28.8 it still created the provider's tables)",
+      "applies": "HAF 1.28.12; the KEYAUTH import raises since 1.28.10 (in 1.28.8 it still created the provider's tables)",
       "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
       "set": "held-out"
     },
@@ -556,7 +556,7 @@
       "evidence": {
         "kb": [],
         "source": [
-          "src/sql_serializer/sql_serializer.cpp:942-973",
+          "src/sql_serializer/sql_serializer.cpp:949-980",
           "src/hive_fork_manager/irreversible_blocks.sql:63-85",
           "src/hive_fork_manager/blocks_views_for_contexts.sql:393-403",
           "src/hive_fork_manager/blocks_views_for_contexts.sql:434-444",
@@ -565,7 +565,7 @@
           "src/hive_fork_manager/api_helpers/block_api_support.sql:126-140"
         ]
       },
-      "applies": "HAF 1.28.11; same storage since 1.28.6",
+      "applies": "HAF 1.28.12; same storage since 1.28.6",
       "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
       "set": "held-out"
     },
@@ -589,12 +589,12 @@
           "src/hive_fork_manager/application_loop/loop.sql:415-416",
           "src/hive_fork_manager/application_loop/loop.sql:523-532",
           "src/hive_fork_manager/application_loop/loop.sql:542-568",
-          "src/hive_fork_manager/app_api.sql:209-221",
+          "src/hive_fork_manager/app_api.sql:202-214",
           "src/hive_fork_manager/app_api_impl.sql:648-663",
           "src/hive_fork_manager/app_api_impl.sql:728-737"
         ]
       },
-      "applies": "HAF 1.28.11; application registry and dependency gating since 1.28.8",
+      "applies": "HAF 1.28.12; application registry and dependency gating since 1.28.8",
       "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
       "set": "held-out"
     },
@@ -619,7 +619,7 @@
           "src/hive_fork_manager/doc/examples/hive_fork_app.py:70-93"
         ]
       },
-      "applies": "HAF 1.28.11; same commit behavior since 1.28.6",
+      "applies": "HAF 1.28.12; same commit behavior since 1.28.6",
       "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
       "set": "held-out"
     },
@@ -642,11 +642,11 @@
           "src/hive_fork_manager/application_loop/stages_functions.sql:38-60",
           "src/hive_fork_manager/application_loop/stages_functions.sql:82-119",
           "src/hive_fork_manager/application_loop/loop.sql:200-216",
-          "src/hive_fork_manager/app_api.sql:570-582",
+          "src/hive_fork_manager/app_api.sql:564-576",
           "src/hive_fork_manager/application_loop/loop.sql:120-131"
         ]
       },
-      "applies": "HAF 1.28.11; same stage selection since 1.28.6",
+      "applies": "HAF 1.28.12; same stage selection since 1.28.6",
       "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
       "set": "held-out"
     },
@@ -663,7 +663,7 @@
       "evidence": {
         "kb": [],
         "source": [
-          "src/sql_serializer/sql_serializer.cpp:862-895",
+          "src/sql_serializer/sql_serializer.cpp:869-902",
           "src/sql_serializer/include/hive/plugins/sql_serializer/sql_serializer_objects.hpp:93-110",
           "src/sql_serializer/tables_descriptions.cpp:40-62",
           "src/sql_serializer/include/hive/plugins/sql_serializer/tables_descriptions.h:50-61",
@@ -676,7 +676,7 @@
           "hive-core libraries/chain/database.cpp:582-586"
         ]
       },
-      "applies": "HAF 1.28.11 (hived 523aafd5cd), mainnet build; dhf_interval_ledger is filled this way since 1.28.6, total_reward_fund_hive since 1.28.8",
+      "applies": "HAF 1.28.12 (hived f3165499e, one commit after 1.28.11), mainnet build; dhf_interval_ledger is filled this way since 1.28.6, total_reward_fund_hive since 1.28.8",
       "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
       "set": "held-out"
     },
@@ -693,11 +693,11 @@
       "evidence": {
         "kb": [],
         "source": [
-          "src/sql_serializer/sql_serializer.cpp:612-623",
-          "src/sql_serializer/sql_serializer.cpp:692-713",
-          "src/sql_serializer/sql_serializer.cpp:480-494",
-          "src/sql_serializer/sql_serializer.cpp:725-749",
-          "src/sql_serializer/sql_serializer.cpp:1073",
+          "src/sql_serializer/sql_serializer.cpp:619-630",
+          "src/sql_serializer/sql_serializer.cpp:699-720",
+          "src/sql_serializer/sql_serializer.cpp:487-501",
+          "src/sql_serializer/sql_serializer.cpp:732-756",
+          "src/sql_serializer/sql_serializer.cpp:1080",
           "src/sql_serializer/all_accounts_dumper.cpp:43-89",
           "src/sql_serializer/include/hive/plugins/sql_serializer/container_data_writer.h:29-37",
           "src/sql_serializer/include/hive/plugins/sql_serializer/container_data_writer.h:113-126",
@@ -706,7 +706,7 @@
           "tests/integration/system/haf/test_replay_restart_over_empty_db.py:78-97"
         ]
       },
-      "applies": "HAF 1.28.11; since 1.28.10 (HAF 1.28.8 has no such check)",
+      "applies": "HAF 1.28.12; since 1.28.10 (HAF 1.28.8 has no such check)",
       "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
       "set": "held-out"
     },
@@ -727,23 +727,23 @@
           "reference/haf/internals.md (Sync modes & dumpers)"
         ],
         "source": [
-          "src/sql_serializer/sql_serializer.cpp:1068",
-          "src/sql_serializer/indexation_state.cpp:237-240",
-          "src/sql_serializer/indexation_state.cpp:306-355",
-          "src/sql_serializer/indexation_state.cpp:431-435",
-          "src/sql_serializer/sql_serializer.cpp:1000-1006",
+          "src/sql_serializer/sql_serializer.cpp:1075",
+          "src/sql_serializer/indexation_state.cpp:241-244",
+          "src/sql_serializer/indexation_state.cpp:310-359",
+          "src/sql_serializer/indexation_state.cpp:435-439",
+          "src/sql_serializer/sql_serializer.cpp:1007-1013",
           "src/hive_fork_manager/hived_api.sql:1179-1189",
           "hive-core libraries/plugins/chain/chain_plugin.cpp:828-833"
         ]
       },
-      "applies": "HAF 1.28.11; the same logic and default in 1.28.6 and 1.28.8",
+      "applies": "HAF 1.28.12; the same logic and default in 1.28.6 and 1.28.8",
       "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
       "set": "held-out"
     },
     {
       "id": "HAF-E026",
       "kind": "reasoning",
-      "question": "My HAF app needs the RC delegations that actually took effect. Today it parses custom_json operations with id 'rc' using hive.parse_rc_delegation. Is there a more reliable source in HAF 1.28.11, and does it also cover old blocks in a database I updated in place with hive_fork_manager_update_script_generator.sh?",
+      "question": "My HAF app needs the RC delegations that actually took effect. Today it parses custom_json operations with id 'rc' using hive.parse_rc_delegation. Is there a more reliable source in HAF 1.28.12, and does it also cover old blocks in a database I updated in place with hive_fork_manager_update_script_generator.sh?",
       "expected": "Use the rows with op_type_id 37 (delegate_rc_operation): hived reports every effective RC delegation embedded in a custom_json with id 'rc' (for blocks from HF26 on, not only after HF29) as a separate, non-virtual delegate_rc_operation right after its custom_json, with the same trx_in_block and op_pos, whereas hive.parse_rc_delegation only parses the json and cannot tell whether a delegation took effect. For operation 37 an in-place update only renames the type in hafd.operation_types (from reset_account_operation to delegate_rc_operation); blocks synced before the update get these rows only after the database is synced again.",
       "forbidden": [
         "before HF29 RC delegations exist in HAF only inside custom_json bodies, with no op_type_id 37 rows",
@@ -758,13 +758,13 @@
           "hive-core libraries/chain/rc/rc_utility.cpp:825-870",
           "hive-core libraries/chain/include/hive/chain/database_virtual_operations.hpp:19-26",
           "hive-core libraries/chain/database.cpp:1011-1025",
-          "src/sql_serializer/sql_serializer.cpp:832-840",
+          "src/sql_serializer/sql_serializer.cpp:839-847",
           "src/sql_serializer/tables_descriptions.cpp:84-101",
           "src/hive_fork_manager/rc_delegation.sql:8-18",
           "src/hive_fork_manager/hive_fork_manager_update_script_generator.sh.in:711-717"
         ]
       },
-      "applies": "HAF 1.28.11 (hived 523aafd5cd); since 1.28.10",
+      "applies": "HAF 1.28.12 (hived f3165499e, one commit after 1.28.11); since 1.28.10",
       "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
       "set": "held-out"
     },
@@ -785,17 +785,74 @@
           "reference/haf/apps.md (App API)"
         ],
         "source": [
-          "src/hive_fork_manager/operation_stage.sql:414-508",
+          "src/hive_fork_manager/operation_stage.sql:416-510",
           "src/hive_fork_manager/operation_stage.sql:54-78",
           "src/hive_fork_manager/operation_stage.sql:1-14",
-          "src/hive_fork_manager/operation_stage.sql:278-327",
-          "src/sql_serializer/sql_serializer.cpp:1092",
+          "src/hive_fork_manager/operation_stage.sql:280-329",
+          "src/sql_serializer/sql_serializer.cpp:1099",
           "src/sql_serializer/include/hive/plugins/sql_serializer/operation_stage.hpp:22-28"
         ]
       },
-      "applies": "HAF 1.28.11; since 1.28.10",
+      "applies": "HAF 1.28.12; since 1.28.10",
       "origin": "held-out: written from source at HAF 1.28.11 without the KB (2026-12-22)",
       "set": "held-out"
+    },
+    {
+      "id": "HAF-E028",
+      "kind": "trap",
+      "question": "My HAF app creates its context non-forking for the initial sync and calls hive.app_context_set_forking once it is live. On HAF 1.28.11 it then recorded many new blocks as empty, without any error. Why, does updating HAF to 1.28.12 repair it, and what does the switch cost there?",
+      "expected": "At 1.28.11 the switch changed the forking mode but left the context's views as they had been built, reading only the irreversible tables, so a block the app processed while it was still reversible looked empty. Since 1.28.12 hive.app_context_set_forking and hive.app_context_set_non_forking rebuild the context's views as their last step. The update does not repair a context that was switched under 1.28.11: it rebuilds only views of an outdated shape, and calling the switch again returns early because the mode is already set. Detach and attach the context once (hive.app_context_detach, hive.app_context_attach) to rebuild its views, and process the blocks recorded as empty again. At 1.28.12 replacing the views takes an ACCESS EXCLUSIVE lock on each of them until the caller's transaction ends, so commit soon after the switch.",
+      "forbidden": [
+        "Updating to HAF 1.28.12 repairs the views of a context that was already switched",
+        "Call hive.app_context_set_forking again to rebuild the views",
+        "The views follow the new mode by themselves, so the empty blocks have another cause"
+      ],
+      "evidence": {
+        "kb": [
+          "research/haf/findings/03-app-development.md (5. Context lifecycle)",
+          "reference/haf/apps.md (App API)"
+        ],
+        "source": [
+          "src/hive_fork_manager/app_api.sql:419-467",
+          "src/hive_fork_manager/app_api.sql:360-404",
+          "src/hive_fork_manager/blocks_views_for_contexts.sql:1199-1220",
+          "src/hive_fork_manager/blocks_views_for_contexts.sql:221",
+          "src/hive_fork_manager/update.sql:601-645",
+          "src/hive_fork_manager/app_api.sql:430-433",
+          "src/hive_fork_manager/Readme.md:1370-1372"
+        ]
+      },
+      "applies": "HAF 1.28.12; the switch rebuilds the views since 1.28.12",
+      "origin": "re-anchor to HAF 1.28.12 (2026-12-29)"
+    },
+    {
+      "id": "HAF-E029",
+      "kind": "reasoning",
+      "question": "My supervisor restarts hived, which runs HAF's sql_serializer, whenever its exit code is not 0. Which exit codes does HAF add since 1.28.12, and is an automatic restart the right reaction to each?",
+      "expected": "90 means HAF stopped hived because a database operation of the sync failed, usually a write (a query cancelled from outside included): a restart is reasonable once the database works again, but limit the number of tries, because hive.connect refusing the database at the first block of a start without replay ends with 90 too, and a restart only repeats that. 91 means HAF refused to continue an interrupted massive sync over P2P because the first incoming block does not directly follow the last block in the database: a restart is refused again, so do not loop; replay from a block_log, or start with a new database and sync from scratch. A failure that appears only while hived is already stopping, for example during an interrupted index restore, does not change the exit code. At 1.28.11 both stops ended with exit code 0. hived's own code for a refused start is 78.",
+      "forbidden": [
+        "Exit code 91 means the database connection was lost, so restarting hived fixes it",
+        "Interrupting hived with SIGINT during the index restore makes it exit with 90",
+        "HAF failures end hived with exit code 1"
+      ],
+      "evidence": {
+        "kb": [
+          "research/haf/findings/01-architecture-dataflow.md (3. Dataflow: `sql_serializer` (hived -> Postgres))",
+          "reference/haf/internals.md (Sync modes & dumpers)"
+        ],
+        "source": [
+          "src/sql_serializer/include/hive/plugins/sql_serializer/exit_codes.hpp:5-9",
+          "src/sql_serializer/include/hive/plugins/sql_serializer/sync_failure.hpp:11-21",
+          "src/sql_serializer/indexation_state.cpp:397-433",
+          "src/sql_serializer/data_processor.cpp:202-246",
+          "src/sql_serializer/sql_serializer.cpp:699-720",
+          "src/hive_fork_manager/hived_api.sql:273-293",
+          "src/hive_fork_manager/hived_api.sql:692-707",
+          "src/hive_fork_manager/hived_api.sql:742-745"
+        ]
+      },
+      "applies": "HAF 1.28.12; since 1.28.12",
+      "origin": "re-anchor to HAF 1.28.12 (2026-12-29)"
     }
   ]
 }

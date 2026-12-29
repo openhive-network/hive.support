@@ -4,7 +4,7 @@ Configure a HAF node to index only part of the chain - smaller DB, faster sync. 
 detail: `findings/07-filtering.md`. Filtering is applied at **index time** (in the
 `sql_serializer` plugin), so dropped data never enters the cache/WAL/tables.
 
-## Three filter axes (plugin options, `sql_serializer.cpp:1069-1072`)
+## Three filter axes (plugin options, `sql_serializer.cpp:1076-1079`)
 
 | Option | Filters by | Notes |
 |--------|-----------|-------|
@@ -19,17 +19,17 @@ detail: `findings/07-filtering.md`. Filtering is applied at **index time** (in t
 
 - `blockchain_filter` (`blockchain_data_filter.hpp:19`): `is_tracked_account` /
   `is_tracked_operation`, built from the options via `fill(...)` (`blockchain_data_filter.hpp:53`; wired at
-  `sql_serializer.cpp:1186`). Holds an `account_filter` + `operation_filter` +
+  `sql_serializer.cpp:1193`). Holds an `account_filter` + `operation_filter` +
   `operation_body_filter` (`blockchain_data_filter.hpp:36-38`).
 - `filter_collector` (`filter_collector.hpp:7`): during indexing, accepts and collects the
   ops/accounts that pass (`is_operation_tracked`/`collect_tracked_operation`
   `filter_collector.hpp:30-31`; `is_account_tracked`/`collect_tracked_account`
   `filter_collector.hpp:27-28`). An op is accepted when it passes the type/body filters and at
   least one account it impacts is tracked (`filter_collector.cpp:9-12`). Of the operation data,
-  only accepted ops, their transactions (`sql_serializer.cpp:936`) and (with
+  only accepted ops, their transactions (`sql_serializer.cpp:943`) and (with
   `psql-enable-account-operations-dump`, default on) their `account_operations` rows for tracked
   accounts are dumped; every block and every new account (`hafd.accounts`) are written whatever
-  the filter (`sql_serializer.cpp:872`; `accounts_collector.cpp:86-91`, whose check calls the
+  the filter (`sql_serializer.cpp:879`; `accounts_collector.cpp:86-91`, whose check calls the
   base class's `is_op_accepted`, which returns true, `accounts_collector.h:24`).
 - **Account-tracking = impacted-account membership** - the serializer computes the set with
   hived's `operation_get_owner_impacted_accounts` (`accounts_collector.cpp:19`), which runs the
@@ -38,8 +38,8 @@ detail: `findings/07-filtering.md`. Filtering is applied at **index time** (in t
   1.28.10 operation 37 touches `from` and every delegatee (hive-core Part 08, section "RC
   Delegation"; hived `libraries/protocol/forward_impacted.cpp:289-296`), while the
   `custom_json` that carries an "rc" delegation touches only its signers.
-- **Operation 37** (since 1.28.10): HAF 1.28.11 (`a3da4ba931`) embeds hived 1.28.11
-  (`523aafd5cd`, the hive-core KB's anchor), where operation 37 is `delegate_rc_operation`
+- **Operation 37** (since 1.28.10): in the embedded hived, whose operations are those of hived
+  1.28.11 (the hive-core KB's anchor), operation 37 is `delegate_rc_operation`
   (`from`, `delegatees`, `max_rc`, `extensions`; hive-core Part 02, section "RC Delegation
   Operation"); at 1.28.6 slot 37 was the never-used `reset_account_operation`, a name that no
   longer resolves. A body regex for it sees the JSON of those four fields (hived
@@ -49,7 +49,7 @@ detail: `findings/07-filtering.md`. Filtering is applied at **index time** (in t
   an "rc" `custom_json` as a non-virtual operation 37 with its carrier's `trx_in_block` and
   `op_in_trx` (hive-core Part 04, section "1.6 Custom Operation Dispatch"; hived
   `libraries/chain/database.cpp:1011-1025`), and the serializer runs it through the filters like
-  any operation (`sql_serializer.cpp:806-811`): a type or body filter keeps it only through its
+  any operation (`sql_serializer.cpp:813-818`): a type or body filter keeps it only through its
   own `delegate_rc_operation` entry, an account range when `from` or a delegatee is tracked
   (then with the carrier's transaction, but not the carrier unless one of its signers is
   tracked). Detail: `findings/07-filtering.md`, sections "The three filter dimensions" and

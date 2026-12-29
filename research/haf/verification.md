@@ -1,7 +1,57 @@
 # Verification Report
 
 - Topic: `haf`
-- Pinned: `1.28.11` (`a3da4ba931f192194de9af0f42117f4dc79766ba`)
+- Pinned: `1.28.12` (`8fde41c10a3e898ea2dbca6aef2ff55b48b557f2`)
+- Previous anchor: `1.28.11` (`a3da4ba931f192194de9af0f42117f4dc79766ba`)
+- Run: 2026-12-29
+- Method: a small release on top of the full pass of 2026-12-22 (second half of this file).
+  1. The code diff between the two tags was read in full: 28 files (+718/-103), 13 commits; `src/`
+     12 files. The tag 1.28.11 has one commit that is not in the history of 1.28.12; it changes only
+     `.gitlab-ci.yml`.
+  2. Line shift by script: every citation into code that is byte-identical in both releases was
+     renumbered (455 numbers in 14 KB files) and checked.
+  3. The text on changed code rewritten by hand from the diff and the new tests, and every
+     statement "at 1.28.11" checked: it stays where it tells the two releases apart and became
+     1.28.12 where it named the anchor.
+  4. Independent audit of the whole change set, on Opus, with isolated inputs, in three rounds
+     (the release's changes, the fixes, the fixes of those): 167 citation rows, 12 of them planted,
+     and 128 statements, 4 of them planted; every planted error was caught. Every finding was
+     checked by hand in the source before an edit.
+  5. A final scan of every citation in the KB that resolves to HAF.
+- HAF 1.28.12 embeds hive `f3165499e`, one commit after hived 1.28.11 (`523aafd5cd`, the hive-core
+  KB's anchor); hived has no release 1.28.12. That commit lets a plugin end hived with an exit
+  code of its own and gives a failed migration of the irreversible state the code 79
+  (`programs/hived/main.cpp`, `chain/database.*`, two headers in `utilities/`). It changes nothing
+  in `libraries/protocol`, so protocol facts stay cross-referenced to that KB.
+
+## What changed 1.28.11 -> 1.28.12
+
+| Area | What the KB now says | Where |
+|------|----------------------|-------|
+| Forking mode | `hive.app_context_set_forking` and `_set_non_forking` also rebuild the context's views, locking each until the caller's transaction ends; a context switched at 1.28.11 still needs a detach and attach | part 03, section "Context lifecycle"; `reference/haf/apps.md`; HAF-006; HAF-E028 |
+| Exit codes | hived ends with 90 when HAF stops it after a failed database operation and with 91 when it refuses to continue an interrupted massive sync; both were 0. 255 (an exception while hived starts, such as HAF refusing the database) is older and was missing in the KB | part 01, section "Dataflow"; `reference/haf/internals.md`; HAF-E029 |
+| Stops | a stop during P2P sync writes only irreversible blocks, as in `LIVE` | the same |
+
+One change of 1.28.12 is not described in the KB: a consumer dropped from the operation stage is
+admitted again only when it is two chunks under the cap (one at 1.28.11); the KB does not go into
+that mechanism.
+
+## Results of this pass
+
+- Citations: 16 KB files carry 1284 line ranges into HAF, all of them unchanged at 1.28.12 and
+  attributed to one file.
+- Corrected on the way, wrong or loose at 1.28.11 too: when the first flush of a P2P sync comes (with
+  the first notification of an irreversible block numbered 1000 or higher); what the update script
+  compares (also the start function of each state provider in use); where the per-context views are
+  generated (`blocks_views_for_contexts.sql`, not `app_api.sql`); at 1.28.11 only a switch to forking
+  left wrong views behind, a switch to non-forking did not.
+- Nothing was run: no node, no database.
+
+---
+
+# The pass of 2026-12-22: 1.28.6 -> 1.28.11
+
+- Anchor then: `1.28.11` (`a3da4ba931f192194de9af0f42117f4dc79766ba`)
 - Previous anchor: `1.28.6` (`222c848355efbdf0e4970c5f384b6da7cbfb582e`)
 - Run: 2026-12-22
 - Method:

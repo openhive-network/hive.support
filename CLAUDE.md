@@ -41,7 +41,7 @@ transaction lifecycle (`reference/wax/transactions.md`), assets & `waxify`
 (`reference/wax/assets.md`), signing & signers (`reference/wax/signing.md`).
 
 **Using HAF** (the SQL indexing layer / building a HAF app)? Start at
-`reference/haf/README.md` (anchored to HAF `1.28.11`): architecture & indexing
+`reference/haf/README.md` (anchored to HAF `1.28.12`): architecture & indexing
 (`reference/haf/internals.md`), schema & data model (`reference/haf/schema.md`), building an
 app (`reference/haf/apps.md`), forks & reversibility (`reference/haf/forks.md`), filtering
 (`reference/haf/filtering.md`).
@@ -59,7 +59,7 @@ operation semantics (`reference/hivemind/operations.md`), API methods
 - 50 regular + 43 virtual = 93 operations
 - 3 native assets: HIVE (3 dec), HBD (3 dec), VESTS (6 dec)
 - 28 hardforks active on mainnet, HF28 the latest; HF29 is defined in code since 1.28.8 (eleven switches since 1.28.10), inactive on mainnet (`reference/hardforks.md`)
-- Version labels: "since 1.28.10" = absent at the 1.28.8 release, present at 1.28.10 and at the 1.28.11 anchor; there is no 1.28.9 release, only the deployed release candidate 1.28.9-rc2, which may already have some of these changes. A 1.28.11 mainnet build still reports version 1.28.10 (`HIVE_BLOCKCHAIN_VERSION`)
+- Version labels: "since 1.28.10" = absent at the 1.28.8 release, present at 1.28.10 and at the 1.28.11 anchor; there is no 1.28.9 release, only the deployed release candidate 1.28.9-rc2, which may already have some of these changes. A 1.28.11 mainnet build still reports version 1.28.10 (`HIVE_BLOCKCHAIN_VERSION`). HAF and hivemind have a 1.28.12 release, hived has none
 - RC is non-consensus until HF29: enforced for new and re-applied pending transactions and while producing a block, not when applying or replaying blocks (`research/hive-core/findings/08-resource-credits.md`, section Non-Consensus Status)
 - Legacy binary format: HIVE="STEEM", HBD="SBD" (legacy JSON prints HIVE / HBD); public key prefix="STM"
 - No per-client API rate limiting in hived
@@ -191,8 +191,8 @@ protocol semantics rather than re-deriving them.
 
 ### HAF (Complete)
 7-part source-level analysis of the Hive Application Framework, completed 2026-06-24.
-Anchored to HAF `1.28.11` (`a3da4ba931`), re-anchored 2026-12-22 from `1.28.6`; its embedded
-protocol layer is hived `1.28.11` (`523aafd5cd`), exactly the hive-core KB's anchor. Documents HAF's
+Anchored to HAF `1.28.12` (`8fde41c10a`), re-anchored 2026-12-29 from `1.28.11`; its embedded
+protocol layer is that of hived `1.28.11` (one commit later, `f3165499e`: exit codes only), the hive-core KB's anchor. Documents HAF's
 own surface (SQL indexing + the app framework).
 
 | Part | Focus |
@@ -208,7 +208,7 @@ own surface (SQL indexing + the app framework).
 ### Hivemind (Complete)
 8-part source-level analysis of the Hivemind social API layer, completed 2026-08-02.
 Anchored to hivemind `1.28.11` (`b3353882bb`, the same commit as 1.28.10), re-anchored 2026-12-22 from
-`1.28.6`; it pairs with HAF `1.28.11` (`a3da4ba931`), the HAF KB's anchor. Documents hivemind's own surface (the Python
+`1.28.6`; it pairs with HAF `1.28.11` (`a3da4ba931`). Documents hivemind's own surface (the Python
 indexer, the `hivemind_app` schema, and the PL/pgSQL + PostgREST API); protocol and HAF
 mechanics are cross-referenced, not re-derived.
 

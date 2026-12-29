@@ -1,6 +1,6 @@
 # HAF Part 05 - Forks & Reversibility
 
-**Anchor:** HAF `1.28.11` (`a3da4ba931`).
+**Anchor:** HAF `1.28.12` (`8fde41c10a`).
 **Scope:** the mechanism that makes HAF apps fork-safe - the shadow-table undo log, the
 triggers that fill it, and the `back_from_fork` rewind that reverts an app's derived data
 when `hived` switches forks. The registry rows (`registered_tables`, `triggers`) are part
@@ -31,8 +31,8 @@ tables and revert functions; section 2).
 ## 2. Registration: shadow table + triggers + revert functions
 
 `app_register_table` (part 03) adds a `hive_rowid` column (outside the lite schema,
-`app_api.sql:539-546`) and makes the table inherit the
-context's base table `<schema>.<context>` (`app_api.sql:527-556`); DDL event triggers on
+`app_api.sql:533-540`) and makes the table inherit the
+context's base table `<schema>.<context>` (`app_api.sql:521-550`); DDL event triggers on
 `CREATE TABLE` and `ALTER TABLE` then run `hive.register_table` for every table that inherits a
 context's base table (`context_rewind/event_triggers.sql:77-117`, `:188-209`, `:212-224`), so a
 `CREATE TABLE ... INHERITS (<schema>.<context>)` is registered with no `app_register_table` call.
@@ -91,13 +91,13 @@ the shadow), `_revert_update(operation_id, row_id)` (restore old values from the
 When `hived` switches forks outside lite mode it notifies HAF, which records a `hafd.fork`
 row (`block_num` = head after reverting the fork's blocks; part 02) and enqueues a
 `BACK_FROM_FORK` event (`hafd.events_queue`, part 02; `hived_api.sql:50-55`). In lite mode
-hived connects no fork handler (`livesync_data_dumper.cpp:106-109`): a fork during lite live
-sync only drops hived's cached reversible data (`indexation_state.cpp:693-711`), and at start
+hived connects no fork handler (`livesync_data_dumper.cpp:107-110`): a fork during lite live
+sync only drops hived's cached reversible data (`indexation_state.cpp:709-727`), and at start
 `hive.connect` deletes the rows above the block hived starts from (blocks with their
 transactions, signatures, operations, account operations and applied hardforks) and sets
 `hafd.accounts.block_num` to NULL above it (`hived_api.sql:717-735`). The lite branch of
 `hive.back_from_fork` does the same (`hived_api.sql:33-48`), but nothing calls that function in
-lite mode at 1.28.11 (`hive.connect` calls it only outside lite mode, `hived_api.sql:758`).
+lite mode at 1.28.12 (`hive.connect` calls it only outside lite mode, `hived_api.sql:758`).
 When a forking app's context
 consumes that event (the forking path of `app_next_block`, part 03),
 `context_back_from_fork(context, block_num_before_fork)` (`rewind_api.sql`) runs

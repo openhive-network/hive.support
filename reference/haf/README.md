@@ -1,13 +1,14 @@
 # HAF Reference - Navigation Guide
 
 Compact, source-verified quick-lookup for **HAF** (Hive Application Framework) - the
-PostgreSQL indexing layer for Hive. Anchored to HAF `1.28.11` (`a3da4ba931`). For deep
+PostgreSQL indexing layer for Hive. Anchored to HAF `1.28.12` (`8fde41c10a`). For deep
 analysis with `file:line` citations, see `../../research/haf/findings/`.
 
 HAF documents **infrastructure** (indexing + the SQL app framework). For the protocol it
 indexes (operations, consensus, economics) use the hive-core reference (`../operations.md`,
-...) - HAF 1.28.11 embeds hived 1.28.11 (`523aafd5c`), exactly the hive-core KB's anchor, so
-its operation types (and the names the operation and body filters take) are that release's:
+...) - HAF 1.28.12 embeds `f3165499e`, one commit after hived 1.28.11 (the hive-core KB's anchor), which
+adds exit codes and no protocol change, so its operation types (and the names the operation and body
+filters take) are those of hived 1.28.11:
 operation 37 is `delegate_rc_operation` (since 1.28.10; at 1.28.6 the never-used
 `reset_account_operation`; hive-core Part 02, section "RC Delegation Operation").
 
@@ -38,8 +39,8 @@ operation 37 is `delegate_rc_operation` (since 1.28.10; at 1.28.6 the never-used
 - **`hive` schema is disposable, `hafd` is sacred** - updates drop & recreate all of `hive`
   (code/views) but keep `hafd`'s data, migrating its tables in place where the schema
   changed (new columns and tables, a changed unique key, operation type 37's name). The
-  upgrade-safety boundary. The 1.28.11 update script refuses a 1.28.6 database: moving to
-  1.28.11 needs a new database and a full sync
+  upgrade-safety boundary. The 1.28.12 update script refuses a 1.28.6 database: moving to
+  1.28.12 needs a new database and a full sync
   (`findings/02-fork-manager-schema.md`, section "The schemas").
 - **The per-context `*_view`s are the API** - apps query `blocks_view`/`operations_view`/...
   and never the raw `_reversible` tables; a forking context's views merge reversible +

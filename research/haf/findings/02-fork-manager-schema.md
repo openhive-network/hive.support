@@ -1,6 +1,6 @@
 # HAF Part 02 - The hive_fork_manager Schema
 
-**Anchor:** HAF `1.28.11` (`a3da4ba931`).
+**Anchor:** HAF `1.28.12` (`8fde41c10a`).
 **Scope:** the SQL framework's schema - the `hive`/`hafd` schemas, the context registry,
 the irreversible/reversible core tables, the events queue, and the type system. This is
 the structural map; the per-column data model of blocks/transactions/operations is part 04,
@@ -24,12 +24,13 @@ Apps interact with the `hive` schema (e.g. the views `hive.blocks_view` and `hiv
 `hafd` data through views and functions - so the data is
 upgrade-stable while the access code is freely replaceable (part 01).
 
-The 1.28.11 update script refuses a database created by HAF 1.28.6: it compares the column names and
-types of the `hafd` tables (partitions and tables created at run time aside) with those of a fresh
-1.28.11 install and stops on any difference (`hive_fork_manager_update_script_generator.sh.in:202-227`;
-`update.sql:798-845`), and it has no migration for `hafd.transactions.rc_cost` (since 1.28.8), whose
+The 1.28.12 update script refuses a database created by HAF 1.28.6: it compares the column names and
+types of the `hafd` tables (partitions and tables created at run time aside) and the function
+`hive.start_provider_<name>` of each state provider in use with those of a fresh 1.28.12 install and
+stops on any difference (`hive_fork_manager_update_script_generator.sh.in:202-227`;
+`update.sql:757-774`, `:798-845`), and it has no migration for `hafd.transactions.rc_cost` (since 1.28.8), whose
 values cannot be backfilled (`hive_fork_manager_update_script_generator.sh.in:719-721`). Moving from
-1.28.6 to 1.28.11 needs a new database and a full sync.
+1.28.6 to 1.28.12 needs a new database and a full sync.
 
 ---
 
@@ -54,10 +55,10 @@ The per-app processing state:
 | `last_active_at` | updated by `app_next_block`, `app_next_iteration` and other context calls - basis for dead-app detection |
 | `baseclass_id` | `REGCLASS` of the context base table |
 | `stages`, `loop` | application-stage / loop state (part 03) |
-| `early_block_processing` | since 1.28.10 (`data_schema.sql:25-27`): the context may get irreversible blocks during a hived massive sync run with `psql-massive-index-policy=keep-monotonic`, once the indexes that policy keeps exist (`app_api_impl.sql:25-50`, `:108-125`); set by `hive.app_context_set_early_block_processing` (`app_api.sql:927-951`), effective for a group only when all of its contexts have it |
-| `is_finalizing` | since 1.28.10 (`data_schema.sql:28-30`): the application is finalizing its sync (`hive.app_set_finalizing`, `app_api.sql:953-975`); meanwhile hived starts no `CREATE INDEX CONCURRENTLY` of an index registered with `hive.register_index_dependency`, for at most `psql-index-build-max-deferral` seconds after the index's registration (default 6 h, `src/sql_serializer/include/hive/plugins/sql_serializer/indexes_controler.h:38`) |
-| `massive_sync_max_lead` | since 1.28.10 (`data_schema.sql:31-33`): the maximum lead, in blocks, the context registered for hived's massive-sync pacing, NULL when not registered (`hive.app_set_massive_sync_pacing` refuses a negative lead and clears on 0 or NULL, as does `hive.app_clear_massive_sync_pacing`; `app_api.sql:977-1020`): during a massive sync hived pauses dumping blocks while the context, not in its live stage, trails by more than this lead (as its `psql-massive-sync-pacing*` options measure it), until it is within 75% of it; a pause a context holds is bounded by `psql-massive-sync-pacing-max-pause` (default 30 min), and a context that does not move for `psql-massive-sync-pacing-stall-time` (default 10 min) is not paced (`src/sql_serializer/include/hive/plugins/sql_serializer/massive_sync_pacing.hpp:97`, `:99`) |
-| `operation_stage_consumer` | since 1.28.10 (`data_schema.sql:34-36`): set by `hive.app_attach_staged_operations` (`operation_stage.sql:424`, `:452-454`); until the context is live, hived's stager keeps the shared operation stage for it, and while hived dumps a massive sync the context's ranges stop at a 10,000-block chunk boundary at or below HAF's head (`hive.operation_stage_hold`, `operation_stage.sql:227-253`; section 4) |
+| `early_block_processing` | since 1.28.10 (`data_schema.sql:25-27`): the context may get irreversible blocks during a hived massive sync run with `psql-massive-index-policy=keep-monotonic`, once the indexes that policy keeps exist (`app_api_impl.sql:25-50`, `:108-125`); set by `hive.app_context_set_early_block_processing` (`app_api.sql:921-945`), effective for a group only when all of its contexts have it |
+| `is_finalizing` | since 1.28.10 (`data_schema.sql:28-30`): the application is finalizing its sync (`hive.app_set_finalizing`, `app_api.sql:947-969`); meanwhile hived starts no `CREATE INDEX CONCURRENTLY` of an index registered with `hive.register_index_dependency`, for at most `psql-index-build-max-deferral` seconds after the index's registration (default 6 h, `src/sql_serializer/include/hive/plugins/sql_serializer/indexes_controler.h:38`) |
+| `massive_sync_max_lead` | since 1.28.10 (`data_schema.sql:31-33`): the maximum lead, in blocks, the context registered for hived's massive-sync pacing, NULL when not registered (`hive.app_set_massive_sync_pacing` refuses a negative lead and clears on 0 or NULL, as does `hive.app_clear_massive_sync_pacing`; `app_api.sql:971-1014`): during a massive sync hived pauses dumping blocks while the context, not in its live stage, trails by more than this lead (as its `psql-massive-sync-pacing*` options measure it), until it is within 75% of it; a pause a context holds is bounded by `psql-massive-sync-pacing-max-pause` (default 30 min), and a context that does not move for `psql-massive-sync-pacing-stall-time` (default 10 min) is not paced (`src/sql_serializer/include/hive/plugins/sql_serializer/massive_sync_pacing.hpp:97`, `:99`) |
+| `operation_stage_consumer` | since 1.28.10 (`data_schema.sql:34-36`): set by `hive.app_attach_staged_operations` (`operation_stage.sql:426`, `:454-456`); until the context is live, hived's stager keeps the shared operation stage for it, and while hived dumps a massive sync the context's ranges stop at a 10,000-block chunk boundary at or below HAF's head (`hive.operation_stage_hold`, `operation_stage.sql:229-255`; section 4) |
 
 ### Supporting tables
 
@@ -85,7 +86,7 @@ The per-app processing state:
   healthy, otherwise why it is broken) and a `paused` flag; the second table lists the applications
   each one depends on. `hive.app_next_iteration`, and `hive.app_next_block` unless its caller passes
   a `_block_limit`, never give a registered application a block that one of its dependencies has not
-  committed (`applications.sql:6-10`, `application_loop/loop.sql:416`, `app_api.sql:220`; section 4).
+  committed (`applications.sql:6-10`, `application_loop/loop.sql:416`, `app_api.sql:213`; section 4).
   Both tables live in `hafd` like `hafd.contexts`; their API (`hive.app_register` and related) is in
   `app_registry.sql`.
 
@@ -185,7 +186,7 @@ on one of them (then another 0.25 s) or after 4 s (`app_api_impl.sql:887-904`; p
 `(id BIGSERIAL, block_num INT, time_of_fork TIMESTAMP)` - a row per fork switch
 (`block_num` = head after reverting the fork's blocks; written when hived sends the
 `back_from_fork` notification), also when hived rewinds a block that failed to apply
-(`livesync_data_dumper.cpp:203-205`) and when `hive.connect` rewinds at hived start
+(`livesync_data_dumper.cpp:204-206`) and when `hive.connect` rewinds at hived start
 (`hived_api.sql:755-759`), plus an initial row from the extension's data initialization
 (`hived_api.sql:1031-1032`). Referenced by `contexts.fork_id` and `BACK_FROM_FORK`
 events. That is full mode (`hived_api.sql:50-55`); in lite mode nothing calls `hive.back_from_fork` (part 05):
@@ -209,7 +210,7 @@ Two layers, by schema:
   representation used by views and functions: `hive.asset` (`types/types.sql:4`), `hive.price` (`:11`),
   `hive.legacy_hive_asset` (`types/types.sql:22`), `hive.beneficiary_route_type` (`:37`),
   `hive.comment_operation` (`types/types.sql:76`), and the operation/extension composite types. These mirror
-  the protocol types of the embedded hived, at 1.28.11 hived 1.28.11 (`523aafd5cd`), the hive-core KB's
+  the protocol types of the embedded hived, which are those of hived 1.28.11, the hive-core KB's
   anchor (cross-ref the hive-core KB `reference/operations.md`). Since 1.28.10 operation 37 is
   `hive.delegate_rc_operation` (`types/types.sql:284-289`; cast `types/casts.sql:85-87`;
   `hive.process_operation` case `types/process_operation.sql:56`), replacing
@@ -217,7 +218,7 @@ Two layers, by schema:
   (hive-core Part 02, section "RC Delegation Operation"). Since hived 1.28.10, hived reports each
   effective delegation sent as an "rc" custom_json (blocks from HF26 on) as an operation 37, so HAF
   stores those as `op_type_id` 37 rows next to their custom_json, with the custom_json's `op_pos`
-  (`src/sql_serializer/sql_serializer.cpp:832-840`; part 04, section 1).
+  (`src/sql_serializer/sql_serializer.cpp:839-847`; part 04, section 1).
 
 ---
 
@@ -226,7 +227,7 @@ Two layers, by schema:
 Optional **derived state** an app can request per context (the `hafd.state_providers` enum):
 `ACCOUNTS` (`state_providers/accounts.sql`) and `METADATA` (`state_providers/metadata.sql`). Since
 1.28.10 the enum's `KEYAUTH` has no provider: `hive.app_state_provider_import` raises for it
-(`app_api.sql:784-786`), the update script refuses a database whose contexts still have it registered
+(`app_api.sql:778-780`), the update script refuses a database whose contexts still have it registered
 (`hive_fork_manager_update_script_generator.sh.in:477-495`), and only the key-authority extraction
 functions remain (`hive.get_keyauths` and its genesis/HF09/HF21/HF24 variants,
 `get_keyauths.sql:29-118`). These maintain extra tables
@@ -244,7 +245,7 @@ beyond the raw block data, kept fork-consistent like everything else. Detailed i
    `hafd` at run time are not registered, for example the shadow tables, the state-provider tables
    and, since 1.28.10, the range partitions of `hafd.account_operations`
    (`hived_api_impl.sql:1445-1509`) and the operation-stage chunk tables
-   (`operation_stage.sql:299-317`), which every install or update of the extension drops
+   (`operation_stage.sql:301-319`), which every install or update of the extension drops
    (`operation_stage.sql:26-42`).
 2. **Two tables per block-derived entity** (X / X_reversible) is the storage shape of
    reversibility; the merge is hidden behind per-context views, so apps see one logical
@@ -277,7 +278,7 @@ beyond the raw block data, kept fork-consistent like everything else. Detailed i
 | fork | `forks.sql:1` |
 | hafd domains | `types/domains.sql`; `irreversible_blocks.sql:1-5` |
 | hive composite types | `types/types.sql:4`,`:11`,`:76`,`:284` |
-| State providers | `state_providers/{accounts,metadata}.sql`; KEYAUTH refused `app_api.sql:784-786` |
+| State providers | `state_providers/{accounts,metadata}.sql`; KEYAUTH refused `app_api.sql:778-780` |
 | Update schema check | `hive_fork_manager_update_script_generator.sh.in:202-227`,`:719-721` |
 
 ---
