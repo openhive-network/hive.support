@@ -172,10 +172,12 @@ signWithHandle`. Superseded by the digest+addSignature split and the signer abst
 
 - `validate()` (`transaction.ts:335`) -> `cpp_tx_validate` (`foundation.hpp:283`):
   offline structural/protocol validation. Called inside `addSignature`/`sign`.
-- `OnlineTransaction` (`online_transaction.ts`) overrides per-operation hooks
-  (`transfer_operation`, `account_create_operation`, ...) and an async
-  `validate(operations)` (`online_transaction.ts:36`) that performs **API-backed**
-  checks (e.g. resolving accounts) the offline validator cannot.
+- `OnlineTransaction` (`online_transaction.ts:163-264`) inherits `validate()` unchanged. Its own
+  `performOnChainVerification()` (`online_transaction.ts:215-221`) runs the internal visitor
+  `OnChainOperationValidator` (`online_transaction.ts:27-158`), whose per-operation hooks
+  (`transfer_operation`, `account_create_operation`, ...) and async `validate(operations)`
+  (`online_transaction.ts:36-45`) perform the **API-backed** checks (e.g. resolving accounts)
+  the offline validator cannot.
 - **Broadcast** (lifecycle endpoint, part 06): `HiveChainApi.broadcast(tx)`
   (`chain_api.ts:110`) accepts `ApiTransaction | ITransaction | IOnlineTransaction` and
   calls `network_broadcast_api.broadcast_transaction(...)` (`chain_api.ts:116`).

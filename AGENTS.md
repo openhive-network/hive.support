@@ -63,7 +63,7 @@ operation semantics (`reference/hivemind/operations.md`), API methods
 - 28 hardforks active on mainnet, HF28 the latest; HF29 is defined in code since 1.28.8 (eleven switches since 1.28.10), inactive on mainnet (`reference/hardforks.md`)
 - Version labels: "since 1.28.10" = absent at the 1.28.8 release, present at 1.28.10 and at the 1.28.11 anchor; there is no 1.28.9 release, only the deployed release candidate 1.28.9-rc2, which may already have some of these changes. A 1.28.11 mainnet build still reports version 1.28.10 (`HIVE_BLOCKCHAIN_VERSION`)
 - RC is non-consensus until HF29: enforced for new and re-applied pending transactions and while producing a block, not when applying or replaying blocks (`research/hive-core/findings/08-resource-credits.md`, section Non-Consensus Status)
-- Legacy wire format: HIVE="STEEM", HBD="SBD", prefix="STM"
+- Legacy binary format: HIVE="STEEM", HBD="SBD" (legacy JSON prints HIVE / HBD); public key prefix="STM"
 - No per-client API rate limiting in hived
 - Only `"rc"` custom_json ID is chain-interpreted
 

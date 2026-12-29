@@ -80,7 +80,7 @@ So chain-API errors get the same typed-exception treatment as WASM assertion err
   `database_api` (find_accounts, find_witnesses, get_dynamic_global_properties,
   get_witness_schedule, verify_authority, ...), `network_broadcast_api`
   (broadcast_transaction), `block_api` (get_block / _header / _range), `rc_api`
-  (find_rc_accounts). This is **not** the full hived API (~175 methods; see
+  (find_rc_accounts). This is **not** the full hived API (198 methods; see
   `reference/api.md`) - just what wax needs plus common calls.
 - `HiveRestApiTypes` (`:12-14`) is **`{}`** - REST has **no** predefined methods. The
   REST surface (HAF apps: block explorer, balance tracker, ...) is entirely
@@ -108,12 +108,14 @@ Extending (both return a new, type-extended chain instance):
 1. `const toBroadcast = "toApiJson" in tx ? tx.toApiJson() : tx` - convert the transaction
    to **API-JSON shape** (the proto->api conversion from part 03).
 2. `if ("performOnChainVerification" in tx) await tx.performOnChainVerification()` - for an
-   `OnlineTransaction`, run the recursive **authority verification** (part 05) before
-   sending.
+   `OnlineTransaction`, run its API-backed checks before sending (part 03, section 9): the
+   private-key leak check and the existence of the accounts an `account_update2` names. It
+   verifies no signature or authority; the authority trace is the separate
+   `generateAuthorityVerificationTrace()` (part 05), which `broadcast` does not call.
 3. `await this.api.network_broadcast_api.broadcast_transaction({ max_block_age: -1, ... })`
    - the actual JSON-RPC broadcast.
 
-So broadcasting is shape-conversion + optional authority pre-check + the RPC call.
+So broadcasting is shape-conversion + optional on-chain pre-check + the RPC call.
 
 ---
 
@@ -184,9 +186,9 @@ implementation detail of the C++ handle.
    errors.
 3. **The API client is a typed Proxy, not a hand-written client** - methods are derived
    from the registry, and `extend`/`extendRest` add type-safe methods at runtime.
-4. **`broadcast` runs on-chain authority verification first** for `OnlineTransaction`
-   (`chain_api.ts:113-114`).
-5. **Curated, not complete.** Only a subset of hived's ~175 methods is predefined;
+4. **`broadcast` runs `performOnChainVerification()` first** for `OnlineTransaction`
+   (`chain_api.ts:113-114`); it does not verify signatures or authorities (section 5).
+5. **Curated, not complete.** Only a subset of hived's 198 methods is predefined;
    reach for `extend` (or `condenser_api` via extension) for the rest.
 6. **Pluggable transport** via `waxApiCaller` and the interceptor chain (`withProxy`)
    - enabling mocking, proxying, and custom fetch transports.

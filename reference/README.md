@@ -27,7 +27,7 @@ Source-code-verified reference for Hive blockchain (hived). All data from hive-c
 ## Important Non-Obvious Facts
 
 - **RC is non-consensus** until HF29 (defined in code since 1.28.8, inactive on mainnet): enforced for new and re-applied pending transactions and while a node produces a block, not when it applies or replays a block (Part 08, section Non-Consensus Status)
-- **HIVE serializes as "STEEM"** in legacy wire format, HBD as "SBD", public key prefix is "STM"
+- **HIVE serializes as "STEEM"** in the legacy binary format, HBD as "SBD" (legacy JSON prints HIVE / HBD); public key prefix is "STM"
 - **No per-client API rate limiting** — must be done externally
 - **Only `"rc"` custom_json ID** is chain-interpreted; all others are app-layer conventions
 - **No max operations per transaction**: bounded by the transaction size, on the push path the witness-voted `maximum_block_size` minus 256 bytes (the 64KB `HIVE_MAX_TRANSACTION_SIZE` is not checked against transactions); the push path also caps `custom` / `custom_json` / `custom_binary` operations at 5 per account (mainnet) across a node's pending transactions (Part 02, section Transaction-Level Constraints); since 1.28.10 it also refuses a transaction with more signatures than (required posting, active, owner and other authorities + `HIVE_MAX_SIG_CHECK_ACCOUNTS`) * `HIVE_MAX_AUTHORITY_MEMBERSHIP` + required witnesses, node policy (Part 06, section Transaction Application Chain; rule HC-007)

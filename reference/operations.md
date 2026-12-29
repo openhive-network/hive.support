@@ -101,7 +101,7 @@ Source: hive-core release 1.28.11 (`523aafd5cd`). 50 regular operations (IDs 0-4
 **Authority**: posting (author)
 **Fields**: author (account), permlink (string), max_accepted_payout (HBD asset), percent_hbd (uint16), allow_votes (bool), allow_curation_rewards (bool), extensions (beneficiaries)
 **Validation**: percent_hbd <= 10000; max_accepted_payout HBD >= 0; beneficiaries sorted by account, total weight <= 100%, max 127 entries
-**Evaluator**: Options can only be made MORE restrictive (one-way ratchet). Beneficiaries: set once, before any votes, each account must exist; max 8 when the node is in control (node policy, not block validity; validate() allows 127).
+**Evaluator**: Options can only be made MORE restrictive (one-way ratchet). Once the comment has been voted on, an operation with allow_votes or allow_curation_rewards false or with a lower max_accepted_payout is rejected, so at most percent_hbd can still be lowered (`hive_evaluator_social.cpp:156-162`). Beneficiaries: set once, before any votes, each account must exist; max 8 when the node is in control (node policy, not block validity; validate() allows 127).
 **Notes**: Extensions contain comment_payout_beneficiaries with (account, weight) pairs.
 
 ---
@@ -160,7 +160,7 @@ Source: hive-core release 1.28.11 (`523aafd5cd`). 50 regular operations (IDs 0-4
 **Validation**: from != to; HIVE or HBD; amount >= 0 (0 = cancel); recurrence >= 24 hours; executions >= 1 since 1.28.8 (>= 2 at 1.28.7); memo <= 2047 bytes, UTF-8
 **Evaluator**: Creates/updates/deletes scheduled recurring transfer. Sufficient balance required for first execution. Max open transfers per account limited. pair_id extension allows multiple recurrent transfers between same accounts. Executions minimum, HF29 switch `ALLOW_MODIFY_LAST_RECURRENT_TRANSFER` (defined in code since 1.28.8, inactive on mainnet): a recurrent transfer may be modified or deleted with `executions == 1`; before HF29 the evaluator requires at least 2 on every path, and creation always does (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)).
 **Virtual ops**: fill_recurrent_transfer_operation (each execution); failed_recurrent_transfer_operation (insufficient funds)
-**Notes**: HF25+. Auto-deleted after HIVE_MAX_CONSECUTIVE_RECURRENT_TRANSFER_FAILURES consecutive failures.
+**Notes**: HF25+. A failed execution is not retried and uses up one of `executions`, like a successful one. Auto-deleted when no execution remains or after HIVE_MAX_CONSECUTIVE_RECURRENT_TRANSFER_FAILURES (10) consecutive failures, whichever comes first (`database_dhf.cpp:64-139`).
 
 ---
 
@@ -250,7 +250,7 @@ Source: hive-core release 1.28.11 (`523aafd5cd`). 50 regular operations (IDs 0-4
 **Authority**: active (account)
 **Fields**: account (account), proxy (account)
 **Validation**: proxy != account; proxy valid name if not clearing (empty string clears)
-**Evaluator**: Delegates governance vote weight to proxy. Max proxy chain depth 4. Checks for loops. Setting proxy clears individual witness votes. Clearing proxy restores direct voting.
+**Evaluator**: Delegates governance vote weight to proxy. The chain from the account upward, itself included, may hold at most 4 accounts. Checks for loops. Setting proxy clears individual witness votes. Clearing proxy restores direct voting.
 **Virtual ops**: proxy_cleared_operation (on clear/switch)
 
 ---
@@ -306,7 +306,7 @@ Source: hive-core release 1.28.11 (`523aafd5cd`). 50 regular operations (IDs 0-4
 **Authority**: active (creator)
 **Fields**: proposal_id (int64), creator (account), daily_pay (HBD asset), subject (string), permlink (string), extensions (may include update_proposal_end_date)
 **Validation**: daily_pay HBD >= 0; subject 1-80 bytes, UTF-8; proposal_id >= 0
-**Evaluator**: Only creator can update. daily_pay can only decrease. End date can only shorten (HF25+ via extension). Subject and permlink freely changeable.
+**Evaluator**: Only creator can update. daily_pay can only decrease. End date can only shorten (HF25+ via extension). Subject freely changeable; permlink must point to a post by creator or receiver (`dhf_evaluator.cpp:135-140`).
 **Notes**: HF24+.
 
 ### decline_voting_rights_operation (ID: 36)

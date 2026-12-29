@@ -35,7 +35,7 @@ await provider.signTransaction(tx);
 | | Call | Returns |
 |--|------|---------|
 | Offline: who must sign | `tx.requiredAuthorities` | `{ posting, active, owner: Set, other: authority[] }` |
-| Online: do signatures satisfy? | `OnlineTransaction.performOnChainVerification()` | recursive `cpp_trace_authority_verification` via the `IAccountAuthorityProvider` API callback |
+| Online: authority trace | `OnlineTransaction.generateAuthorityVerificationTrace()` (TypeScript only; not run by `chain.broadcast`) | recursive `cpp_trace_authority_verification` via the `IAccountAuthorityProvider` API callback; for the node's verdict on the signatures call `database_api.verify_authority` with the `pack` that was signed (`hf26` for `tx.sigDigest`; its default is legacy) |
 
 Core also has `cpp_collect_signing_keys` / `cpp_minimize_required_signatures`.
 

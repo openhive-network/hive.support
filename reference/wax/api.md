@@ -39,7 +39,7 @@ const acc  = await chain.api.database_api.find_accounts({ accounts: ["alice"] })
 | `chain.api.*` | JSON-RPC (POST, `{jsonrpc,method,params,id}`) | curated subset: `account_by_key_api`, `database_api`, `network_broadcast_api`, `block_api`, `rc_api` |
 | `chain.restApi.*` | REST (GET, path+query) | **none** - `HiveRestApiTypes = {}`; add via `extendRest` |
 
-- **Not all ~175 hived methods are predefined** - reach for `extend` (or condenser_api
+- **Not all 198 hived methods are predefined** - reach for `extend` (or condenser_api
   via extension) for the rest.
 - hived **error responses become typed `Wax*` exceptions** via the core; a recognized
   hived error is rethrown as that typed exception with a `WaxChainApiError` (request and
@@ -63,8 +63,9 @@ Python: `chain.extends(ApiCollection)` merges class-based API collections (no Pr
 await chain.broadcast(tx);   // ApiTransaction | ITransaction | IOnlineTransaction
 ```
 Internally: `toApiJson()` (proto->api shape) -> for an `OnlineTransaction`,
-`performOnChainVerification()` (recursive authority check) -> `network_broadcast_api.
-broadcast_transaction({ max_block_age: -1, ... })`.
+`performOnChainVerification()` (the private-key leak check and the existence of the accounts an
+`account_update2` names; no signature or authority check; `online_transaction.ts:36-45`,
+`:215-221`) -> `network_broadcast_api.broadcast_transaction({ max_block_age: -1, ... })`.
 
 ## Health checker
 

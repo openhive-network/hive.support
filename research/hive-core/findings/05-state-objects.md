@@ -145,7 +145,7 @@ The single most important state object — tracks ALL global chain state. One in
 | `reverse_auction_seconds` | `uint64_t` | Reverse auction window |
 | `early_voting_seconds` | `uint64_t` | Early voting window |
 | `mid_voting_seconds` | `uint64_t` | Mid voting window |
-| `available_account_subsidies` | `int64_t` | Pool of free account creation tokens |
+| `available_account_subsidies` | `int64_t` | Pool of subsidized (free) accounts, in units of 1/10,000 account: a fee-less `claim_account` takes 10,000 (`hive_evaluator_account.cpp:430-435`) |
 | `hbd_stop_percent` | `uint16_t` | HBD market cap % to stop printing |
 | `hbd_start_percent` | `uint16_t` | HBD market cap % to resume printing |
 | `next_maintenance_time` | `time_point_sec` | Next DHF maintenance |
@@ -485,17 +485,17 @@ Witness configuration, stats, and scheduling data.
 | `running_version` | `version` | Reported hived version |
 | `hardfork_version_vote` | `hardfork_version` | Hardfork version vote |
 | `hardfork_time_vote` | `time_point_sec` | Hardfork time vote |
-| `available_witness_account_subsidies` | `int64_t` | Free account creation pool |
+| `available_witness_account_subsidies` | `int64_t` | The witness's own pool of subsidized (free) accounts, in units of 1/10,000 account: a fee-less `claim_account` in one of its blocks takes 10,000 (`hive_evaluator_account.cpp:415-428`) |
 
 **chain_properties sub-struct:**
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `account_creation_fee` | `HIVE_asset` | Minimum account creation fee |
+| `account_creation_fee` | `HIVE_asset` | Voted account creation fee (since HF20 the median is the exact fee to pay; from HF1 until then it set a minimum) |
 | `maximum_block_size` | `uint32_t` | Voted max block size |
 | `hbd_interest_rate` | `uint16_t` | Voted HBD interest rate |
-| `account_subsidy_budget` | `int32_t` | Free accounts per block |
-| `account_subsidy_decay` | `uint32_t` | Free account decay rate |
+| `account_subsidy_budget` | `int32_t` | Subsidized (free) accounts added to the pool per block, in units of 1/10,000 account (`HIVE_ACCOUNT_SUBSIDY_PRECISION`): the default 797 = 0.0797 accounts per block (`detail/state/witness_objects.hpp:50-54`, `protocol/config.hpp:404`, `:418`; Part 17, Key Discovery 8) |
+| `account_subsidy_decay` | `uint32_t` | Fraction of that pool that expires per block, in units of 1/2^36 (2^36 = 100%): the default 347321 = about 0.0005% per block, a half-life of about 4.76 days (`detail/state/witness_objects.hpp:56-61`, `protocol/config.hpp:394`, `:416`; Part 17, section The rd math) |
 
 **Indices:**
 
@@ -1257,7 +1257,7 @@ Global resource pools — consumed each block, regenerated per budget.
 | `usage_in_window` | `resource_count_type` | Cumulative usage in window (sum of the 24 buckets) |
 | `last_known_budget` | `resource_count_type` | Per-block budgets |
 | `resource_weights` | `fc::int_array<uint64_t, 5>` | Popularity weights (BPS of budget) |
-| `sum_of_resource_weights` | `uint64_t` | Sum of weights (divisor) |
+| `sum_of_resource_weights` | `uint64_t` | Sum of the weights without `resource_new_accounts`, whose own weight is set to this sum (divisor; `rc/rc_objects.hpp:83-94`) |
 
 **5 RC Resource Types:**
 1. `resource_history_bytes` — transaction size on disk

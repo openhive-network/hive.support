@@ -1,7 +1,7 @@
 {
  "name": "hive.support",
- "producer_commit": "804c87e26eb476164dc2f18f7444460f5798006b",
- "producer_commit_date": "2026-12-29T12:23:38Z",
+ "producer_commit": "6ed1034b0281d96d3f252cf069b5c71bf3cac1bb",
+ "producer_commit_date": "2026-12-29T21:19:40Z",
  "anchors": {
   "haf": {
    "version": "1.28.11",

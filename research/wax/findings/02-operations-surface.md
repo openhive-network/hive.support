@@ -187,7 +187,8 @@ differs):
   `create_wax_operation(..., is_protobuf=True)` (from `cpp_python_bridge`, part 01).
 - `push_operation(operation) -> Self` (`transaction.py:162`) is the chainable public
   API; `OnlineTransaction(Transaction, IOnlineTransaction)`
-  (`online_transaction.py:123`) adds broadcasting (part 06).
+  (`online_transaction.py:123`) adds `perform_on_chain_verification()` (`:139-143`);
+  broadcasting is `HiveChainApi.broadcast()` (`chain_api.py:104-110`, part 06).
 
 So both languages converge on: build a proto oneof (object in TS, dict in Python) ->
 create a C++ op handle -> append to the C++ transaction handle.

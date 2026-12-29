@@ -136,15 +136,17 @@ Proposal status filter: `all`, `inactive`, `active`, `expired`, `votable`.
 
 ### Authority / Validation (7 methods)
 
+The Returns column of this table shows the whole return object (`database_api_args.hpp:520-622`); the condenser_api calls of the same names return the bare value.
+
 | Method | Parameters | Returns | Notes |
 |--------|-----------|---------|-------|
-| get_transaction_hex | trx | hex_string | Serialize transaction |
-| get_required_signatures | trx + available_keys | set\<pubkey\> | Which keys needed |
-| get_potential_signatures | trx | set\<pubkey\> | All possible signers |
+| get_transaction_hex | trx | {hex: string} | Serialize transaction, legacy packing only, signatures included (`database_api_crypto.cpp:55-58`) |
+| get_required_signatures | trx + available_keys | {keys: set\<pubkey\>} | Which keys needed |
+| get_potential_signatures | trx | {keys: set\<pubkey\>} | All possible signers |
 | verify_authority | trx, pack? (default legacy) | {valid: true} | Throws (a JSON-RPC error) when the check fails (`database_api_crypto.cpp:89-101`) |
-| verify_account_authority | account, signers, level? | bool | level: owner/active/posting |
-| verify_signatures | hash, signatures, required_owner, required_active, required_posting, required_witness, required_other | bool | Low-level check: recovers a key from each signature over `hash` (two signatures of the same key fail the call, `tx_duplicate_sig`), then checks the accounts in `required_owner`, `required_active` and `required_posting` against their owner, active and posting authority in state, `required_witness` against witness signing keys and `required_other` as given; a failed authority check, an unknown account included, gives `valid: false` (`database_api_crypto.cpp:132-161`) |
-| is_known_transaction | id | bool | In the unexpired-transaction index or the mempool? (`database.cpp:362-369`) |
+| verify_account_authority | account, signers, level? | {valid: bool} | level: owner/active/posting; throws (a JSON-RPC error) for an unknown account (`database_api_crypto.cpp:105-106`) |
+| verify_signatures | hash, signatures, required_owner, required_active, required_posting, required_witness, required_other | {valid: bool} | Low-level check: recovers a key from each signature over `hash` (two signatures of the same key fail the call, `tx_duplicate_sig`), then checks the accounts in `required_owner`, `required_active` and `required_posting` against their owner, active and posting authority in state, `required_witness` against witness signing keys and `required_other` as given; a failed authority check, an unknown account included, gives `valid: false` (`database_api_crypto.cpp:132-161`) |
+| is_known_transaction | id | {is_known: bool} | In the unexpired-transaction index or the mempool? (`database.cpp:362-369`) |
 
 ---
 
@@ -235,7 +237,7 @@ Most condenser_api methods map 1:1 to database_api equivalents with legacy seria
 | get_block_header | (block_num) | block_header? | Legacy serialization |
 | get_block | (block_num) | legacy_signed_block? | Legacy format; since 1.28.10 `extensions` can also hold a `state_stamp` (`condenser_api_legacy_objects.hpp:12-17`), the header extension of the HF29 switch `STAMP_BLOCK_EXTENSION` (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)) |
 | get_ops_in_block | (block_num, only_virtual?) | api_operation_object[] | |
-| get_account_history | (account, from: uint64, limit, op_filter_low?, op_filter_high?) | map | Bitmask operation filtering |
+| get_account_history | (account, from: uint64, limit, op_filter_low?, op_filter_high?) | map | `limit` <= 1000 and `from` >= `limit` - 1, else -32003 (`account_history_api.cpp:125-126`). Bitmask operation filtering |
 | is_known_transaction | (txid) | bool | |
 
 ### Transactions (6)
@@ -246,7 +248,7 @@ Most condenser_api methods map 1:1 to database_api equivalents with legacy seria
 | get_transaction_hex | (trx) | hex_string |
 | get_required_signatures | (trx, available_keys) | set\<pubkey\> |
 | get_potential_signatures | (trx) | set\<pubkey\> |
-| verify_authority | (trx) | bool (true, or a JSON-RPC error) |
+| verify_authority | (trx) | bool (true, or a JSON-RPC error); checks signatures over the legacy packing only (`condenser_api.cpp:761-766`) |
 | verify_account_authority | (account, signers, level?) | bool |
 
 ### Voting and Content (4)
@@ -317,7 +319,7 @@ rc_account_api_object: `{account, rc_manabar: {current_mana, last_update_time}, 
 ### account_history_api (4 methods)
 - `get_ops_in_block` -- operations in a block (with only_virtual filter)
 - `get_transaction` -- lookup by transaction ID
-- `get_account_history` -- account ops with bitmask operation type filtering
+- `get_account_history` -- account ops with bitmask operation type filtering; asserts `limit` <= 1000 and `start` >= `limit` - 1 (defaults: `limit` 1000, `start` -1) (`account_history_api.cpp:125-126`)
 - `enum_virtual_ops` -- cursor-paginated virtual op enumeration across block ranges. Its `filter` is numbered over virtual operations only, bit N = operation id 50 + N (producer_reward, id 64, is 0x4000), unlike the operation-id bits of `get_account_history`'s `operation_filter_low`/`_high` (producer_reward is `operation_filter_high` = 0x1) (`account_history_api.hpp:206-252`)
 
 ### account_by_key_api (1 method)
@@ -373,7 +375,7 @@ Methods: `get_version`, `get_witness_schedule`, `get_current_median_history_pric
 
 1. **condenser_api vs database_api** -- condenser_api is the legacy compatibility layer. New code should prefer database_api (named params, NAI asset format). condenser_api uses positional args and legacy string assets ("1.000 HIVE").
 
-2. **Dual serialization** -- Broadcast methods accept both legacy and HF26 transaction formats (tries HF26 first, falls back to legacy).
+2. **Dual serialization** -- `network_broadcast_api.broadcast_transaction`, `database_api.verify_authority` and the two broadcast methods of wallet_bridge_api accept a transaction as HF26 or as legacy JSON (HF26 is tried first; `json_rpc_plugin.cpp:457-489`, `wallet_bridge_api.cpp:596-613`). condenser_api accepts legacy JSON only (`["transfer", {...}]`, "1.000 HIVE"): its two broadcast methods, `get_transaction_hex`, `get_required_signatures`, `get_potential_signatures` and `verify_authority` fail on an HF26 transaction (`condenser_api.cpp:69-74`, `:732-766`, `:833-854`).
 
 3. **Operation filtering** -- `get_account_history` uses two uint64 bitmasks (low + high) where each bit = one operation type ID. Set bit = include that type. Since 1.28.10 bit 37 of the low mask (0x0000002000000000) is `delegate_rc_operation` (`account_history_api.hpp:140`); account history of a 1.28.10 or later node also records each effective RC delegation sent as `"rc"` custom_json (since HF26) as a `delegate_rc_operation`, so the bit selects records on mainnet before HF29 (Part 10, section account_history_api).
 

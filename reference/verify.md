@@ -11,12 +11,12 @@ the ones listed in `api.md`; source citations are into the pinned hived tree.
 | Claim type | Authoritative check | KB background |
 |------------|---------------------|---------------|
 | Transaction is well-formed (fields, limits, sizes) | wax `tx.validate()` (offline protocol `validate()`) | `wax/transactions.md` (Stages); `operations.md` (Validation lines); findings hive-core 03 |
-| Signatures / authority satisfied | `database_api.verify_authority`, `verify_account_authority`, `get_required_signatures`, `get_potential_signatures` | `api.md` (Authority / Validation); `wax/signing.md` (Authorities) |
+| Signatures / authority satisfied | `database_api.verify_authority` (with the `pack` that was signed, section 1 step 2), `verify_account_authority`, `get_required_signatures`, `get_potential_signatures` | `api.md` (Authority / Validation); `wax/signing.md` (Authorities) |
 | Account can afford the RC | `rc_api.find_rc_accounts`, `get_resource_pool`, `get_resource_params` | `rc.md` (Cost Calculation; Overview: RC is non-consensus until HF29) |
 | Chain accepts it (stateful evaluator rules) | apply it: a test chain, or mainnet `condenser_api.broadcast_transaction_synchronous` | findings hive-core 04 (section 5, per evaluator), 11 (validate vs evaluate gaps) |
 | Why a transaction was rejected | grep the quoted assert text in the pinned `libraries/chain` and `libraries/protocol` | findings 03/04/11; `hivemind/serving.md` (Error contract: hivemind fabricates the same error shape) |
 | Did my transaction land, what happened | `condenser_api.get_transaction`, `is_known_transaction`, `get_ops_in_block`, `get_account_history` | `api.md` (condenser_api, account_history_api) |
-| Serialization matches hived | `database_api.get_transaction_hex` vs the client's binary form | `wax/transactions.md` (Serialization forms); `README.md` (legacy wire names) |
+| Serialization matches hived | section 3: `database_api.get_transaction_hex` vs the client's legacy binary form; for the HF26 form `database_api.verify_authority` with `pack: "hf26"` | `wax/transactions.md` (Serialization forms); `README.md` (legacy wire names) |
 | Numbers: vote rshares, payouts, RC cost | live: `get_dynamic_global_properties`, `get_reward_fund`, `get_current_median_history_price`, `rc_api.*`; spec: unit tests | `economics.md`; `rc.md`; `tests/unit/tests/hf28_tests.cpp` |
 | Which hardfork rules apply now / at block N | `database_api.get_hardfork_properties`, `condenser_api.get_hardfork_version`; replay to N | `hardforks.md`; findings hive-core 09 |
 | Which software release answered (response shapes change between releases) | `database_api.get_version` or `condenser_api.get_version` | section 5; `api.md` (database_api: get_version); `hardforks.md` (software releases after HF28) |
@@ -30,9 +30,16 @@ Climb until the answer is observed, not inferred.
 1. **Structure.** wax `tx.validate()` runs the protocol-level `validate()` of every operation
    offline (`wax/transactions.md` > Stages; `api.md` is not needed). It catches what the
    `Validation` line of each `operations.md` entry describes (lengths, ranges, asset symbols,
-   UTF-8, JSON validity) and nothing stateful. `OnlineTransaction.validate()` adds API-backed
-   checks such as account existence.
-2. **Authority.** `database_api.verify_authority(trx)` for a signed transaction;
+   UTF-8, JSON validity) and nothing stateful. An `OnlineTransaction` inherits this offline
+   `validate()`. Its API-backed checks are a separate call, `performOnChainVerification()`
+   (Python: `perform_on_chain_verification()`), which `chain.broadcast(tx)` runs first: the
+   private-key leak check and, in TypeScript, the existence of the accounts an
+   `account_update2` names. It verifies no signatures (`wax/api.md` > Broadcast).
+2. **Authority.** `database_api.verify_authority(trx, pack)` for a signed transaction, with
+   `pack: "hf26"` when the HF26 form was signed (wax's `tx.sigDigest`: the beekeeper and external
+   signers and Python; the keychain and peakvault signers hand the extension legacy JSON); with the default, `legacy`
+   (`database_api_args.hpp:546-550`), a correct HF26 signature on a transaction that holds an
+   asset fails as a missing authority (section 3);
    `verify_account_authority(account, signers, level)` answers "would these keys satisfy
    owner / active / posting"; `get_required_signatures(trx, available_keys)` and
    `get_potential_signatures(trx)` show which keys are needed (`api.md` > database_api >
@@ -77,11 +84,18 @@ describes how wax resolves them.
 
 ## 3. Does my serializer match hived?
 
-`database_api.get_transaction_hex(trx)` returns hived's binary serialization; compare it with
-the client's binary form. wax has four serialization forms (HF26 JSON, HF26 binary,
-API-shape JSON, legacy JSON; `wax/transactions.md` > Serialization forms). Legacy JSON uses
-the wire names `STEEM` / `SBD` and the `STM` public-key prefix (`README.md` > Important
-Non-Obvious Facts). The signature digest binds the chain id (`wax/README.md`); mainnet's id is
+`database_api.get_transaction_hex(trx)` returns hived's legacy binary serialization, signatures
+included, and has no parameter for the HF26 one (`database_api_crypto.cpp:55-58`,
+`protocol/misc_utilities.hpp:32`). Compare it with the client's legacy binary form (in wax
+TypeScript `tx.legacy_binaryViewMetadata.binary`, besides the four forms below), not with
+`tx.toBinaryForm()`, which is HF26: the two differ in every asset (8-byte legacy symbol, 4-byte
+NAI number; `asset_symbol.hpp:157-187`). Check the HF26 form through a signature over it:
+`verify_authority` with `pack: "hf26"` (section 1, step 2) passes only if hived packs the same
+bytes. wax has four serialization forms (HF26 JSON, HF26 binary, API-shape JSON, legacy JSON;
+`wax/transactions.md` > Serialization forms). The legacy binary form writes HIVE / HBD as
+`STEEM` / `SBD` (`README.md` > Important Non-Obvious Facts); legacy JSON prints `HIVE` / `HBD`
+(`libraries/protocol/asset.cpp:511-525`). Public keys have the `STM` prefix in every JSON form and
+none in binary. The signature digest binds the chain id (`wax/README.md`); mainnet's id is
 the literal `beeab0de00..00`, testnet's default is `fc::sha256::hash("testnet")` = `18dcf0a2...274e`, a hash of the fc-packed string, not plain SHA-256 of `testnet` (`constants.md`; testnet and
 mirrornet nodes take another with the `chain-id` option, `chain_plugin.cpp:1918-1919`).
 

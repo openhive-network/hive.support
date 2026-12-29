@@ -95,8 +95,9 @@ own authority).
 
 ### Online: do these signatures satisfy the authorities?
 
-`OnlineTransaction` performs real authority verification
-(`online_transaction.ts:185-210`). Because account authorities can delegate to other
+`OnlineTransaction.generateAuthorityVerificationTrace()` traces the signatures through the
+accounts' authorities (`online_transaction.ts:169-213`); `performOnChainVerification()` and
+`broadcast()` do not call it. Because account authorities can delegate to other
 accounts (`account_auths`), resolution is **recursive and API-backed**:
 
 1. Build the account set from the required active/owner (and posting) accounts.

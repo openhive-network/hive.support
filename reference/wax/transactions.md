@@ -28,7 +28,7 @@ Python: `create_hive_chain()` -> `tx = chain.create_transaction()` -> `tx.push_o
 | Build | `tx.pushOperation(...)` | `cpp_create_operation_handle` + `cpp_tx_add_operation` |
 | Sig digest | `tx.sigDigest` (binds chainId) / `tx.legacy_sigDigest` | `cpp_tx_sig_digest(h, chainId, hf26)` |
 | Sign | `provider.signTransaction(tx)` (preferred) / `tx.addSignature(sig)` | `cpp_tx_add_signature` |
-| Validate | `tx.validate()` (offline); online async on `OnlineTransaction` | `cpp_tx_validate` |
+| Validate | `tx.validate()` (offline); API-backed checks: async `performOnChainVerification()` on `OnlineTransaction` | `cpp_tx_validate` |
 | Id | `tx.id` / `tx.legacy_id` | `cpp_tx_id(h, hf26)` |
 | Broadcast | `chain.broadcast(tx)` | `network_broadcast_api.broadcast_transaction` |
 

@@ -61,6 +61,8 @@ For each resource type i:
 
   4. Compute per-resource share of RC regen:
      pool_regen_share[i] = rc_regen * weight[i] / sum_of_weights
+     # sum_of_weights adds up the other four resources only; resource_new_accounts gets a weight equal to that sum,
+     # so its share is always 100% of rc_regen (rc/rc_objects.hpp:81-95, rc_utility.cpp:373)
 
   5. Price from rational curve:
      cost[i] = (((pool_regen_share * coeff_a) >> shift) + 1) * usage[i] / (coeff_b + max(current_pool[i], 0)) + 1

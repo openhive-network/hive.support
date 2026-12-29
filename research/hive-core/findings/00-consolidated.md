@@ -97,7 +97,7 @@ The codebase maintains a clean separation between protocol-level validation (sta
 ### Theme 2: Legacy Compatibility Burden
 
 Steem-era artifacts persist throughout the codebase:
-- **Serialization**: HIVE serializes as "STEEM", HBD as "SBD" in legacy wire format (Part 01)
+- **Serialization**: HIVE serializes as "STEEM", HBD as "SBD" in the legacy binary format (Part 01)
 - **Public key prefix**: Still "STM" (Steem) for backward compatibility — note: `HIVE_ADDRESS_PREFIX` is a misleading constant name; on Hive, addresses are account names, not keys (Part 01)
 - **Dead operations**: `set_reset_account` (always asserts), `custom_binary` (its evaluator always rejects), `witness_block_approve` (its evaluator always rejects it, `hive_evaluator.cpp:652-657`; a single-operation transaction carrying it is processed as a fast confirm, `database.cpp:645-649`; since 1.28.10, as node policy, the chain plugin's push paths refuse a transaction carrying it with other operations, with other than one signature or over 1,024 bytes, `full_transaction.cpp:463-480`, `chain_plugin.cpp:1232`, `:2538`), plus `pow` (HF13), `pow2` (HF17) and `account_create_with_delegation` (HF20) disabled by hardfork: 6 total (Part 02, 04). Operation 37, the never-used `reset_account` placeholder at 1.28.8, is `delegate_rc_operation` since 1.28.10 (HF29 switch `DELEGATE_RC_OPERATION`, Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet))
 - **Phantom objects**: `block_stats_object` type ID 24 kept in the enum but never defined (Part 05)
@@ -245,7 +245,7 @@ The economic model involves tightly coupled mechanisms:
 
 **Participation tracking**: 128-bit circular buffer (`recent_slots_filled`) with ~6.4 minute rolling window. Witnesses stop producing if rate drops below threshold.
 
-**Block log**: ZSTD compression with custom dictionaries. Split into 1M-block part files. 24-byte-per-block artifacts index for O(1) random access. A code comment gives ~3.5ms compression and ~65us decompression times at the default level 15, without saying per what (`block_log.cpp:118-121`).
+**Block log**: ZSTD compression with custom dictionaries. Split into 1M-block part files. 24-byte-per-block artifacts index for O(1) random access. A code comment gives ~3.5ms compression and ~65us decompression times at level 15, without saying per what (`block_log.cpp:118-121`).
 
 **Key finding**: LIB can trigger fork switches: irreversibility overrides longest-chain rule when 75% of witnesses approve blocks on a different fork whose head is not below the current head (`database.cpp:3319-3345`; Part 06, Key Discovery 2); since 1.28.10, when `switch_forks` refuses such a switch, LIB stays where it was (`chain_plugin.cpp:1283-1285`; Part 06, section Last Irreversible Block (LIB) Calculation).
 

@@ -160,9 +160,9 @@ Percentage values use basis-point encoding: `HIVE_100_PERCENT = 10,000`, `HIVE_1
 | `HIVE_MAX_ACCOUNT_NAME_LENGTH` | 16 | Characters |
 | `HIVE_MIN_ACCOUNT_CREATION_FEE` | 1 | 0.001 HIVE on every network since 1.28.8 (0 on testnet at 1.28.7) |
 | `HIVE_MAX_ACCOUNT_CREATION_FEE` | 1,000,000,000 | 1,000,000 HIVE |
-| `HIVE_CREATE_ACCOUNT_WITH_HIVE_MODIFIER` | 30 | Fee multiplier for creation-with-HIVE |
-| `HIVE_CREATE_ACCOUNT_DELEGATION_RATIO` | 5 | Delegation-to-fee ratio |
-| `HIVE_CREATE_ACCOUNT_DELEGATION_TIME` | 30 days | Delegation lock period |
+| `HIVE_CREATE_ACCOUNT_WITH_HIVE_MODIFIER` | 30 | Not applied since HF20: the fee is exactly the median `account_creation_fee` (`hive_evaluator_account.cpp:164-168`). From HF19 to HF20 `account_create` had to pay at least 30 x the median; HF20 multiplied the stored fees by 30 once |
+| `HIVE_CREATE_ACCOUNT_DELEGATION_RATIO` | 5 | Delegation-to-fee ratio (used only by `account_create_with_delegation`, rejected since HF20) |
+| `HIVE_CREATE_ACCOUNT_DELEGATION_TIME` | 30 days | Delegation lock period (used only by `account_create_with_delegation`, rejected since HF20) |
 | `HIVE_MAX_AUTHORITY_MEMBERSHIP` | 40 | Max keys+accounts per authority |
 | `HIVE_MAX_SIG_CHECK_DEPTH` | 2 | Authority recursion depth |
 | `HIVE_MAX_SIG_CHECK_ACCOUNTS` | 125 | Max accounts in sig verification |

@@ -92,7 +92,12 @@ time (Key Discovery 2).
 - **Where**: `database_vesting.cpp:213-221`, `util/delayed_voting.cpp:26-42,61-62`
 - **Impact**: VESTS that a power-down routes to another account do not carry their age
   along: the clock restarts for the recipient. Pre-HF24 the same code path credited
-  the recipient instantly (`database_vesting.cpp:220`).
+  the recipient instantly (`database_vesting.cpp:220`). The recipient's RC mana gets the
+  VESTS at once (`database_vesting.cpp:199-211`), its voting and downvote manabars do not:
+  nothing on this path calls `update_manabar()`, which a power-up calls with the new VESTS
+  (`database.cpp:1261-1262`). Only the maximum of both bars rises (`account_object.hpp:111-117`);
+  the mana, which also limits delegation (`hive_evaluator_transfer.cpp:742-791`), follows by
+  regeneration at the new maximum, counted from the bar's last update (`manabar.hpp:42-68`).
 
 ### 5. The `by_delayed_voting` index uses a `time_point_sec::maximum()` sentinel and the `has_delayed_votes()` guard is load-bearing
 
@@ -353,7 +358,7 @@ later).
 | Proxy set/clear delta | Yes - `get_direct_governance_vote_power()` (removal for both at `:251`, through `nullify_proxied_witness_votes`, `database.cpp:1364`) | `hive_evaluator.cpp:251`, `:281-286` |
 | DHF proposal tally | Yes — `get_governance_vote_power()` | `util/dhf_processor.cpp:113-117` |
 | Decline-voting-rights nullify | Yes — `nullify_proxied_witness_votes` uses direct power | `database.cpp:1361-1368`, `database_dhf.cpp:226` |
-| Comment voting mana | **No** - manabars track raw/effective VESTS | `database.cpp:1261-1263` (mana grows at vest time) |
+| Comment voting mana | **No** - manabars track raw/effective VESTS | `database.cpp:1261-1263` (a power-up adds mana at vest time; an auto-vest route raises only the maximum, Key Discovery 4) |
 | RC max mana | **No** - `get_maximum_rc` (`account_object.hpp:130-136`) builds on `get_effective_vesting_shares`, which never subtracts `sum_delayed_votes` | `account_object.hpp:111-117` |
 | Delegation capacity | **No** - same `get_effective_vesting_shares` basis | `account_object.hpp:111-117`, `hive_evaluator_transfer.cpp:744-751` |
 | Power-down eligibility | **No** — checks `vesting − delegated` | `hive_evaluator_transfer.cpp:353-354` |

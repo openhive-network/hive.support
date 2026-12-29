@@ -126,7 +126,7 @@ If `params` is omitted (dotted form) or the third `call` element is omitted, the
 
 > **Subtlety worth knowing:** `find_api_method` throws an `FC_ASSERT` ("Could not find API/method", `json_rpc_plugin.cpp:345/348`) which is invoked from `process_params` inside the inner `try` whose `catch` maps to **-32002 (PARSE_PARAMS_ERROR)** at `json_rpc_plugin.cpp:443`, so an unknown api/method is reported through the params-error path, while the nominal -32601 handler at `json_rpc_plugin.cpp:508` sits on the outer `try`, behind the inner handlers. Treat -32002 (and -32601, should it appear) as "method/params resolution failed." Any handler-level `FC_ASSERT` (e.g. `"market_history_api_plugin not enabled."`) surfaces as **-32003**.
 
-**Method-specific legacy-serialization fallback (NOT a blanket dual-format):** the handler is normally called once. If it throws `fc::bad_cast_exception` **and** the method is exactly `network_broadcast_api.broadcast_transaction` or `database_api.verify_authority`, the call is retried under a `mode_guard(transaction_serialization_type::legacy)` (`json_rpc_plugin.cpp:457-489`). All other methods do not get this retry at the JSON-RPC layer. (condenser_api's own broadcast methods are lockless and handle their dual serialization internally.)
+**Method-specific legacy-serialization fallback (NOT a blanket dual-format):** the handler is normally called once. If it throws `fc::bad_cast_exception` **and** the method is exactly `network_broadcast_api.broadcast_transaction` or `database_api.verify_authority`, the call is retried under a `mode_guard(transaction_serialization_type::legacy)` (`json_rpc_plugin.cpp:457-489`). All other methods do not get this retry at the JSON-RPC layer. (condenser_api's own broadcast methods are lockless; like its `get_transaction_hex`, `get_required_signatures`, `get_potential_signatures` and `verify_authority` they parse the transaction as legacy JSON only, so an HF26 transaction fails with -32000 (`condenser_api.cpp:69-74`, `:732-766`, `:833-854`). wallet_bridge_api's broadcast methods make the HF26-then-legacy retry themselves (`wallet_bridge_api.cpp:596-613`).)
 
 ### API Method Declaration Pattern & Locking
 
@@ -245,7 +245,7 @@ Returns cells give the payload type. Several APIs wrap it in a named member of t
 | `get_block_header` | (block_num) | optional\<block_header\> | Needs block_api (asserts, `condenser_api.cpp:213`) |
 | `get_block` | (block_num) | optional\<legacy_signed_block\> | Needs block_api (asserts, `condenser_api.cpp:226`); since 1.28.10 its `extensions` can also hold a `state_stamp` (`condenser_api_legacy_objects.hpp:12-17`), the header extension of the HF29 switch `STAMP_BLOCK_EXTENSION` (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)) |
 | `get_ops_in_block` | (block_num, only_virtual?) | vector\<api_operation_object\> | Needs account_history_api (asserts, `condenser_api.cpp:239`); lockless |
-| `get_account_history` | (account, from: uint64, limit, op_filter_low?, op_filter_high?) | map\<uint32, api_operation_object\> | Bitmask filtering; needs account_history_api; lockless |
+| `get_account_history` | (account, from: uint64, limit, op_filter_low?, op_filter_high?) | map\<uint32, api_operation_object\> | Bitmask filtering; account_history_api asserts `limit <= 1000` and `from >= limit-1` (`account_history_api.cpp:125-126`); needs account_history_api; lockless |
 | `is_known_transaction` | (txid) | bool | |
 
 #### Transaction Operations (6)
@@ -255,7 +255,7 @@ Returns cells give the payload type. Several APIs wrap it in a named member of t
 | `get_transaction_hex` | (trx) | hex_string | |
 | `get_required_signatures` | (trx, available_keys) | set\<pubkey\> | |
 | `get_potential_signatures` | (trx) | set\<pubkey\> | |
-| `verify_authority` | (trx) | bool | |
+| `verify_authority` | (trx) | bool | legacy packing only: no `pack` parameter (`condenser_api.cpp:761-766`) |
 | `verify_account_authority` | (account, signers, level?) | bool | owner/active/posting |
 
 #### Voting & Content (4)
@@ -356,15 +356,17 @@ Returns cells give the payload type. Several APIs wrap it in a named member of t
 | `find_recurrent_transfers` | from: string | vector\<api_recurrent_transfer_object\> |
 
 #### Authority / Validation (7)
+Returns cells of this table show the whole return object (`database_api_args.hpp:520-622`); the condenser_api methods of the same names return the bare value (`condenser_api.hpp:903-908`, `:920`).
+
 | Method | Parameters | Returns | Notes |
 |--------|-----------|---------|-------|
-| `get_transaction_hex` | trx | hex_string | |
-| `get_required_signatures` | trx + available_keys | set\<pubkey\> | |
-| `get_potential_signatures` | trx | set\<pubkey\> | |
+| `get_transaction_hex` | trx | {hex: string} | legacy packing only, signatures included (`database_api_crypto.cpp:55-58`) |
+| `get_required_signatures` | trx + available_keys | {keys: set\<pubkey\>} | |
+| `get_potential_signatures` | trx | {keys: set\<pubkey\>} | |
 | `verify_authority` | trx + pack? (pack_type, default legacy) | {valid: true}; a failed check throws (`database_api_crypto.cpp:89-101`) | legacy-serialization retry path (`json_rpc_plugin.cpp:457-489`) |
-| `verify_account_authority` | account + signers + level? | bool | owner/active/posting |
-| `verify_signatures` | hash + signatures + required_owner, required_active, required_posting, required_witness, required_other | bool | Low-level check: recovers a key from each signature over `hash`, then checks the accounts in `required_owner`, `required_active` and `required_posting` against their owner, active and posting authority in state, `required_witness` against witness signing keys and `required_other` as given; any failed authority check, an unknown account included, gives `valid: false`; the keys are recovered before that check, outside its `try`, so a duplicate signature (`tx_duplicate_sig`) or a signature no key can be recovered from fails the call with an error instead (`database_api_crypto.cpp:132-161`, recovery `:135-142`) |
-| `is_known_transaction` | id | bool | |
+| `verify_account_authority` | account + signers + level? | {valid: bool}; an unknown account throws (`database_api_crypto.cpp:105-106`) | owner/active/posting |
+| `verify_signatures` | hash + signatures + required_owner, required_active, required_posting, required_witness, required_other | {valid: bool} | Low-level check: recovers a key from each signature over `hash`, then checks the accounts in `required_owner`, `required_active` and `required_posting` against their owner, active and posting authority in state, `required_witness` against witness signing keys and `required_other` as given; any failed authority check, an unknown account included, gives `valid: false`; the keys are recovered before that check, outside its `try`, so a duplicate signature (`tx_duplicate_sig`) or a signature no key can be recovered from fails the call with an error instead (`database_api_crypto.cpp:132-161`, recovery `:135-142`) |
+| `is_known_transaction` | id | {is_known: bool} | |
 
 ---
 
@@ -625,7 +627,7 @@ The plugin also implements the synchronous broadcast of condenser_api and wallet
 
 7. **Three locking strategies, taken once.** Read APIs use a 1-second read-lock timeout (`json_rpc/utility.hpp:50`); write APIs an untimed write lock; lockless skip locking. The `lock` flag is true only for top-level JSON-RPC calls, so nested API delegation never double-locks.
 
-8. **Legacy-serialization fallback is method-specific, not universal** — only `network_broadcast_api.broadcast_transaction` and `database_api.verify_authority` retry under a legacy `mode_guard` on `bad_cast` (`json_rpc_plugin.cpp:457-489`).
+8. **Legacy-serialization fallback is method-specific, not universal** - at the JSON-RPC layer only `network_broadcast_api.broadcast_transaction` and `database_api.verify_authority` retry under a legacy `mode_guard` on `bad_cast` (`json_rpc_plugin.cpp:457-489`); wallet_bridge_api's broadcast methods make the same retry themselves (`wallet_bridge_api.cpp:596-613`), and condenser_api accepts legacy JSON only.
 
 9. **`get_account_references` is permanently broken** — `FC_ASSERT(false, "...Needs to be refactored for Hive.")` (`condenser_api.cpp:379`), disabled since the Steem→Hive fork.
 

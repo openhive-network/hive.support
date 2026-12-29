@@ -185,7 +185,7 @@ payout = min(payout, to_hive(max_accepted_payout))          // reward.cpp:27-29
 ```
 
 - `reward_weight` comes from the comment's `comment_cashout_ex_object` when it has one (comments created before HF19) and is 100% otherwise (`database_comment.cpp:222-225`); it is below 100% only for root posts created between HF12 and HF17, where it implemented the 4-posts-per-day frequency penalty (`hive_evaluator_social.cpp:220-226`, `HIVE_POST_AVERAGE_WINDOW`/`HIVE_POST_WEIGHT_CONSTANT`, `protocol/config.hpp:246-247`)
-- **Maximum payout**: `max_accepted_payout` defaults to `asset(1000000000, HBD_SYMBOL)` = **1,000,000.000 HBD** (`protocol/hive_operations.hpp:139`). It is an HBD-denominated cap converted to HIVE at the current median and applied to the **total** (pre-split) reward. It can be lowered (never raised) via `comment_options_operation`. Setting it to 0 declines payout entirely.
+- **Maximum payout**: `max_accepted_payout` defaults to `asset(1000000000, HBD_SYMBOL)` = **1,000,000.000 HBD** (`protocol/hive_operations.hpp:139`). It is an HBD-denominated cap converted to HIVE at the current median and applied to the **total** (pre-split) reward. It can be lowered (never raised, and only until the comment is voted on, `hive_evaluator_social.cpp:156-157`) via `comment_options_operation`. Setting it to 0 declines payout entirely.
 - Comments with `net_rshares <= 0` at cashout receive nothing (`database_comment.cpp:218`)
 
 ### Author vs Curator Split

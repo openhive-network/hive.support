@@ -12,9 +12,9 @@ This document captures the complete protocol foundation of the Hive blockchain a
 - **Impact**: Clever design that avoids collisions between native and SMT asset identifiers while keeping a compact `uint32_t` representation.
 
 ### 2. Legacy Steem Symbol Names Persist in Binary Protocol
-- **What**: On mainnet, HIVE serializes as `STEEM` (`OBSOLETE_SYMBOL_SER`) and HBD serializes as `SBD` (`OBD_SYMBOL_SER`) in legacy wire format. On testnet, they become `TESTS` and `TBD`. Crucially, **legacy is the default binary pack mode** (`serialization_mode_controller::default_pack = pack_type::legacy`, `protocol/misc_utilities.hpp:32`), so blocks and the block_log are serialized with the old Steem symbol bytes to this day. The HF26 pack type (NAI-based) exists alongside it; the default *transaction* serialization for API-facing code is `hf26` (`protocol/misc_utilities.hpp:31`).
+- **What**: On mainnet, HIVE serializes as `STEEM` (`OBSOLETE_SYMBOL_SER`) and HBD serializes as `SBD` (`OBD_SYMBOL_SER`) in legacy wire format. On testnet, they become `TESTS` and `TBD`. Crucially, **legacy is the default binary pack mode** (`serialization_mode_controller::default_pack = pack_type::legacy`, `protocol/misc_utilities.hpp:32`), but blocks do not follow that default: a block copies the stored bytes of each transaction (`full_block.cpp:160-164`), so each keeps the form it was signed in, the old Steem symbol bytes or, since HF26, the NAI numbers, and the block_log can hold both. A transaction that comes as JSON through the API is packed in HF26 form first, in legacy form only if the authority check fails (`chain_plugin.cpp:2537-2550`). The HF26 pack type (NAI-based) exists alongside it; the default *transaction* serialization for API-facing code is `hf26` (`protocol/misc_utilities.hpp:31`).
 - **Where**: `asset_symbol.hpp:36-53`, `protocol/misc_utilities.hpp:23-32`
-- **Impact**: Any tool parsing consensus binary serialization must handle the old STEEM/SBD symbol bytes. Transactions may arrive in either serialization (see Discovery 15).
+- **Impact**: Any tool parsing consensus binary serialization must handle both the old STEEM/SBD symbol bytes and the NAI numbers. Transactions may arrive in either serialization (see Discovery 15).
 
 ### 3. HIVE_MAX_SATOSHIS is 2^62 - 1
 - **What**: `HIVE_MAX_SATOSHIS = 4611686018427387903` which is exactly `(2^62 - 1)`. This is the maximum amount any single asset field can hold. Meanwhile `HIVE_MAX_SHARE_SUPPLY` is `1,000,000,000,000,000` (10^15) — the maximum total supply of HIVE tokens. The `share_type` is `safe<int64_t>`, providing overflow checking.
@@ -77,9 +77,9 @@ This document captures the complete protocol foundation of the Hive blockchain a
 - **Impact**: Critical for wallet/signing implementations: before HF28 an owner key signed anything; since HF28 (live on mainnet since 2025-11-19) a transaction must carry signatures for the exact roles required, and posting+active mixing is possible.
 
 ### 15. Transactions Validate Against Their Actual Wire Bytes; Either Serialization is Accepted
-- **What**: `full_transaction_type::compute_sig_digest()` hashes `chain_id || <the exact serialized bytes the transaction arrived in>` (`full_transaction.cpp:114-120`) - not a re-serialization. A transaction may be packed in legacy or HF26 format; `is_legacy_pack()` can tell which by re-packing under a legacy guard and comparing bytes (`full_transaction.cpp:288-309`), but nothing in the tree calls it at 1.28.11: the digest uses the bytes as received. Duplicate signatures are rejected during key recovery (`tx_duplicate_sig`, `full_transaction.cpp:149-155`). Transaction IDs are likewise the first 20 bytes of SHA-256 over the actual serialized transaction (`full_transaction.cpp:97-112`; protocol equivalent `transaction.cpp:60-66`).
+- **What**: `full_transaction_type::compute_sig_digest()` hashes `chain_id || <the stored serialized bytes of the transaction without its signature list>` (`full_transaction.cpp:114-120`; the hashed part ends at `transaction_end`, where the signatures begin, `:403-408`, `:441-445`) - not a re-serialization. A transaction may be packed in legacy or HF26 format; `is_legacy_pack()` can tell which by re-packing under a legacy guard and comparing bytes (`full_transaction.cpp:288-309`), but nothing in the tree calls it at 1.28.11: the digest uses the stored bytes: those received from a peer or in a block, or, for a transaction that comes as JSON through the API, those the node packs, HF26 first, then legacy if the authority check fails (`chain_plugin.cpp:2537-2550`). Duplicate signatures are rejected during key recovery (`tx_duplicate_sig`, `full_transaction.cpp:149-155`). Transaction IDs are the first 20 bytes of SHA-256 over the same bytes, without the chain ID (`full_transaction.cpp:97-112`; protocol equivalent `transaction.cpp:60-66`).
 - **Where**: `full_transaction.cpp:97-168, 288-309`, `protocol/misc_utilities.hpp:23-32`
-- **Impact**: Signers choose a serialization; the chain honors whichever they signed. Tools recomputing tx IDs must serialize exactly as the transaction was packed on the wire.
+- **Impact**: Signers choose a serialization; the chain honors whichever they signed. Tools recomputing tx IDs must serialize the transaction without its signatures, in the packing it has on the wire.
 
 ### 16. Every config.hpp Constant is Exported via the API
 - **What**: `protocol/config.hpp:15-17` warns: "Every symbol defined here needs to be handled appropriately in get_config.cpp. This is checked by get_config_check.sh called from Dockerfile." The generated `get_config.d/get_config.cpp.in` materializes the full constant table served by `database_api.get_config`.
@@ -283,9 +283,9 @@ These governed early-Steem economics; retained for replay correctness.
 | `HIVE_MAX_SIG_CHECK_DEPTH` | 2 | Max authority recursion depth |
 | `HIVE_MAX_SIG_CHECK_ACCOUNTS` | 125 | Max accounts checked during sig verification; enforced post-HF20 (`database.cpp:2872`) |
 | `HIVE_MAX_PROXY_RECURSION_DEPTH` | 4 | Max witness vote proxy chain |
-| `HIVE_CREATE_ACCOUNT_WITH_HIVE_MODIFIER` | 30 | Multiplier for creation-with-HIVE fee |
-| `HIVE_CREATE_ACCOUNT_DELEGATION_RATIO` | 5 | Delegation-to-fee ratio |
-| `HIVE_CREATE_ACCOUNT_DELEGATION_TIME` | 30 days | Delegation lock period |
+| `HIVE_CREATE_ACCOUNT_WITH_HIVE_MODIFIER` | 30 | Not applied since HF20, when the fee became exactly the median `account_creation_fee` (`hive_evaluator_account.cpp:164-168`); before: factor of the minimum `account_create` fee from HF19 (`:169-173`) and of the delegation target of `account_create_with_delegation` (`:222`); the HF20 migration multiplied the stored fees of the scheduled witnesses and the median by it once (`database_hardfork.cpp:344-360`) |
+| `HIVE_CREATE_ACCOUNT_DELEGATION_RATIO` | 5 | Delegation-to-fee ratio (used only by `account_create_with_delegation`, rejected since HF20) |
+| `HIVE_CREATE_ACCOUNT_DELEGATION_TIME` | 30 days | Delegation lock period (used only by `account_create_with_delegation`, rejected since HF20) |
 
 ### Account Subsidies (HF20+)
 
@@ -294,8 +294,8 @@ These governed early-Steem economics; retained for replay correctness.
 | `HIVE_ACCOUNT_SUBSIDY_PRECISION` | 10,000 | = `HIVE_100_PERCENT` (`protocol/config.hpp:404`) |
 | `HIVE_WITNESS_SUBSIDY_BUDGET_PERCENT` | 12,500 (125%) | Per-witness pool budget boost (`protocol/config.hpp:408`) |
 | `HIVE_WITNESS_SUBSIDY_DECAY_PERCENT` | 210,000 (21*100%) | Witness pool decays once per round (`protocol/config.hpp:413`) |
-| `HIVE_DEFAULT_ACCOUNT_SUBSIDY_DECAY` | 347,321 | ~ 5-day halflife (`protocol/config.hpp:416`) |
-| `HIVE_DEFAULT_ACCOUNT_SUBSIDY_BUDGET` | 797 | ~ 0.5 accounts/block (`protocol/config.hpp:418`) |
+| `HIVE_DEFAULT_ACCOUNT_SUBSIDY_DECAY` | 347,321 | half-life of about 4.76 days at one decay step per block; the code comment says 5 days (`protocol/config.hpp:415-416`; Part 17, section The rd math) |
+| `HIVE_DEFAULT_ACCOUNT_SUBSIDY_BUDGET` | 797 | 0.0797 accounts/block (797 / `HIVE_ACCOUNT_SUBSIDY_PRECISION`); the code comment "0.5 accounts per block" is outdated (`protocol/config.hpp:417-418`; Part 17, Key Discovery 8) |
 | `HIVE_DECAY_BACKSTOP_PERCENT` | 9,000 (90%) | `protocol/config.hpp:419` |
 
 ### Resource Dynamics (RD) Parameter Bounds
@@ -484,7 +484,7 @@ Two serialization modes exist (`serialization_type: legacy, hf26`, `protocol/mis
 - **Legacy format**: 8 bytes — a `uint64_t` whose low byte is the precision and remaining bytes are the ASCII symbol (`XXX_SYMBOL_SER = uint64_t(precision) | (SYMBOL_U64 << 8)`, `asset_symbol.hpp:51-53`). HIVE serializes as `STEEM`, HBD as `SBD` (testnet: `TESTS`/`TBD`).
 - **NAI format (hf26)**: 4 bytes — the raw `asset_num` uint32.
 
-The `pack`/`unpack` functions detect the format during deserialization by matching against known legacy byte patterns (`asset_symbol.hpp:157-216`). **Defaults:** binary pack (blocks, block_log) = `legacy` (`protocol/misc_utilities.hpp:32`); API-facing transaction serialization = `hf26` (`protocol/misc_utilities.hpp:31`). The thread-local `serialization_mode_controller` with RAII `pack_guard`/`mode_guard` switches modes per-context.
+The `pack`/`unpack` functions detect the format during deserialization by matching against known legacy byte patterns (`asset_symbol.hpp:157-216`). **Defaults:** binary pack = `legacy` (`protocol/misc_utilities.hpp:32`), used where no mode is set, for example by `database_api.get_transaction_hex`, but not for the transactions in blocks and the block_log, which keep the form they were signed in (Discovery 2); API-facing transaction serialization = `hf26` (`protocol/misc_utilities.hpp:31`). The thread-local `serialization_mode_controller` with RAII `pack_guard`/`mode_guard` switches modes per-context.
 
 ### Asset Validation
 - Assets enforce same-symbol checks on all arithmetic operations (`+=`, `-=`, comparisons, etc.) via `HIVE_PROTOCOL_ASSET_ASSERT`
@@ -737,7 +737,7 @@ Transaction ID = first 20 bytes of SHA-256 over the serialized transaction (with
 
 ### Signature Digest and Chain ID Selection
 
-Protocol form (`transaction.cpp:29-38`): `sig_digest = sha256(chain_id || pack(transaction))` under an explicit pack guard. Production form (`full_transaction.cpp:114-120`) hashes `chain_id ||` **the exact bytes the transaction arrived in** — no re-serialization, so a transaction signed under either legacy or HF26 serialization validates as long as its signatures match its own wire bytes (`is_legacy_pack()` detection at `full_transaction.cpp:288-309`).
+Protocol form (`transaction.cpp:29-38`): `sig_digest = sha256(chain_id || pack(transaction))` under an explicit pack guard. Production form (`full_transaction.cpp:114-120`) hashes `chain_id ||` **the stored bytes of the transaction without its signature list** - no re-serialization, so a transaction signed under either legacy or HF26 serialization validates as long as its signatures match its own wire bytes (`is_legacy_pack()` detection at `full_transaction.cpp:288-309`).
 
 Chain ID selection is time-dependent (`full_transaction.cpp:532-572`): blocks with timestamp <= `HIVE_HARDFORK_1_24_ACTUAL_TIME = 1602703884` validate with `OLD_CHAIN_ID` (empty sha256 - Steem); later blocks and all new transactions use `HIVE_CHAIN_ID` ("beeab0de..."). Duplicate signatures throw `tx_duplicate_sig` during key recovery (`full_transaction.cpp:149-155`).
 
@@ -1005,7 +1005,7 @@ All sub-questions answered in the Transaction Structure section above (fields, T
 | TaPoS encoding | `transaction.cpp` | 86-90 | Block number + prefix extraction |
 | Tx ID computation | `transaction.cpp` | 60-66 | SHA-256 truncated to 20 bytes |
 | Signature digest (protocol) | `transaction.cpp` | 29-38 | chain_id + transaction -> SHA-256 |
-| Signature digest (production) | `full_transaction.cpp` | 114-120 | chain_id + actual wire bytes |
+| Signature digest (production) | `full_transaction.cpp` | 114-120 | chain_id + stored transaction bytes without the signatures |
 | Chain-ID validation rules | `full_transaction.cpp` | 529-572 | OLD_CHAIN_ID pre-HF24-actual-time, bip_0062 note |
 | Legacy pack detection | `full_transaction.cpp` | 288-309 | Byte-compare against re-pack |
 | Duplicate signature check | `full_transaction.cpp` | 149-155 | `tx_duplicate_sig` |

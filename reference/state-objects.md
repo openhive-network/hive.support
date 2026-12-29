@@ -82,7 +82,7 @@ Source: hive-core release 1.28.11 (`523aafd5cd`). 40 type IDs (38 core-defined +
 | `vesting_reward_percent` | `uint16_t` | Vesting reward share (BPS) |
 | `proposal_fund_percent` | `uint16_t` | DHF fund share (BPS) |
 | `downvote_pool_percent` | `uint16_t` | Downvote pool as % of upvote pool |
-| `available_account_subsidies` | `int64_t` | Pool of free account creation tokens |
+| `available_account_subsidies` | `int64_t` | Pool of subsidized (free) accounts, in units of 1/10,000 account: a fee-less `claim_account` takes 10,000 (`hive_evaluator_account.cpp:430-435`) |
 | `next_maintenance_time` | `time_point_sec` | Next DHF maintenance |
 | `last_budget_time` | `time_point_sec` | Last DHF budget calculation |
 | `dhf_interval_ledger` | `HBD_asset` | Accumulated HBD for DHF interval |
@@ -263,17 +263,17 @@ Shares `id` with its `comment_object` (1:0..1 relationship).
 | `hbd_exchange_rate` | `price` | HBD/HIVE price feed |
 | `last_hbd_exchange_update` | `time_point_sec` | Last price feed update |
 | `props` | `chain_properties` | Witness-voted chain properties |
-| `available_witness_account_subsidies` | `int64_t` | Free account creation pool |
+| `available_witness_account_subsidies` | `int64_t` | The witness's own pool of subsidized (free) accounts, in units of 1/10,000 account: a fee-less `claim_account` in one of its blocks takes 10,000 (`hive_evaluator_account.cpp:415-428`) |
 
 **chain_properties sub-struct**:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `account_creation_fee` | `HIVE_asset` | Minimum account creation fee |
+| `account_creation_fee` | `HIVE_asset` | Voted account creation fee (since HF20 the median is the exact fee to pay; from HF1 until then it set a minimum) |
 | `maximum_block_size` | `uint32_t` | Voted max block size |
 | `hbd_interest_rate` | `uint16_t` | Voted HBD interest rate |
-| `account_subsidy_budget` | `int32_t` | Free accounts per block |
-| `account_subsidy_decay` | `uint32_t` | Free account decay rate |
+| `account_subsidy_budget` | `int32_t` | Subsidized (free) accounts added to the pool per block, in units of 1/10,000 account (`HIVE_ACCOUNT_SUBSIDY_PRECISION`): the default 797 = 0.0797 accounts per block (Part 17, Key Discovery 8) |
+| `account_subsidy_decay` | `uint32_t` | Fraction of that pool that expires per block, in units of 1/2^36 (2^36 = 100%): the default 347321 = about 0.0005% per block, a half-life of about 4.76 days (Part 17, section The rd math) |
 
 **Indices**:
 

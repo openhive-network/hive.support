@@ -326,9 +326,10 @@ than `apply_transaction`. At 1.28.11 that handler, which returns whether it reco
 Details: Part 06, section Fast Confirm Mechanism (HF26+).
 
 So `witness_block_approve` is the transport for **one-block irreversibility / fast confirms**:
-witnesses signal block approval out-of-band to advance LIB faster than the normal "2/3 of
-witnesses produced on top" rule. It modifies no per-account state and emits no virtual op; its
-only effect is on LIB calculation.
+witnesses signal block approval out-of-band, so LIB can advance before 16 of the 21 scheduled
+witnesses (75%, `protocol/config.hpp:380`) have produced on top. It modifies no per-account state
+and emits no virtual op; it acts through the LIB calculation, which can also make the node switch to
+the fork whose block became irreversible (`database.cpp:3319-3337`).
 
 ---
 
@@ -749,8 +750,9 @@ The `database_delegation.cpp` file only contains index initialization for
 - **If sufficient balance**: Transfers via `adjust_balance()` on both accounts.
   Updates next trigger date, decrements remaining executions.
   **Virtual ops**: `fill_recurrent_transfer_operation`.
-- **If insufficient balance**: Increments `consecutive_failures`. After
-  `HIVE_MAX_CONSECUTIVE_RECURRENT_TRANSFER_FAILURES`, removes the transfer.
+- **If insufficient balance**: Increments `consecutive_failures` and, as after a success, updates
+  the next trigger date and decrements remaining executions (no retry; `database_dhf.cpp:101-118`).
+  After `HIVE_MAX_CONSECUTIVE_RECURRENT_TRANSFER_FAILURES` (10) in a row, removes the transfer.
   **Virtual ops**: `failed_recurrent_transfer_operation`.
 - On completion (remaining_executions == 0 or max failures): removes
   `recurrent_transfer_object`, decrements `account_object.open_recurrent_transfers`.
@@ -792,7 +794,8 @@ The `database_delegation.cpp` file only contains index initialization for
 #### `process_funds()`
 - **Purpose**: Per-block inflation distribution.
 - Calculates: `new_hive = virtual_supply * inflation_rate / (100% * blocks_per_year)` (since
-  HF28 without the treasury's HBD in `virtual_supply`; Part 07, section Virtual Supply Basis
+  HF28 with a local virtual supply that leaves out the treasury's HBD, `database.cpp:1973-1983`;
+  the dgpo field `virtual_supply` still counts it; Part 07, section Virtual Supply Basis
   (HF28 change)).
 - Splits into: `content_reward`, `vesting_reward`, `dhf_new_funds`, `witness_reward`.
 - Witness reward scaled by schedule type (elected/timeshare/miner) and weight.
@@ -1367,8 +1370,8 @@ balances are empty (`check_on_remove()`; Part 05, section State Objects Referenc
   - Minimum delegation threshold (derived from account_creation_fee * vesting price)
   - Minimum update threshold (prevent dust changes)
   - Cannot remove a delegation that is already zero
-- **Business Logic**: Three cases: new delegation, increase (delta applied), decrease (creates expiration object for delayed return, max of `delegation_return_period` and `min_delegation_time`). Available shares = current mana - received shares - active power-down. Post-HF20: 30x reduction in min thresholds.
-- **Hardfork Notes**: HF20 (mana-based, 30x threshold reduction, RC), HF21 (downvote manabar tracking), HF22 (uint128 overflow fix), HF29 (since 1.28.10 the delegatee's manabar update is told whether the switch `DOWNVOTE_MANA_OVERFLOW` is active: Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet); `hive_evaluator_transfer.cpp:836-839, 875-878`)
+- **Business Logic**: Three cases: new delegation, increase (delta applied), decrease (creates expiration object for delayed return, max of `delegation_return_period` and `min_delegation_time`). Available shares (HF20+) = min(current voting mana, effective VESTS - received VESTS), less the part of an active power-down beyond this week's step; the downvote mana, scaled up to the full pool, is limited the same way (`hive_evaluator_transfer.cpp:742-791`). Since HF20 the minimums are fee/3 (delegation) and fee/30 (change) instead of fee*10 and fee: 30x smaller multiples that only compensate the 30x higher stored fee (`hive_evaluator_transfer.cpp:798-803`).
+- **Hardfork Notes**: HF20 (mana-based, thresholds rescaled to the 30x higher fee, RC), HF21 (downvote manabar tracking), HF22 (uint128 overflow fix), HF29 (since 1.28.10 the delegatee's manabar update is told whether the switch `DOWNVOTE_MANA_OVERFLOW` is active: Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet); `hive_evaluator_transfer.cpp:836-839, 875-878`)
 
 ---
 
@@ -1597,7 +1600,7 @@ balances are empty (`check_on_remove()`; Part 05, section State Objects Referenc
 - **Chain-State Checks**:
   - HF24+: setting options on paid-out comment is hard error (pre-HF24: silent return)
   - Options can only be made **more restrictive** (curation rewards, voting, max payout, HBD percent can only decrease)
-  - Reducing rewards requires no existing votes
+  - An operation with `allow_votes` or `allow_curation_rewards` false, or with a lower max payout, requires that the comment was never voted on (`hive_evaluator_social.cpp:156-157`); one that only lowers the HBD percent does not
   - Beneficiaries: set once only, before any votes, each account must exist, max 8
 - **Business Logic**: One-way ratchet on all option values. Beneficiaries max 8 (soft-fork check in control mode only).
 - **Hardfork Notes**: HF24 (strict paid-out check)
@@ -1846,10 +1849,11 @@ balances are empty (`check_on_remove()`; Part 05, section State Objects Referenc
 - **Chain-State Checks**:
   - HF24+ only
   - Only creator can update (not receiver)
+  - Permlink must point to a post by creator or receiver, also when it is unchanged (`dhf_evaluator.cpp:135-140`)
   - Daily pay can only decrease or stay same
   - HF25+: end date can only shorten, must remain after start_date
   - At most one extension
-- **Business Logic**: One-way ratchet on pay and duration. Subject and permlink freely changeable.
+- **Business Logic**: One-way ratchet on pay and duration. Subject freely changeable; permlink only to a post by creator or receiver (see Chain-State Checks).
 - **Hardfork Notes**: HF24 (introduced), HF25 (end_date shortening via extension)
 
 ---

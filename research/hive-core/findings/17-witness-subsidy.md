@@ -117,9 +117,9 @@ explicitly deferred.
 ### 8. The "0.5 accounts per block" config comment does not match the default budget
 - **What**: `protocol/config.hpp:417-418` comments `HIVE_DEFAULT_ACCOUNT_SUBSIDY_BUDGET (797)` as "Default
   rate is 0.5 accounts per block." With `HIVE_ACCOUNT_SUBSIDY_PRECISION = 10000` units per account,
-  797 units/block = **~0.0797 accounts/block**, off by ~6.3×. `0.5` instead matches the RC price
-  curve's `u_point = 1/2` (`rc_curve.hpp:17-18`), a dimensionless curve anchor — likely the source
-  of the confusion. See Discrepancies D2.
+  797 units/block = **~0.0797 accounts/block**, off by ~6.3*. The comment is a leftover:
+  it was written for the default `STEEM_ACCOUNT_SUBSIDY_PRECISION/2` (commit `e32637c23`,
+  2018-08-19), and commit `017698e61` (2018-08-24) changed the value to 797 without the comment. See Discrepancies D2.
 
 ## Data Structures
 
@@ -339,8 +339,8 @@ Default-parameter derivations (for orientation; arithmetic, not code):
   from the API surface.
 
 - **D2 - "0.5 accounts per block" comment is ~6.3x off (doc-only).** `protocol/config.hpp:417`. Budget 797 /
-  precision 10000 = ~0.0797 accounts/block. `0.5` matches the curve `u_point = 1/2`
-  (`rc_curve.hpp:17-18`), a different quantity. The `chain_properties` field comment ("per elected
+  precision 10000 = ~0.0797 accounts/block. `0.5` was the default until commit
+  `017698e61` (2018-08-24) changed the value and left the comment (Key Discovery 8). The `chain_properties` field comment ("per elected
   witness block", `witness_objects.hpp:50-54`) is also slightly imprecise: the **global** pool budget
   is applied on *every* block in `process_subsidized_accounts`, not only on elected-witness blocks
   (the per-block-per-witness framing is accurate only for the per-witness pool).

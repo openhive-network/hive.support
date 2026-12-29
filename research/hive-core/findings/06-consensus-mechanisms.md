@@ -891,7 +891,7 @@ The block log is an append-only binary file:
 ```
 
 - Each block is serialized (possibly compressed)
-- Followed by 8 bytes: 48-bit file offset of block start + compression flags
+- Followed by 8 bytes, one 64-bit integer: bits 0-47 file offset of block start, bits 48-55 number of the zstd dictionary, bit 56 set when a dictionary was used, bit 63 set when the block is compressed, bits 57-62 unused (`detail/block_attributes.hpp:20-35`, written at `block_log.cpp:347-360`; the block's artifacts entry starts with the same 8 bytes, `block_log_artifacts.cpp:71-96`). The compressed data does not carry the dictionary number, so a reader must take it from here (`block_log_compression.cpp:40-42`, `:127-133`)
 - Last 8 bytes of file point to head block start — enables backward traversal
 - Files: `block_log` (monolithic) or `block_log_part.0001`-style part files (4-digit zero-padded, `block_log.cpp:65-73`)
 
@@ -929,7 +929,7 @@ Total per-block entry size: 8 + 16 = 24 bytes. Artifacts can be regenerated from
 ### Compression
 
 - **Algorithm**: ZSTD (Zstandard) — `block_log_compression.cpp`
-- **Default level**: 15 (`chain_plugin.cpp:212`)
+- **Level**: the zstd library's default (`ZSTD_CLEVEL_DEFAULT`): `full_block_type::compress_block()` passes no level (`full_block.cpp:237-241`, `block_log_compression.cpp:25`, `:32`). The option `block-log-compression-level` (default 15, `chain_plugin.cpp:1883`) is stored in `block_log_impl::zstd_level` (`block_log.cpp:121`, `:670`) and never read; the offline tool `compress_block_log` applies its own `--zstd-level`, default 15 (`programs/util/compress_block_log.cpp:135-139`, `:439`)
 - **Custom dictionaries**: Pre-trained per million-block range, stored in `block_compression_dictionaries.cpp`
 - **Optimization**: Magicless format, no content size flag, no checksum (all save space)
 - **Performance**: a code comment gives compression and decompression times of about 3.5 ms and 65 microseconds at level 15, from tests around block 63M, without saying per what (`block_log.cpp:118-120`)

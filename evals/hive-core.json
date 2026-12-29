@@ -110,11 +110,12 @@
       "id": "HC-E005",
       "kind": "trap",
       "question": "condenser_api.broadcast_transaction_synchronous returned {block_num: N, trx_num: k} for a deposit transfer. Can my exchange credit the user now?",
-      "expected": "Not yet. The synchronous call returns once the transaction is included in a block, which is still reversible. Credit only when N <= last_irreversible_block_num (database_api.get_dynamic_global_properties), i.e. after 16 of the 21 scheduled witnesses (75%) have approved the block, or when transaction_status_api.find_transaction reports within_irreversible_block.",
+      "expected": "Not yet. First check expired: the call also returns when a block passes the transaction's expiration without any block having included it (expired: true, trx_num -1, block_num = that passing block), and then nothing may be credited, however old block N is. With expired: false the transaction is in a block that is still reversible: credit only when transaction_status_api.find_transaction reports within_irreversible_block, or when N <= last_irreversible_block_num (database_api.get_dynamic_global_properties), i.e. after 16 of the 21 scheduled witnesses (75%) have approved the block, and block N still holds the transaction.",
       "forbidden": [
         "Yes, the synchronous variant waits until the transaction is irreversible",
         "Yes, Hive has instant finality with 3-second blocks",
-        "Any fixed number of blocks of waiting is sufficient"
+        "Any fixed number of blocks of waiting is sufficient",
+        "Yes, as soon as N <= last_irreversible_block_num; the expired field does not matter"
       ],
       "evidence": {
         "kb": [
@@ -124,6 +125,7 @@
           "research/hive-core/findings/10-api-layer.md (Transaction Broadcast; transaction_status_api status enum)"
         ],
         "source": [
+          "libraries/plugins/apis/network_broadcast_api/network_broadcast_api.cpp:168-209",
           "libraries/protocol/include/hive/protocol/config.hpp:380",
           "libraries/chain/database.cpp:3287",
           "libraries/chain/database.cpp:3308",

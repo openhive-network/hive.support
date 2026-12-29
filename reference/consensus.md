@@ -50,7 +50,7 @@ Each round consists of 21 witnesses. The schedule is recalculated every 21 block
 
 **Slot-to-witness mapping:** `current_shuffled_witnesses[current_aslot % num_scheduled_witnesses]` (21 on mainnet, `database.cpp:1141-1147`) where `current_aslot` is the absolute slot number since genesis (includes missed slots).
 
-**Voting:** Approval voting; each account votes for up to 30 witnesses, weighted by governance vote power (vesting shares).
+**Voting:** Approval voting; each account votes for up to 30 witnesses, weighted by governance vote power (vesting shares minus delayed votes, plus the votes proxied to the account).
 
 ---
 
@@ -105,7 +105,7 @@ A block becomes irreversible (Last Irreversible Block / LIB) when 75% of schedul
 | Required approvals (21 witnesses) | 16 of 21 |
 | Early phase rule (before block 864,000) | LIB = head - 21 |
 
-**Witness approval sources** (higher of the two counts; since 1.28.10 a witness's fast confirm takes the place of its produced block only when the approved block is a linked block of the fork DB, `sync_block_writer.cpp:788-794`):
+**Witness approval sources** (one vote per scheduled witness, for the higher-numbered of its last produced block and its last fast-confirmed block, `sync_block_writer.cpp:781-802`; since 1.28.10 a witness's fast confirm takes the place of its produced block only when the approved block is a linked block of the fork DB, `sync_block_writer.cpp:788-794`):
 - **Implicit:** Producing a block approves all ancestor blocks (since 1.28.10 not a block stored unchecked, `fork_database.cpp:428-430`)
 - **Explicit (HF26+ fast confirm):** `witness_block_approve_operation` approves a specific block ID
 
@@ -130,7 +130,7 @@ A block becomes irreversible (Last Irreversible Block / LIB) when 75% of schedul
 The block log is the append-only on-disk archive of irreversible blocks.
 
 **On-disk format:**
-- Each block is serialized (optionally ZSTD-compressed at level 15), followed by 8 bytes: 48-bit file offset + compression flags
+- Each block is serialized (optionally ZSTD-compressed), followed by 8 bytes, one 64-bit integer: bits 0-47 the file offset of the block's start, bits 48-55 the number of the zstd dictionary, bit 56 set when a dictionary was used, bit 63 set when the block is compressed, bits 57-62 unused (`detail/block_attributes.hpp:20-35`). The compressed data does not carry the dictionary number, so a reader must take it from here (`block_log_compression.cpp:40-42`)
 - Last 8 bytes of the file point to the head block, enabling backward traversal
 
 **Artifacts file** (`.artifacts`) provides O(1) random access by block number:
@@ -140,7 +140,7 @@ The block log is the append-only on-disk archive of irreversible blocks.
 | Parameter | Value |
 |-----------|-------|
 | Compression algorithm | ZSTD (magicless, no checksum) |
-| Default compression level | 15 |
+| Compression level | the zstd library's default; the option `block-log-compression-level` (default 15) is stored but not used (`full_block.cpp:237-241`, `block_log_compression.cpp:25`, `:32`; `block_log.cpp:121`, `:670`) |
 | Compression time (code comment) | ~3.5 ms at level 15, from tests around block 63M; the comment does not say per what |
 | Decompression time (code comment) | ~65 us, same comment |
 | Split file size | 1,000,000 blocks per part file (400 in `IS_TEST_NET` builds, `block_log.hpp:8-16`) |

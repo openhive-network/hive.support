@@ -13,7 +13,7 @@ inflation_rate = max(978 - floor(head_block_num / 250000), 95)   // basis points
 new_hive = virtual_supply * inflation_rate / (10000 * 10512000)  // per block
 ```
 
-HF28+: `virtual_supply` excludes treasury HBD to prevent feedback loop.
+HF28+: the `virtual_supply` of this formula is a local value without the treasury's HBD, to prevent a feedback loop: `(current_hbd_supply - treasury HBD balance) * median price + current_supply` (`database.cpp:1973-1983`). The `virtual_supply` field of the dynamic global properties still counts all HBD (`database.cpp:3143-3144`), so used here it overstates the inflation.
 
 **Distribution (post-HF21):**
 
@@ -140,7 +140,7 @@ If at settlement the required HIVE exceeds the collateral (the market median HIV
 ### Print Rate (Soft Throttle)
 
 ```
-hbd_percent = hbd_as_hive / virtual_supply
+hbd_percent = hbd_as_hive / virtual_supply   // since HF24 both without treasury HBD: a local value, not the dgpo field (database.cpp:3121-3128)
 HF26+: start == stop == 20%  --> binary switch (100% or 0% HBD printing)
 ```
 
