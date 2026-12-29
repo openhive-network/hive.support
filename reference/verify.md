@@ -5,7 +5,7 @@ does happen. When a question can be settled by running something, run it and rep
 observed result; cite the KB for the mechanism. When no tool applies, say the claim is
 source-derived and cite the section and `file:line`.
 
-Anchors: hived `1.28.11` (`523aafd5cd`), wax `2.0.2`, HAF `1.28.11`, hivemind `1.28.11`. Method names below are
+Anchors: hived `1.28.11` (`523aafd5cd`), wax `2.1.0`, HAF `1.28.11`, hivemind `1.28.11`. Method names below are
 the ones listed in `api.md`; source citations are into the pinned hived tree.
 
 | Claim type | Authoritative check | KB background |
@@ -33,11 +33,13 @@ Climb until the answer is observed, not inferred.
    UTF-8, JSON validity) and nothing stateful. An `OnlineTransaction` inherits this offline
    `validate()`. Its API-backed checks are a separate call, `performOnChainVerification()`
    (Python: `perform_on_chain_verification()`), which `chain.broadcast(tx)` runs first: the
-   private-key leak check and, in TypeScript, the existence of the accounts an
-   `account_update2` names. It verifies no signatures (`wax/api.md` > Broadcast).
+   private-key leak check and, in TypeScript and Rust, the existence of the accounts an
+   `account_update2` names. The leak check looks up accounts too, so the call can fail because one
+   does not exist. It verifies no signatures (`wax/api.md` > Broadcast).
 2. **Authority.** `database_api.verify_authority(trx, pack)` for a signed transaction, with
    `pack: "hf26"` when the HF26 form was signed (wax's `tx.sigDigest`: the beekeeper and external
-   signers and Python; the keychain and peakvault signers hand the extension legacy JSON); with the default, `legacy`
+   signers, Python and Rust; the metamask signer hands its snap HF26 JSON, the keychain and
+   peakvault signers hand the extension legacy JSON); with the default, `legacy`
    (`database_api_args.hpp:546-550`), a correct HF26 signature on a transaction that holds an
    asset fails as a missing authority (section 3);
    `verify_account_authority(account, signers, level)` answers "would these keys satisfy
@@ -69,7 +71,9 @@ Climb until the answer is observed, not inferred.
 5. **Reading a rejection.** Every `HIVE_CHAIN_*_ASSERT` / `HIVE_PROTOCOL_*_ASSERT` throws an
    `fc::assert_exception` whose message is the quoted text in the source; grep the pinned
    tree for that text to land on the exact check, then use findings 03/04/11 for the
-   semantics. Example: "Account does not have enough mana to downvote" is the strict downvote
+   semantics. wax 2.1.0 fills the values into the message: for the grep take the text with the
+   placeholders, in TypeScript `error.raw.stack[0].format` (research wax Part 01, section
+   WasmManager: lifecycle and error translation). Example: "Account does not have enough mana to downvote" is the strict downvote
    gate at `libraries/chain/hive_evaluator_social.cpp:694-696`. Hivemind's API returns errors
    shaped like hived's `assert_exception` too (`hivemind/serving.md` > Error contract), so
    first establish which service answered.
@@ -87,11 +91,11 @@ describes how wax resolves them.
 `database_api.get_transaction_hex(trx)` returns hived's legacy binary serialization, signatures
 included, and has no parameter for the HF26 one (`database_api_crypto.cpp:55-58`,
 `protocol/misc_utilities.hpp:32`). Compare it with the client's legacy binary form (in wax
-TypeScript `tx.legacy_binaryViewMetadata.binary`, besides the four forms below), not with
+TypeScript `tx.legacy_binaryViewMetadata.binary`), not with
 `tx.toBinaryForm()`, which is HF26: the two differ in every asset (8-byte legacy symbol, 4-byte
 NAI number; `asset_symbol.hpp:157-187`). Check the HF26 form through a signature over it:
 `verify_authority` with `pack: "hf26"` (section 1, step 2) passes only if hived packs the same
-bytes. wax has four serialization forms (HF26 JSON, HF26 binary, API-shape JSON, legacy JSON;
+bytes. wax has four serialization forms (HF26 and legacy, each as JSON and binary;
 `wax/transactions.md` > Serialization forms). The legacy binary form writes HIVE / HBD as
 `STEEM` / `SBD` (`README.md` > Important Non-Obvious Facts); legacy JSON prints `HIVE` / `HBD`
 (`libraries/protocol/asset.cpp:511-525`). Public keys have the `STM` prefix in every JSON form and

@@ -96,7 +96,7 @@ the mechanism), check the rules, verify with the recipe. Paths starting with `re
   `research/hive-core/findings/04-chain-evaluators.md` (section 5, the evaluator) ->
   `research/hive-core/findings/11-validate-evaluate-gaps.md`
 - If the error came from a social API call: `hivemind/serving.md` (Error contract)
-- If the client raised it: `wax/README.md` (typed Wax* exceptions)
+- If the client raised it: `wax/api.md` (Calling the API: the typed `Wax*` error classes)
 - Rules: HC-001, HC-002, HC-003, HC-010 (`rules/hive-core.md`); WAX-006, WAX-007 (`rules/wax.md`); HM-007 (`rules/hivemind.md`)
 
 ## T10: Read chain state through the API and pick the right endpoint
@@ -124,7 +124,8 @@ the mechanism), check the rules, verify with the recipe. Paths starting with `re
 - Read: `operations.md` (claim_account_operation; create_claimed_account_operation;
   account_create_operation) -> `constants.md` (Account Creation) -> `rc.md` (Special Cases:
   New Account RC Adjustment; Cost Calculation for resource_new_accounts) ->
-  `wax/operations.md` (complex_operations/)
+  `wax/operations.md` (Building & pushing: wax has no builder for account creation, push the
+  raw operation)
 - Deeper: `research/hive-core/findings/04-chain-evaluators.md` (5.2 Account Evaluators),
   `research/hive-core/findings/17-witness-subsidy.md`
 - Rules: HC-001, HC-004 (`rules/hive-core.md`)

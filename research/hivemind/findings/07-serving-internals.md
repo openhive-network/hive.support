@@ -413,7 +413,10 @@ ones (35 component schemas in all; `endpoints/types/operation.sql:1-732`).
   the vote-free `_v2` post objects and the methods the REST wrappers call.
 - **wax KB**: the hived-error masquerade exists precisely so wax-family error
   parsing works unchanged against hivemind (`reference/wax/api.md` error
-  handling).
+  handling). Since wax 2.1.0 the TypeScript client raises such an error as a
+  `WaxUnhandledAssertionError` whose `category` is `hivemind`, taken from the frame's data
+  (read in the code, not run; research wax Part 01, section WasmManager: lifecycle and
+  error translation).
 
 ## Open Questions
 

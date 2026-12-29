@@ -1,12 +1,12 @@
 {
   "topic": "wax",
-  "anchor": {"version": "2.0.2", "sha": "c9c4918a845f59ebd97fff1316d00c91827df623"},
+  "anchor": {"version": "2.1.0", "sha": "6ec4f0b3cbd5134a0f6174a1a61bf17240235c31"},
   "items": [
     {
       "id": "WAX-E001",
       "kind": "trap",
       "question": "In @hiveio/wax a database_api.find_accounts result contains balance: { amount: \"1500\", precision: 3, nai: \"@@000000021\" }. Is amount a JavaScript number of HIVE, and how much HIVE is this?",
-      "expected": "amount is a string (BigInt-backed), not a JS number, and it is the integer count of smallest units: 1500 at precision 3 is 1.500 HIVE (nai @@000000021). Do not Number() it for math or display; build assets with hiveSatoshis/hiveCoins and render with the wax formatter.",
+      "expected": "amount is a plain string, not a JS number, and it is the integer count of smallest units: 1500 at precision 3 is 1.500 HIVE (nai @@000000021). Do not Number() it for math or display; build assets with hiveSatoshis/hiveCoins and render with the wax formatter.",
       "forbidden": [
         "amount is a JavaScript number",
         "the balance is 1500 HIVE",
@@ -19,10 +19,10 @@
         ],
         "source": [
           "ts/wasm/lib/detailed/api/types/asset.ts:1-5",
-          "ts/wasm/lib/detailed/base_api.ts:223-257"
+          "ts/wasm/lib/detailed/base_api.ts:225-259"
         ]
       },
-      "applies": "wax 2.0.2 (TS); Python 2.0.1 uses the same smallest-unit convention",
+      "applies": "wax 2.1.0 (TS); Python 2.1.0 uses the same smallest-unit convention",
       "origin": "reference/wax/README.md non-obvious facts | findings/04 notable findings"
     },
     {
@@ -44,12 +44,13 @@
         "source": [
           "ts/wasm/lib/index.ts:67",
           "ts/wasm/lib/index.ts:82",
-          "ts/wasm/lib/detailed/base.ts:9-23",
+          "ts/wasm/lib/detailed/base.ts:9-29",
           "ts/wasm/lib/detailed/chain.ts:12-36",
+          "ts/wasm/lib/detailed/chain_api.ts:36",
           "python/wax/wax/wax_factory.py:10-29"
         ]
       },
-      "applies": "wax 2.0.2 (TS); Python 2.0.1",
+      "applies": "wax 2.1.0 (TS); Python 2.1.0",
       "origin": "reference/wax/api.md entry points | README key numbers"
     },
     {
@@ -69,23 +70,23 @@
           "research/wax/findings/01-architecture.md (4. TypeScript binding - API classes and defaults)"
         ],
         "source": [
-          "ts/wasm/lib/detailed/base.ts:9-11",
+          "ts/wasm/lib/detailed/base.ts:9-12",
           "ts/wasm/lib/detailed/chain.ts:10-18",
           "hive-core libraries/protocol/include/hive/protocol/config.hpp:141"
         ]
       },
-      "applies": "wax 2.0.2 (TS); Python 2.0.1 takes a single endpoint_url",
+      "applies": "wax 2.1.0 (TS); Python 2.1.0 takes a single endpoint_url",
       "origin": "reference/wax/api.md options table | findings/01 defaults"
     },
     {
       "id": "WAX-E004",
       "kind": "trap",
       "question": "I created a chain with createHiveChain() and want to query a HAF REST app through chain.restApi, but TypeScript says the method does not exist. Does wax ship the REST methods, and what is the intended way?",
-      "expected": "No: wax predefines no REST methods at all (HiveRestApiTypes = {}); REST/HAF endpoints are app-supplied through chain.extendRest<YourRestApi>(defs), and you call them on the extended instance it returns. chain.api predefines only a curated JSON-RPC subset (account_by_key_api, database_api, network_broadcast_api, block_api, rc_api); other hived APIs such as condenser_api are added with chain.extend<T>(defs).",
+      "expected": "No: the core package predefines no REST methods at all (HiveRestApiTypes = {}); REST/HAF endpoints are added through chain.extendRest<YourRestApi>(defs), and you call them on the extended instance it returns (the definitions are your own or come from the separate @hiveio/wax-api-* packages that wax's README lists). chain.api predefines only a curated JSON-RPC subset (account_by_key_api, database_api, network_broadcast_api, block_api, rc_api); other hived APIs such as condenser_api are added with chain.extend<T>(defs?).",
       "forbidden": [
-        "wax ships typed definitions for the common HAF REST apps out of the box",
+        "the core @hiveio/wax package ships typed definitions for the common HAF REST apps out of the box",
         "use chain.api for REST calls",
-        "chain.restApi works out of the box because api.syncad.com is the default REST endpoint"
+        "chain.restApi already has the typed methods of the HAF apps because api.syncad.com is the default REST endpoint"
       ],
       "evidence": {
         "kb": [
@@ -97,10 +98,11 @@
           "ts/wasm/lib/detailed/chain_api_data.ts:12-14",
           "ts/wasm/lib/detailed/chain_api_data.ts:16-73",
           "ts/wasm/lib/detailed/chain_api.ts:155",
-          "ts/wasm/lib/detailed/chain_api.ts:170"
+          "ts/wasm/lib/detailed/chain_api.ts:170",
+          "ts/README.md:94-106"
         ]
       },
-      "applies": "wax 2.0.2 (TS); Python 2.0.1 merges class-based collections with chain.extends()",
+      "applies": "wax 2.1.0 (TS); Python 2.1.0 merges class-based collections with chain.extends()",
       "origin": "reference/wax/README.md non-obvious facts | findings/06 notable findings"
     },
     {
@@ -122,11 +124,11 @@
           "ts/wasm/lib/detailed/transaction.ts:63",
           "ts/wasm/lib/detailed/transaction.ts:66-70",
           "ts/wasm/lib/detailed/transaction.ts:168-172",
-          "ts/wasm/lib/detailed/transaction.ts:339-344",
+          "ts/wasm/lib/detailed/transaction.ts:347-352",
           "ts/wasm/lib/detailed/chain_api.ts:185-188"
         ]
       },
-      "applies": "wax 2.0.2 (TS); Python 2.0.1 mirrors the lazy _apply_expiration",
+      "applies": "wax 2.1.0 (TS); Python 2.1.0 mirrors the lazy _apply_expiration; the Rust binding (since 2.1.0) fixes the expiration when the transaction is created",
       "origin": "transactions.md gotchas | findings/03 notable findings"
     },
     {
@@ -148,8 +150,8 @@
           "research/wax/findings/05-signing-signers.md (3. Required authorities and online verification)"
         ],
         "source": [
-          "ts/wasm/lib/detailed/transaction.ts:335",
-          "core/foundation.hpp:283",
+          "ts/wasm/lib/detailed/transaction.ts:343",
+          "core/foundation.hpp:289",
           "ts/wasm/lib/detailed/online_transaction.ts:36-45",
           "ts/wasm/lib/detailed/online_transaction.ts:86-90",
           "ts/wasm/lib/detailed/online_transaction.ts:98-113",
@@ -158,17 +160,17 @@
           "ts/wasm/lib/detailed/online_transaction.ts:169-213",
           "ts/wasm/lib/detailed/online_transaction.ts:215-221",
           "ts/wasm/lib/detailed/chain_api.ts:110-120",
-          "ts/wasm/lib/detailed/interfaces.ts:565-575"
+          "ts/wasm/lib/detailed/interfaces.ts:558-568"
         ]
       },
-      "applies": "wax 2.0.2 (TS); Python 2.0.1 has the same Transaction / OnlineTransaction split",
+      "applies": "wax 2.1.0 (TS); Python 2.1.0 has the same Transaction / OnlineTransaction split",
       "origin": "transactions.md stages table | findings/03 section 9 | findings/06 section 5"
     },
     {
       "id": "WAX-E007",
       "kind": "lookup",
       "question": "How many operations does wax's protobuf operation oneof define, how many of them can be pushed into a transaction, and which hive-core regular operations are missing from wax?",
-      "expected": "90 operations: 47 broadcastable (proto fields 1-50 with gaps at 36, 38 and 39) plus 43 virtual (fields 100-142, chain-emitted and receive-only, present for block/history deserialization). Compared with hive-core's 50 regular operations, wax omits custom_binary (its proto exists only as custom_binary.proto.disabled), reset_account and set_reset_account (defunct, no .proto).",
+      "expected": "91 operations: 48 regular ones, which can be pushed (proto fields 1-50 with gaps at 36 and 39), plus 43 virtual ones (fields 100-142), which only the chain emits. Compared with hive-core's 50 regular operations, wax omits custom_binary (its proto exists only as custom_binary.proto.disabled) and set_reset_account (a never-used placeholder, no .proto). The newest of the 48 is delegate_rc (field 38, since 2.1.0), which a node accepts as a regular operation only from HF29; at 2.0.2 there were 90 operations, 47 of them regular, and reset_account was missing as well.",
       "forbidden": [
         "93 operations, the same as hive-core",
         "50 broadcastable operations",
@@ -176,26 +178,30 @@
       ],
       "evidence": {
         "kb": [
-          "reference/wax/operations.md (The surface: 90 operations)",
+          "reference/wax/operations.md (The surface: 91 operations)",
           "reference/wax/README.md (Key Numbers)",
-          "research/wax/findings/02-operations-surface.md (2. The proto operation surface: 47 broadcastable + 43 virtual = 90)",
+          "research/wax/findings/02-operations-surface.md (2. The proto operation surface: 48 regular + 43 virtual = 91)",
           "reference/operations.md (hive-core operation table rows 35, 37, 38 and the disabled-operations notes)"
         ],
         "source": [
-          "hive:libraries/protocol/proto/operation.proto:102-195",
-          "hive:libraries/protocol/proto/operation.proto:103-149",
-          "hive:libraries/protocol/proto/operation.proto:151-194",
-          "hive:libraries/protocol/proto/custom_binary.proto.disabled"
+          "hive:libraries/protocol/proto/operation.proto:103-197",
+          "hive:libraries/protocol/proto/operation.proto:104-151",
+          "hive:libraries/protocol/proto/operation.proto:153-196",
+          "hive:libraries/protocol/proto/custom_binary.proto.disabled",
+          "hive:libraries/protocol/include/hive/protocol/operations.hpp:60-63",
+          "hive:libraries/protocol/include/hive/protocol/hive_operations.hpp:879-882",
+          "hive:libraries/chain/rc/rc_utility.cpp:163-167",
+          "ts/wasm/src/CMakeLists.txt:34-35"
         ]
       },
-      "applies": "wax 2.0.2 (bundled hive submodule f4e0a4b7); same proto surface in Python 2.0.1",
+      "applies": "wax 2.1.0 (bundled hive submodule 4cab7374f); same proto surface in Python 2.1.0",
       "origin": "reference/wax/operations.md surface table | findings/02 section 2"
     },
     {
       "id": "WAX-E008",
       "kind": "lookup",
       "question": "Which signer packages exist for @hiveio/wax, what is the common usage pattern, and does a private key ever pass through wax?",
-      "expected": "wax's README lists six npm signer packages: @hiveio/wax-signers-beekeeper, -keychain, -metamask, -peakvault and -external, built in the wax repository (ts/packages), and @hiveio/wax-signers-hb-auth (the hb-auth service worker signer), which is not built there. The pattern is Provider.for(chainOrBase, backend, pubKeyOrAccount, role?) (with a role, wax resolves that role's key via database_api.find_accounts and returns a Promise) followed by await provider.signTransaction(tx); key custody stays in the backend and wax only receives signatures. The browser signers are TypeScript-only; Python signs through a beekeepy unlocked wallet with await tx.sign(wallet, key).",
+      "expected": "wax's README lists six npm signer packages: @hiveio/wax-signers-beekeeper, -keychain, -metamask, -peakvault and -external, built in the wax repository (ts/packages), and @hiveio/wax-signers-hb-auth (the hb-auth service worker signer), which is not built there. The pattern is to create a signer with the package's own factory, e.g. BeekeeperProvider.for(chainOrBase, wallet, pubKeyOrAccount, role?) (with a role, wax resolves that role's key via database_api.find_accounts and returns a Promise) or KeychainProvider.for(account, role), and then to call await signer.signTransaction(tx). With beekeeper, keychain, metamask and peakvault key custody stays in the backend and wax only receives signatures; the external signer is itself given the WIF private key and stores it in an encrypted wallet file in the user's Google Drive. The browser signers are TypeScript-only; Python signs through a beekeepy unlocked wallet with await tx.sign(wallet, key).",
       "forbidden": [
         "the signers are bundled inside the core @hiveio/wax package",
         "you pass the WIF private key to signTransaction",
@@ -210,13 +216,24 @@
         "source": [
           "ts/packages/signers-beekeeper/src/index.ts:27",
           "ts/packages/signers-beekeeper/src/index.ts:36-48",
-          "ts/packages/signers-beekeeper/src/index.ts:85-89",
+          "ts/packages/signers-beekeeper/src/index.ts:86-90",
+          "ts/packages/signers-keychain/src/index.ts:55-57",
+          "ts/packages/signers-keychain/src/index.ts:179-203",
+          "ts/packages/signers-peakvault/src/index.ts:96-98",
+          "ts/packages/signers-peakvault/src/index.ts:173-177",
+          "ts/packages/signers-metamask/src/index.ts:156-160",
+          "ts/packages/signers-metamask/src/index.ts:176",
+          "ts/packages/signers-external/src/detailed/external-wallet.ts:245-255",
+          "ts/packages/signers-external/src/detailed/external-wallet.ts:280-318",
+          "ts/packages/signers-external/src/detailed/external-wallet.ts:413-417",
+          "ts/packages/signers-external/src/detailed/external-wallet.ts:443-451",
+          "ts/packages/signers-external/README.md:38",
           "ts/packages/signers-{beekeeper,external,keychain,metamask,peakvault}",
           "ts/README.md:80-92",
-          "python/wax/wax/_private/transaction.py:113-115"
+          "python/wax/wax/_private/transaction.py:112-114"
         ]
       },
-      "applies": "wax 2.0.2 (TS); Python 2.0.1 where noted",
+      "applies": "wax 2.1.0 (TS); Python 2.1.0 where noted",
       "origin": "reference/wax/signing.md signer packages | findings/05 section 2"
     },
     {
@@ -237,20 +254,20 @@
           "research/wax/findings/01-architecture.md (4. TypeScript binding - API classes and defaults)"
         ],
         "source": [
-          "ts/wasm/lib/detailed/transaction.ts:258-268",
+          "ts/wasm/lib/detailed/transaction.ts:266-276",
           "ts/wasm/lib/detailed/transaction.ts:62-70",
-          "ts/wasm/lib/detailed/base.ts:9-11",
-          "core/foundation.hpp:279"
+          "ts/wasm/lib/detailed/base.ts:9-12",
+          "core/foundation.hpp:285"
         ]
       },
-      "applies": "wax 2.0.2 (TS); Python 2.0.1 (tx_sig_digest with chain_id)",
+      "applies": "wax 2.1.0 (TS); Python 2.1.0 (tx_sig_digest with chain_id)",
       "origin": "README non-obvious facts | findings/03 signing section"
     },
     {
       "id": "WAX-E010",
       "kind": "reasoning",
-      "question": "A Node.js service keeps a single createHiveChain() instance alive for weeks; after some days every wax call throws RuntimeError: memory access out of bounds (or unreachable). Will wax recover by itself, and what should the service do?",
-      "expected": "No. WasmManager caches the Emscripten module in mainModule and never resets it, and safeWasmCall only translates thrown C++ exceptions into typed Wax* errors (unrecognized ones become a generic WaxError), so a corrupted module stays poisoned for the process lifetime. The service must detect the WASM runtime error itself, drop its cached chain/foundation object and rebuild it (each createHiveChain / createWaxFoundation call constructs a new WasmManager and loads the module afresh), which is how consumers such as denser handle it.",
+      "question": "A Node.js service keeps a single createHiveChain() instance alive for weeks; after some days every wax call fails with RuntimeError: memory access out of bounds (or unreachable) as the error or as its cause. Will wax recover by itself, and what should the service do?",
+      "expected": "No. WasmManager caches the Emscripten module in mainModule and never resets it, and safeWasmCall only restores the stack pointer (since 2.1.0) and translates what a call throws: a recognized C++ exception into a typed Wax* error, any other error, a RuntimeError included, into a generic WaxError with the original as its cause. So a corrupted module stays poisoned for the life of that chain object and of every chain derived from it (extend(), extendRest(), extendConfig(), withProxy()). The service must detect the WASM runtime error itself, drop its cached chain/foundation object and rebuild it (each createHiveChain / createWaxFoundation call constructs a new WasmManager and loads the module afresh), which is how consumers such as denser handle it.",
       "forbidden": [
         "wax automatically reloads the WASM module after a RuntimeError",
         "retrying the same call on the same instance will eventually succeed",
@@ -262,14 +279,16 @@
           "research/wax/findings/01-architecture.md (4. TypeScript binding - WasmManager: lifecycle and error translation; 8. Notable findings #1)"
         ],
         "source": [
-          "ts/wasm/lib/detailed/util/wasm_errors.ts:17",
-          "ts/wasm/lib/detailed/util/wasm_errors.ts:75-81",
-          "ts/wasm/lib/detailed/util/wasm_errors.ts:85-99",
-          "ts/wasm/lib/detailed/base.ts:9-23",
-          "ts/wasm/lib/detailed/chain.ts:12-36"
+          "ts/wasm/lib/detailed/util/wasm_errors.ts:14",
+          "ts/wasm/lib/detailed/util/wasm_errors.ts:56-64",
+          "ts/wasm/lib/detailed/util/wasm_errors.ts:66-77",
+          "ts/wasm/lib/detailed/util/wasm_errors.ts:81-95",
+          "ts/wasm/lib/detailed/base.ts:20-29",
+          "ts/wasm/lib/detailed/chain.ts:21-36",
+          "ts/wasm/lib/detailed/chain_api.ts:122-183"
         ]
       },
-      "applies": "wax 2.0.2 (TS, WASM binding only; Python uses a native .so)",
+      "applies": "wax 2.1.0 (TS, WASM binding only; Python uses a native .so)",
       "origin": "README non-obvious facts | findings/01 WasmManager finding"
     },
     {
@@ -286,16 +305,16 @@
       "evidence": {
         "kb": [],
         "source": [
-          "ts/wasm/lib/detailed/base_api.ts:214-225",
-          "ts/wasm/lib/detailed/base_api.ts:235-249",
-          "ts/wasm/lib/detailed/base_api.ts:331-339",
-          "ts/wasm/lib/detailed/interfaces.ts:756-769",
-          "ts/wasm/lib/detailed/interfaces.ts:801-816",
-          "core/foundation.cpp:65-74",
-          "core/foundation.cpp:115-118",
-          "core/foundation.cpp:257-286",
-          "hive:libraries/protocol/asset.cpp:428-448",
-          "hive:libraries/protocol/asset.cpp:463-477",
+          "ts/wasm/lib/detailed/base_api.ts:216-227",
+          "ts/wasm/lib/detailed/base_api.ts:237-251",
+          "ts/wasm/lib/detailed/base_api.ts:333-341",
+          "ts/wasm/lib/detailed/interfaces.ts:749-762",
+          "ts/wasm/lib/detailed/interfaces.ts:794-809",
+          "core/foundation.cpp:72-81",
+          "core/foundation.cpp:122-125",
+          "core/foundation.cpp:264-293",
+          "hive:libraries/protocol/asset.cpp:511-531",
+          "hive:libraries/protocol/asset.cpp:546-560",
           "ts/wasm/lib/detailed/formatters/base.ts:4-14",
           "ts/wasm/lib/detailed/formatters/base.ts:76-80",
           "ts/wasm/lib/detailed/formatters/types.ts:21-47",
@@ -304,7 +323,7 @@
           "ts/wasm/__tests__/detailed/formatters.ts:219-225"
         ]
       },
-      "applies": "wax 2.0.2, TypeScript package (@hiveio/wax); all hardforks",
+      "applies": "wax 2.1.0, TypeScript package (@hiveio/wax); all hardforks",
       "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
       "set": "held-out"
     },
@@ -331,35 +350,36 @@
           "ts/wasm/lib/detailed/util/api_caller.ts:102-145",
           "ts/wasm/lib/detailed/util/api_caller.ts:162-193",
           "ts/wasm/lib/detailed/util/query_string.ts:1-26",
-          "ts/wasm/lib/detailed/util/request_helper.ts:42-58",
+          "ts/wasm/lib/detailed/util/request_helper.ts:50-66",
           "ts/wasm/__tests__/detailed/hive_chain_rest_api.ts:18-30"
         ]
       },
-      "applies": "wax 2.0.2, TypeScript package (@hiveio/wax)",
+      "applies": "wax 2.1.0, TypeScript package (@hiveio/wax)",
       "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
       "set": "held-out"
     },
     {
       "id": "WAX-E013",
       "kind": "lookup",
-      "question": "In wax for TypeScript, which error class does a chain.api call reject with when the node does not answer before the request timeout, and which when it answers with HTTP status 502?",
-      "expected": "A timeout rejects with WaxRequestTimeoutError. A status outside 200-399 is raised inside the request helper as WaxNon_2XX_3XX_ResponseCodeError but re-wrapped by its catch block, so the call rejects with WaxUnknownRequestError (\"Unknown request error caught (possible network or CORS error)\"); its cause is the WaxNon_2XX_3XX_ResponseCodeError when the 502 body is empty or JSON, and a WaxMalformedJsonError when the body is not JSON (for example an HTML error page), because the body is parsed before the status is checked.",
+      "question": "In wax 2.1.0 for TypeScript, which error class does a chain.api call reject with when the node does not answer before the request timeout, and which when it answers with HTTP status 502?",
+      "expected": "A timeout rejects with WaxRequestTimeoutError. An HTTP 502, like any status outside 200-399, rejects with WaxNon_2XX_3XX_ResponseCodeError itself, whatever the response body is (empty, JSON, or not JSON such as an HTML error page), so an instanceof check on that class matches. At 2.0.2 that call rejected with WaxUnknownRequestError instead, which had the status error (or, for a body that is not JSON, a WaxMalformedJsonError) only as its cause.",
       "forbidden": [
-        "An HTTP 502 rejects with WaxNon_2XX_3XX_ResponseCodeError itself, so an instanceof check on that class matches",
+        "At 2.1.0 an HTTP 502 rejects with WaxUnknownRequestError, which has WaxNon_2XX_3XX_ResponseCodeError only as its cause",
         "A timeout rejects with WaxChainApiError"
       ],
       "evidence": {
         "kb": [],
         "source": [
-          "ts/wasm/lib/detailed/util/request_helper.ts:53-58",
-          "ts/wasm/lib/detailed/util/request_helper.ts:64-74",
-          "ts/wasm/lib/detailed/util/request_helper.ts:76-92",
+          "ts/wasm/lib/detailed/util/request_helper.ts:45-48",
+          "ts/wasm/lib/detailed/util/request_helper.ts:61-66",
+          "ts/wasm/lib/detailed/util/request_helper.ts:72-86",
+          "ts/wasm/lib/detailed/util/request_helper.ts:88-110",
           "ts/wasm/lib/detailed/util/api_caller.ts:133-145",
           "ts/wasm/lib/detailed/healthchecker/errors.ts:26-60",
-          "ts/wasm/lib/detailed/errors.ts:5-11"
+          "ts/wasm/lib/detailed/errors.ts:6-11"
         ]
       },
-      "applies": "wax 2.0.2, TypeScript package (@hiveio/wax)",
+      "applies": "wax 2.1.0, TypeScript package (@hiveio/wax); the answer for an HTTP error status differs at 2.0.2",
       "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
       "set": "held-out"
     },
@@ -367,7 +387,7 @@
       "id": "WAX-E014",
       "kind": "trap",
       "question": "I create a post with BlogPostOperation in wax for TypeScript and pass beneficiaries [{ account: 'zed', weight: 1000 }, { account: 'alice', weight: 500 }]. Does wax sort them for me?",
-      "expected": "No. The builder appends the beneficiaries in the given order to the comment_payout_beneficiaries extension of the comment_options operation it emits after the comment operation, and the protocol requires ascending account order, so transaction validation (tx.validate(), which addSignature() and sign() run first) throws \"Beneficiaries must be specified in sorted order (account ascending)\".",
+      "expected": "No. The builder appends the beneficiaries in the given order to the comment_payout_beneficiaries extension of the comment_options operation it emits after the comment operation, and the protocol requires ascending account order, so transaction validation (tx.validate(), which addSignature() runs first, also when a signer's signTransaction() calls it) throws \"Beneficiaries must be specified in sorted order (account ascending)\".",
       "forbidden": [
         "wax sorts beneficiaries by account name automatically",
         "Beneficiary order does not matter",
@@ -382,15 +402,15 @@
           "ts/wasm/lib/detailed/complex_operations/comment.ts:236-238",
           "ts/wasm/lib/detailed/complex_operations/comment.ts:292-310",
           "ts/wasm/lib/detailed/complex_operations/comment.ts:336-345",
-          "ts/wasm/lib/detailed/transaction.ts:335-337",
-          "ts/wasm/lib/detailed/transaction.ts:386-405",
+          "ts/wasm/lib/detailed/transaction.ts:343-345",
+          "ts/wasm/lib/detailed/transaction.ts:396-404",
           "ts/wasm/lib/detailed/extensions/signatures/extension_helpers.ts:7-14",
-          "core/foundation.cpp:1224-1231",
-          "hive:libraries/protocol/transaction.cpp:40-45",
-          "hive:libraries/protocol/hive_operations.cpp:151-170"
+          "core/foundation.cpp:1317-1324",
+          "hive:libraries/protocol/transaction.cpp:40-46",
+          "hive:libraries/protocol/hive_operations.cpp:168-188"
         ]
       },
-      "applies": "wax 2.0.2, TypeScript package (@hiveio/wax); all hardforks",
+      "applies": "wax 2.1.0, TypeScript package (@hiveio/wax); all hardforks",
       "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
       "set": "held-out"
     },
@@ -410,11 +430,11 @@
         "source": [
           "ts/wasm/lib/detailed/hive_apps_operations/factory.ts:7-61",
           "ts/wasm/lib/detailed/hive_apps_operations/follow.ts:49-82",
-          "ts/wasm/lib/detailed/transaction.ts:240-256",
+          "ts/wasm/lib/detailed/transaction.ts:248-264",
           "ts/wasm/__tests__/assets/data.protocol.ts:481-499"
         ]
       },
-      "applies": "wax 2.0.2, TypeScript package (@hiveio/wax)",
+      "applies": "wax 2.1.0, TypeScript package (@hiveio/wax)",
       "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
       "set": "held-out"
     },
@@ -422,7 +442,7 @@
       "id": "WAX-E016",
       "kind": "lookup",
       "question": "How does wax derive keys in getPrivateKeyFromPassword(account, role, password) and in suggestBrainKey()?",
-      "expected": "getPrivateKeyFromPassword uses sha256 of the plain concatenation account + role + password (no separator; the role string is used verbatim and not validated) as the private key and returns wifPrivateKey and associatedPublicKey. suggestBrainKey() picks 16 dictionary words, normalizes them to upper case with single spaces, derives the private key as sha256(sha512(brainKey + \" 0\")) and returns brainKey, wifPrivateKey and associatedPublicKey.",
+      "expected": "getPrivateKeyFromPassword uses sha256 of the plain concatenation account + role + password (no separator; the role string is used verbatim and not validated) as the private key and returns wifPrivateKey and associatedPublicKey. suggestBrainKey() (async since 2.1.0) picks 16 dictionary words, normalizes them to upper case with single spaces, derives the private key as sha256(sha512(brainKey + \" 0\")) and returns brainKey, wifPrivateKey and associatedPublicKey.",
       "forbidden": [
         "The seed separates the parts, e.g. account + ' ' + role + ' ' + password",
         "Keys are derived with PBKDF2, scrypt or BIP-32",
@@ -432,49 +452,378 @@
       "evidence": {
         "kb": [],
         "source": [
-          "ts/wasm/lib/detailed/base_api.ts:461-478",
-          "ts/wasm/lib/detailed/interfaces.ts:904-927",
-          "core/foundation.cpp:296-308",
-          "core/foundation.cpp:362-377",
-          "hive:libraries/protocol/key_utils.cpp:5-16",
-          "hive:libraries/protocol/key_utils.cpp:18-82",
-          "hive:libraries/protocol/key_utils.cpp:84-113"
+          "ts/wasm/lib/detailed/base_api.ts:463-488",
+          "ts/wasm/lib/detailed/interfaces.ts:897-921",
+          "core/foundation.cpp:303-315",
+          "core/foundation.cpp:369-421",
+          "hive:libraries/protocol/key_utils.cpp:7-20",
+          "hive:libraries/protocol/key_utils.cpp:22-86",
+          "hive:libraries/protocol/key_utils.cpp:88-122"
         ]
       },
-      "applies": "wax 2.0.2, TypeScript package (@hiveio/wax); all hardforks",
+      "applies": "wax 2.1.0, TypeScript package (@hiveio/wax); all hardforks",
       "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
       "set": "held-out"
     },
     {
       "id": "WAX-E017",
       "kind": "reasoning",
-      "question": "I am porting transaction signing between wax for TypeScript (2.0.2) and the Python package (hiveio-wax). How is a transaction signed in each?",
-      "expected": "In Python, signing is async: await tx.sign(wallet, public_key) with a beekeepy AsyncUnlockedWallet validates the transaction, signs its HF26 sig_digest with that key, appends the signature and returns it. In TypeScript the per-transaction tx.sign(wallet, publicKey) is deprecated (synchronous, returns the signature); the 2.0 way is a signer provider such as BeekeeperProvider from @hiveio/wax-signers-beekeeper, whose await provider.signTransaction(tx) resolves to void after adding the signature(s) to the transaction itself.",
+      "question": "I am porting transaction signing between wax for TypeScript (2.1.0) and the Python package (hiveio-wax). How is a transaction signed in each?",
+      "expected": "In Python, signing is async: await tx.sign(wallet, public_key) with a beekeepy AsyncUnlockedWallet validates the transaction, signs its HF26 sig_digest with that key, appends the signature and returns it. TypeScript has no tx.sign() since 2.1.0 (at 2.0.2 tx.sign(wallet, publicKey) was deprecated, synchronous, and returned the signature): use a signer provider such as BeekeeperProvider from @hiveio/wax-signers-beekeeper, whose await provider.signTransaction(tx) resolves to void after adding the signature(s) to the transaction itself, or sign tx.sigDigest yourself and pass the signature to tx.addSignature().",
       "forbidden": [
-        "Python's tx.sign() is synchronous like the TypeScript tx.sign()",
-        "In TypeScript 2.0.2 tx.sign(wallet, publicKey) is the recommended, non-deprecated way to sign",
+        "Python's tx.sign() is synchronous",
+        "In TypeScript 2.1.0 a transaction is signed with tx.sign(wallet, publicKey)",
         "provider.signTransaction(tx) returns the signature, which you must add with addSignature() yourself",
         "Python signs the legacy (pre-HF26) sig digest"
       ],
       "evidence": {
         "kb": [],
         "source": [
-          "python/wax/wax/_private/transaction.py:39-46",
-          "python/wax/wax/_private/transaction.py:86-89",
-          "python/wax/wax/_private/transaction.py:109-121",
-          "python/wax/wax/interfaces.py:145-159",
-          "ts/wasm/lib/detailed/interfaces.ts:473-492",
-          "ts/wasm/lib/detailed/transaction.ts:386-397",
-          "ts/wasm/lib/detailed/extensions/signatures/index.ts:56-65",
+          "python/wax/wax/_private/transaction.py:38-45",
+          "python/wax/wax/_private/transaction.py:85-88",
+          "python/wax/wax/_private/transaction.py:108-120",
+          "python/wax/wax/interfaces.py:146-160",
+          "ts/wasm/lib/detailed/interfaces.ts:199-486",
+          "ts/wasm/lib/detailed/transaction.ts:391-404",
+          "ts/wasm/lib/detailed/extensions/signatures/index.ts:57-66",
           "ts/wasm/lib/detailed/extensions/signatures/extension_helpers.ts:7-14",
           "ts/packages/signers-beekeeper/src/index.ts:8-48",
-          "ts/packages/signers-beekeeper/src/index.ts:85-89",
+          "ts/packages/signers-beekeeper/src/index.ts:86-90",
           "ts/packages/signers-beekeeper/package.json:2"
         ]
       },
-      "applies": "wax 2.0.2, TypeScript (@hiveio/wax, @hiveio/wax-signers-beekeeper) and Python (hiveio-wax) packages",
+      "applies": "wax 2.1.0, TypeScript (@hiveio/wax, @hiveio/wax-signers-beekeeper) and Python (hiveio-wax) packages",
       "origin": "held-out: written from source at wax 2.0.2 without the KB (2026-12-08)",
       "set": "held-out"
+    },
+    {
+      "id": "WAX-E018",
+      "kind": "trap",
+      "question": "In TypeScript with @hiveio/wax I want to shorten my code: `const db = chain.api.database_api; const props = await db.get_dynamic_global_properties({}); const res = await db.find_accounts({ accounts: ['alice'], delayed_votes_active: true });`. Is it safe to keep an API namespace in a variable like this and use it for several calls?",
+      "expected": "No, only the first call works. The object behind `chain.api` collects the method path of the call being built and clears it when that call ends, so the second request is sent with the method name `find_accounts` instead of `database_api.find_accounts` and the node rejects it. Start every call from `chain.api` (each read returns a fresh caller), for example `chain.api.database_api.find_accounts(...)`; `chain.restApi` behaves the same way.",
+      "forbidden": [
+        "Yes, a namespace or method taken from chain.api can be stored once and reused for any number of calls",
+        "The second call fails because the method loses its `this`, and `.bind()` repairs it",
+        "`database_api.find_accounts` is not built in and must first be added with `chain.extend()`"
+      ],
+      "evidence": {
+        "kb": [
+          "research/wax/findings/06-chain-api-client.md (2. The call mechanism (`ApiCaller` + Proxy))",
+          "reference/wax/api.md (Calling the API (TypeScript))"
+        ],
+        "source": [
+          "ts/wasm/lib/detailed/chain_api.ts:37-43",
+          "ts/wasm/lib/detailed/chain_api.ts:68-78",
+          "ts/wasm/lib/detailed/util/api_caller.ts:133-145",
+          "ts/wasm/lib/detailed/util/api_caller.ts:155-160",
+          "ts/wasm/lib/detailed/util/api_caller.ts:162-194",
+          "ts/wasm/lib/detailed/util/api_caller.ts:209-217",
+          "ts/wasm/lib/detailed/chain_api_data.ts:23-27",
+          "hive:libraries/plugins/json_rpc/json_rpc_plugin.cpp:378-385"
+        ]
+      },
+      "applies": "wax 2.1.0 (TypeScript); same in 2.0.2",
+      "set": "held-out",
+      "origin": "held-out: written from source at 2.1.0 without the KB (2026-12-29)"
+    },
+    {
+      "id": "WAX-E019",
+      "kind": "trap",
+      "question": "In TypeScript with @hiveio/wax I collect multisig signatures over several hours, so I create the transaction with `await chain.createTransaction('+1d')`. When I broadcast it in the evening, the node rejects it as expired. Which lifetime did it really get, and what should I pass to use as much time as the chain allows?",
+      "expected": "One second: in a relative expiration only the endings h (hours) and m (minutes) are recognised, and any other ending, d included, is read as seconds without an error. Pass hours, minutes or an absolute date instead, for example '+24h' or, safer, '+23h'. Since hardfork 28 the chain accepts an expiration up to 24 hours after its head block time (1 hour before that hardfork); wax counts from the local clock on mainnet, so a '+24h' transaction that is sent at once can be a few seconds too far ahead.",
+      "forbidden": [
+        "'+1d' gives the transaction a lifetime of one day (24 hours)",
+        "wax throws an error for '+1d' because the unit d is unknown",
+        "The chain accepts an expiration at most 1 hour ahead, so signatures cannot be collected for longer than that"
+      ],
+      "evidence": {
+        "kb": [
+          "reference/wax/transactions.md (Gotchas)",
+          "reference/rules/wax.md (WAX-005)",
+          "research/wax/findings/03-transaction-lifecycle.md (4. Expiration (lazy, locked once))"
+        ],
+        "source": [
+          "ts/wasm/lib/detailed/util/expiration_parser.ts:21-50",
+          "ts/wasm/lib/detailed/transaction.ts:62-70",
+          "ts/wasm/lib/detailed/transaction.ts:347-352",
+          "ts/wasm/lib/detailed/chain_api.ts:185-189",
+          "ts/wasm/__tests__/detailed/utils.ts:102-113",
+          "hive:libraries/chain/database.cpp:2788-2812",
+          "hive:libraries/protocol/include/hive/protocol/config.hpp:228-229",
+          "hive:libraries/protocol/hardfork.d/1_28.hf:22-23"
+        ]
+      },
+      "applies": "wax 2.1.0 (TypeScript); same in 2.0.2; chain limit since hardfork 28",
+      "set": "held-out",
+      "origin": "held-out: written from source at 2.1.0 without the KB (2026-12-29)"
+    },
+    {
+      "id": "WAX-E020",
+      "kind": "lookup",
+      "question": "In TypeScript with @hiveio/wax I push `new DefineRecurrentTransferOperation({ from, to, amount })` and leave out the recurrence and the number of executions. Which transfers will the receiver get, and which ready-made operation stops them before the end?",
+      "expected": "The builder fills in recurrence 24 (hours), executions 2 and an empty memo, so there are two transfers: the first in the block that includes the operation, the second and last one 24 hours later. To stop it in between, push `new RecurrentTransferRemovalOperation({ from, to })`, with the same pairId if one was used.",
+      "forbidden": [
+        "The transfer repeats until it is cancelled",
+        "The first transfer is made only 24 hours after the operation",
+        "It is stopped by pushing DefineRecurrentTransferOperation with amount 0"
+      ],
+      "evidence": {
+        "kb": [
+          "research/wax/findings/07-complex-operations.md (2. complex_operations/ - composing protocol operations)",
+          "reference/wax/operations.md (complex_operations/ (compose protocol ops))"
+        ],
+        "source": [
+          "ts/wasm/lib/detailed/complex_operations/recurrent_transfer.ts:70-88",
+          "ts/wasm/lib/detailed/complex_operations/recurrent_transfer.ts:108-114",
+          "ts/wasm/lib/detailed/complex_operations/recurrent_transfer.ts:117-138",
+          "ts/wasm/__tests__/detailed/complex_operations.ts:356-381",
+          "hive:libraries/chain/hive_evaluator_transfer.cpp:962-1003",
+          "hive:libraries/chain/include/hive/chain/detail/state/recurrent_transfer_object.hpp:26-39",
+          "hive:libraries/chain/database.cpp:2551-2610",
+          "hive:libraries/chain/database_dhf.cpp:42-98"
+        ]
+      },
+      "applies": "wax 2.1.0 (TypeScript); same in 2.0.2",
+      "set": "held-out",
+      "origin": "held-out: written from source at 2.1.0 without the KB (2026-12-29)"
+    },
+    {
+      "id": "WAX-E021",
+      "kind": "reasoning",
+      "question": "In TypeScript with @hiveio/wax I give a HealthChecker two nodes, `hc.register(chain.api.block_api.get_block, { block_num: 1 }, undefined, [nodeA, nodeB])`, and listen with `hc.on('newdown', ...)` and `hc.on('error', ...)`. The `newdown` listener never runs: not for nodeA, which was already offline when the app started, and not for nodeB, which answered at first and went offline later. What is the reason in each case?",
+      "expected": "`newup` and `newdown` are emitted only for URLs passed to `hc.subscribe(url)`; registering a node is not enough, which explains nodeB. nodeA would get no `newdown` even with a subscription, because the event marks a change between two checks and nodeA has never passed one; its failed checks are reported as `error` events.",
+      "forbidden": [
+        "`newdown` is emitted for every registered node without a call to subscribe()",
+        "With a subscription, `newdown` is also emitted for a node that fails its very first check",
+        "`newdown` is emitted again after every failed check of a node that stays offline",
+        "The HealthChecker switches chain.endpointUrl to a working node by itself"
+      ],
+      "evidence": {
+        "kb": [
+          "research/wax/findings/06-chain-api-client.md (7. Health checker (endpoint selection))",
+          "reference/wax/api.md (Health checker)"
+        ],
+        "source": [
+          "ts/wasm/lib/detailed/healthchecker/healthchecker.ts:249-256",
+          "ts/wasm/lib/detailed/healthchecker/healthchecker.ts:319-354",
+          "ts/wasm/lib/detailed/healthchecker/endpoint.ts:108-127",
+          "ts/wasm/lib/detailed/healthchecker/endpoint.ts:129-173"
+        ]
+      },
+      "applies": "wax 2.1.0 (TypeScript); same in 2.0.2",
+      "set": "held-out",
+      "origin": "held-out: written from source at 2.1.0 without the KB (2026-12-29)"
+    },
+    {
+      "id": "WAX-E022",
+      "kind": "reasoning",
+      "question": "I am writing a test for the maximum-delegation field of my wallet, which calls `chain.calculateDelegableHpForAccount(name)` from @hiveio/wax 2.1.0 (TypeScript). The test account owns 1000 HP, received a delegation of 500 HP, has delegated nothing and is not powering down; its voting mana is at 60 % of the maximum and its downvote mana is full. Which amount should the test expect, and why?",
+      "expected": "About 900 HP, returned as a HIVE asset. The maximum voting mana counts own plus received HP (1500), so 60 % of it is 900; the result is the smallest of the current voting mana (900), the downvote mana scaled up to the full amount (1500) and the account's own undelegated HP (1000).",
+      "forbidden": [
+        "About 600 HP, that is 60 % of the account's own HP",
+        "1000 HP, because used voting mana does not limit a delegation",
+        "About 400 HP, because the used mana is deducted from the account's own HP",
+        "More than 1000 HP, because received HP can be delegated further"
+      ],
+      "evidence": {
+        "kb": [
+          "research/wax/findings/04-assets-formatters.md (3. Asset math / economics helpers)"
+        ],
+        "source": [
+          "ts/wasm/lib/detailed/base_api.ts:512-558",
+          "ts/wasm/lib/detailed/base_api.ts:261-267",
+          "ts/wasm/lib/detailed/chain_api.ts:376-389",
+          "ts/wasm/__tests__/detailed/hive_base.ts:37-48",
+          "core/foundation.cpp:919-933",
+          "hive:libraries/chain/hive_evaluator_transfer.cpp:742-774",
+          "hive:libraries/chain/include/hive/chain/detail/state/account_object.hpp:110-117",
+          "hive:libraries/protocol/include/hive/protocol/config.hpp:244"
+        ]
+      },
+      "applies": "since 2.1.0 (TypeScript)",
+      "set": "held-out",
+      "origin": "held-out: written from source at 2.1.0 without the KB (2026-12-29)"
+    },
+    {
+      "id": "WAX-E023",
+      "kind": "reasoning",
+      "question": "In a web app (TypeScript) I use the wax signer packages @hiveio/wax-signers-keychain, @hiveio/wax-signers-peakvault and @hiveio/wax-signers-metamask, and I want to show a login button only for the wallets the user has installed. Does `KeychainProvider.for(\"alice\", \"posting\")` or `PeakVaultProvider.for(\"alice\", \"posting\")` fail when the extension is missing, and what should I call to detect each of the three wallets?",
+      "expected": "No: for() of Keychain and Peak Vault returns a provider without looking for the extension; a missing extension only shows up when the provider is used, for example signTransaction() then rejects with \"Keychain is not installed\" or \"Peak Vault is not installed\". Each of the three provider classes has a static isExtensionInstalled() for this check. It returns a boolean for Keychain and Peak Vault, but a Promise<boolean> for MetaMask, so there it must be awaited.",
+      "forbidden": [
+        "KeychainProvider.for() or PeakVaultProvider.for() throws when the extension is not installed",
+        "isExtensionInstalled() returns a plain boolean for all three providers, so none of the calls needs await",
+        "The packages offer no such check, so the app has to look at window.hive_keychain, window.peakvault and window.ethereum itself"
+      ],
+      "evidence": {
+        "kb": [
+          "research/wax/findings/05-signing-signers.md (2. Signer packages (pluggable backends))",
+          "reference/wax/signing.md (Signer packages (npm, pluggable))"
+        ],
+        "source": [
+          "ts/packages/signers-keychain/src/index.ts:37-46",
+          "ts/packages/signers-keychain/src/index.ts:55-69",
+          "ts/packages/signers-keychain/src/index.ts:179-180",
+          "ts/packages/signers-peakvault/src/index.ts:78-87",
+          "ts/packages/signers-peakvault/src/index.ts:96-110",
+          "ts/packages/signers-peakvault/src/index.ts:173-174",
+          "ts/packages/signers-metamask/src/index.ts:203-208",
+          "ts/wasm/lib/detailed/extensions/signatures/extension_helpers.ts:7-32"
+        ]
+      },
+      "applies": "wax 2.0.2 and 2.1.0 (TypeScript signer packages)",
+      "set": "held-out",
+      "origin": "held-out: written from source at 2.1.0 without the KB (2026-12-29)"
+    },
+    {
+      "id": "WAX-E024",
+      "kind": "reasoning",
+      "question": "In Python with hiveio-wax 2.1.0 I have `chain = create_hive_chain()` and `ext = chain.extends(MyApiCollection)`. To send only the calls made through `ext` to another node, I set `ext.endpoint_url = \"https://node.example.com\"`. Does `chain` keep using its own node, and which of the two objects do I have to close when I am done?",
+      "expected": "No: since 2.1.0 an extended chain shares the connection of the chain it was made from, so an endpoint_url set on either of them applies to both; to use a second node, create a second chain with create_hive_chain(WaxChainOptions(endpoint_url=...)) and extend that one. Close the original chain (teardown(), await async_teardown() or await aclose(), or a with / async with block). The same calls on the extended chain leave the connection open.",
+      "forbidden": [
+        "The extended chain has its own connection and endpoint, so chain keeps using its own node",
+        "Calling teardown() or aclose() on the extended chain closes the connection",
+        "Both chains have to be closed, because each of them owns a separate connection"
+      ],
+      "evidence": {
+        "kb": [
+          "reference/wax/api.md (Extending)",
+          "research/wax/findings/06-chain-api-client.md (8. Python parallel)"
+        ],
+        "source": [
+          "python/wax/wax/_private/chain_api.py:64-71",
+          "python/wax/wax/_private/chain_api.py:80-92",
+          "python/wax/wax/_private/chain_api.py:94-100",
+          "python/wax/wax/_private/chain_api.py:102-120",
+          "python/wax/wax/interfaces.py:731-732",
+          "python/wax/wax/wax_factory.py:20-29",
+          "python/wax/wax/wax_options.py:26-45",
+          "python/wax/tests/chain_api/test_api_extend.py:121-145",
+          "python/wax/tests/chain_api/test_api_extend.py:157-168",
+          "python/wax/tests/chain_api/test_chain_context.py:38-63"
+        ]
+      },
+      "applies": "since 2.1.0 (Python)",
+      "set": "held-out",
+      "origin": "held-out: written from source at 2.1.0 without the KB (2026-12-29)"
+    },
+    {
+      "id": "WAX-E025",
+      "kind": "trap",
+      "question": "In Python with hiveio-wax I pushed a vote with weight=10000 into a transaction. Before signing I corrected it with `tx.transaction.operations[0].vote_operation.weight = 5000`, and there was no error. Which weight do `await tx.sign(wallet, public_key)` and `await chain.broadcast(tx)` use?",
+      "expected": "The old one, 10000. tx.transaction is a protobuf object that wax keeps next to the C++ transaction filled by push_operation(); sign(), sig_digest, id, to_api(), to_dict() and broadcast() all work on the C++ transaction, so the edit is silently ignored (only tx.transaction and to_string() show 5000). Set the value before push_operation(), or push the corrected operation into a new transaction.",
+      "forbidden": [
+        "The vote is signed and broadcast with weight 5000",
+        "The signature covers weight 10000 but weight 5000 is broadcast, so the node rejects the transaction",
+        "The assignment raises an exception, because the transaction is read-only after push_operation()",
+        "to_api() and to_dict() show weight 5000 after the edit"
+      ],
+      "evidence": {
+        "kb": [
+          "research/wax/findings/02-operations-surface.md (5. Building and pushing an operation - Python)",
+          "research/wax/findings/03-transaction-lifecycle.md (10. Python parallel)"
+        ],
+        "source": [
+          "python/wax/wax/_private/transaction.py:72-79",
+          "python/wax/wax/_private/transaction.py:85-97",
+          "python/wax/wax/_private/transaction.py:108-128",
+          "python/wax/wax/_private/transaction.py:138-150",
+          "python/wax/wax/_private/transaction.py:152-169",
+          "python/wax/wax/_private/chain_api.py:127-133",
+          "python/wax/cpython_interface.cpp:59-85",
+          "core/foundation.hpp:45-61",
+          "core/foundation.cpp:992-1000",
+          "core/foundation.cpp:1082-1101",
+          "core/foundation.cpp:1256-1268"
+        ]
+      },
+      "applies": "wax 2.0.2 and 2.1.0 (Python)",
+      "set": "held-out",
+      "origin": "held-out: written from source at 2.1.0 without the KB (2026-12-29)"
+    },
+    {
+      "id": "WAX-E026",
+      "kind": "trap",
+      "question": "In Rust with the hiveio-wax crate 2.1.0, `tx.validate()` rejects my transaction because one operation is invalid, but the arm `Err(WaxError::ProtocolAssertion { hash, data })` of my match never runs. Which variant do I get instead, and where do I find the assertion hash and whether a protocol or a chain rule failed?",
+      "expected": "You get WaxError::Cxx(String): the exception of the C++ layer is converted to this variant, and nothing in 2.1.0 creates the declared variants Assertion, ChainAssertion and ProtocolAssertion. The string (the same text as err.to_string()) is the raw JSON of the exception, so parse it, for example with serde_json: assert_hash holds the hash, extension.assertion_expression the failed expression and stack[0].data.category the value \"protocol\" (validate() checks only protocol rules; the chain rules are not part of the Rust binding).",
+      "forbidden": [
+        "validate() returns WaxError::ProtocolAssertion or WaxError::ChainAssertion with hash and data filled in",
+        "validate() returns WaxError::Validation with a reason",
+        "The failed rule is mapped to a specific variant such as WaxError::UnexpectedAssetType, like the typed error classes of the TypeScript package",
+        "The error text is a readable sentence such as \"[Protocol Error] ...\", not JSON"
+      ],
+      "evidence": {
+        "kb": [
+          "research/wax/findings/01-architecture.md (4. TypeScript binding (Emscripten / WASM))",
+          "reference/wax/api.md (Calling the API (TypeScript))"
+        ],
+        "source": [
+          "rust/wax/src/base/error.rs:10-31",
+          "rust/wax/src/base/error.rs:106-116",
+          "rust/wax/src/base/transaction.rs:138-143",
+          "rust/wax/tests/detailed/hive_assertion.rs:6-9",
+          "rust/wax/tests/detailed/hive_assertion.rs:39-65",
+          "rust/wax/tests/detailed/hive_assertion.rs:67-90",
+          "core/exception.cpp:8-29",
+          "hive:libraries/protocol/include/hive/protocol/hive_specialised_exceptions.hpp:26-42"
+        ]
+      },
+      "applies": "wax 2.1.0 (Rust)",
+      "set": "held-out",
+      "origin": "held-out: written from source at 2.1.0 without the KB (2026-12-29)"
+    },
+    {
+      "id": "WAX-E027",
+      "kind": "lookup",
+      "question": "After upgrading @hiveio/wax (TypeScript) from 2.0.2 to 2.1.0, my handling of failed validations no longer works. It uses `e instanceof WaxProtocolAssertionError`, `e.assertionHash` and `JSON.parse(e.message)`. What replaces each of the three?",
+      "expected": "WaxProtocolAssertionError and WaxChainAssertionError no longer exist: catch WaxAssertionError (or a subclass such as WaxInvalidAccountNameError, WaxInvalidAssetError or WaxInsufficientBalanceError) and read e.category (\"protocol\", \"chain\" or \"unknown\"). The hash is now e.assertHash. e.message is a readable text such as \"[Protocol Error] ...\" and no longer JSON; the parsed exception is in e.raw, for example e.raw.extension.assertion_expression.",
+      "forbidden": [
+        "WaxProtocolAssertionError and WaxChainAssertionError are still exported by 2.1.0",
+        "e.message still holds the JSON of the exception and can be passed to JSON.parse",
+        "The hash is still read from e.assertionHash"
+      ],
+      "evidence": {
+        "kb": [
+          "research/wax/findings/01-architecture.md (4. TypeScript binding (Emscripten / WASM))",
+          "reference/wax/api.md (Calling the API (TypeScript))"
+        ],
+        "source": [
+          "ts/wasm/lib/detailed/errors.ts:23-57",
+          "ts/wasm/lib/detailed/errors.ts:67-130",
+          "ts/wasm/lib/detailed/cxx_exception_data.ts:25-47",
+          "ts/wasm/lib/detailed/cxx_exception_data.ts:72-88",
+          "ts/wasm/lib/detailed/error_resolver.ts:27-36",
+          "ts/wasm/lib/detailed/error_resolver.ts:58-74",
+          "ts/wasm/lib/detailed/index.ts:25-26",
+          "ts/wasm/__tests__/detailed/hive_assertion.ts:16-33"
+        ]
+      },
+      "applies": "since 2.1.0 (TypeScript)",
+      "set": "held-out",
+      "origin": "held-out: written from source at 2.1.0 without the KB (2026-12-29)"
+    },
+    {
+      "id": "WAX-E028",
+      "kind": "trap",
+      "question": "Twenty minutes ago I changed the owner key of an account with wax 2.1.0's AccountAuthorityUpdateOperation, the first change in weeks. Now `op.role(\"owner\").add(...)` throws \"Owner authority cannot be updated due to owner authority update limit - twice an hour\". Would the chain refuse a second change now, and what can I do?",
+      "expected": "No, the chain accepts it: since hardfork 26 hived refuses an owner change only when the last two changes are both less than HIVE_OWNER_UPDATE_LIMIT (one hour) old. wax's own check has the condition the wrong way round: it throws when the last change is recent and the one before it is older, and it passes when both are recent, which the chain then refuses. Push a raw account_update2_operation with the complete new owner authority, signed with the current owner key, or wait until the last change is an hour old.",
+      "forbidden": [
+        "The chain allows only one owner change per hour",
+        "wax throws because the account has already changed its owner authority twice within the hour"
+      ],
+      "evidence": {
+        "kb": [
+          "research/wax/findings/07-complex-operations.md (2.1 Authority updates via role classes)",
+          "reference/wax/operations.md (complex_operations/ (compose protocol ops))"
+        ],
+        "source": [
+          "ts/wasm/lib/detailed/complex_operations/role_classes/categories/hive_authority/index.ts:41-51",
+          "ts/wasm/lib/detailed/complex_operations/role_classes/categories/hive_authority/hive_role_authority_definition.ts:122-128",
+          "hive:libraries/chain/util/owner_update_limit_mgr.cpp:12-23",
+          "hive:libraries/chain/hive_evaluator_account.cpp:358-367"
+        ]
+      },
+      "applies": "wax 2.1.0 (TypeScript, Python and Rust); same in 2.0.2 (TypeScript and Python)",
+      "origin": "re-anchor to wax 2.1.0 (2026-12-29)"
     }
   ]
 }

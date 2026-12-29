@@ -35,7 +35,7 @@ the tool that observes the behavior (wax offline validation, `verify_authority`,
 test chain, replay, unit tests, HAF SQL).
 
 **Using the wax client library** (build / sign / broadcast / API)? Start at
-`reference/wax/README.md` (anchored to wax `2.0.2`): entry points & API
+`reference/wax/README.md` (anchored to wax `2.1.0`): entry points & API
 (`reference/wax/api.md`), operations & builders (`reference/wax/operations.md`),
 transaction lifecycle (`reference/wax/transactions.md`), assets & `waxify`
 (`reference/wax/assets.md`), signing & signers (`reference/wax/signing.md`).
@@ -174,17 +174,18 @@ either applied or answered. Do not edit `reference/` or `research/` files direct
 
 ### wax (Complete)
 7-part source-level analysis of the wax client library, completed 2026-06-20.
-Anchored to wax `2.0.2` (`c9c4918a`, npm `latest`), TypeScript-first. Documents wax's
+Anchored to wax `2.1.0` (`6ec4f0b3cb`, npm `latest`), re-anchored 2026-12-29 from `2.0.2`;
+TypeScript-first, Python and the new Rust binding where they differ. Documents wax's
 own surface (build/sign/broadcast/API) and cross-references the hive-core KB for
 protocol semantics rather than re-deriving them.
 
 | Part | Focus |
 |------|-------|
-| 01 | Architecture & entry points (WASM/Cython; WaxBaseApi -> HiveChainApi) |
-| 02 | Operations surface (proto oneof; 90 ops = 47 broadcastable + 43 virtual) |
+| 01 | Architecture & entry points (WASM/Cython/Rust bindings; WaxBaseApi -> HiveChainApi) |
+| 02 | Operations surface (proto oneof; 91 ops = 48 regular + 43 virtual) |
 | 03 | Transaction lifecycle (TaPoS, expiration, serialize, sign, broadcast) |
 | 04 | Assets & formatters (NaiAsset, economics helpers, waxify) |
-| 05 | Signing & signers (provider abstraction; beekeeper/keychain/metamask/peakvault) |
+| 05 | Signing & signers (provider abstraction; beekeeper/keychain/metamask/peakvault/external) |
 | 06 | Chain/API client (JSON-RPC + REST callers, extend/extendRest, broadcast) |
 | 07 | Complex operations (complex_operations/ + hive_apps_operations/) |
 

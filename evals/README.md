@@ -9,7 +9,7 @@ difference is the KB's measured value, and every miss is a work item for the KB.
 | File | Items | Anchor |
 |------|-------|--------|
 | [hive-core.json](hive-core.json) | 41 protocol questions (14 held-out) | hived `1.28.11` |
-| [wax.json](wax.json) | 17 client-library questions (7 held-out) | wax `2.0.2` |
+| [wax.json](wax.json) | 28 client-library questions (17 held-out) | wax `2.1.0` |
 | [haf.json](haf.json) | 27 indexing-framework questions (18 held-out) | HAF `1.28.11` |
 | [hivemind.json](hivemind.json) | 22 social-API questions (10 held-out) | hivemind `1.28.11` |
 | `results/` | one report per run (`YYYY-MM-DD-<model>.md`) | |
