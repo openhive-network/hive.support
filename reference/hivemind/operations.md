@@ -84,7 +84,8 @@ Two-phase: phase 1 state ops (`subscribe`, `unsubscribe`, `updateProps`,
 `setRole`, `setUserTitle`) BEFORE posts; phase 2 post ops (`mutePost`,
 `unmutePost`, `pinPost`, `unpinPost`, `flagPost`) after. Communities are
 new accounts named like `^hive-[123]\d{4,6}$`, registered at creation past the
-community start block; `hive_communities.id` = the account id (HAF's account
+community start block (a start block of 0 turns registration off: no account ever becomes a
+community); `hive_communities.id` = the account id (HAF's account
 id since 1.28.10); the community account itself gets role 8 (owner). Since
 1.28.10 each successful setRole, setUserTitle, mutePost, unmutePost, pinPost,
 unpinPost and flagPost also writes a `hive_moderation_log` row, also outside

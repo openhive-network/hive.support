@@ -32,7 +32,7 @@ the upgrade raises "... a full resync is required" (findings part 02, sections
 | Method | Required | Notes |
 |--------|----------|-------|
 | get_ranked_posts | sort | sorts trending/hot/created/payout/payout_comments/muted x scopes all/`my`/community/tag (24 fns); observer REQUIRED iff tag='my'; muted_reasons_filter mask; since 1.28.10 truncate_body d=0 (full body), min 0 |
-| get_account_posts | sort, account | sorts blog/comments/feed/posts/replies/payout; since 1.28.10 truncate_body, include_own (feed only: adds the account's own blog entries) and community (posts/comments only; must exist, '' = all), the last two raising "unexpected keyword argument" with another sort |
+| get_account_posts | sort, account | sorts blog/comments/feed/posts/replies/payout; `blog` leaves out community posts the account did not reblog (condenser's get_discussions_by_blog keeps them), `posts` includes them; since 1.28.10 truncate_body, include_own (feed only: adds the account's own blog entries) and community (posts/comments only; must exist, '' = all), the last two raising "unexpected keyword argument" with another sort |
 | get_account_posts_by_tag | account, tag | separate utility fn; truncate_body since 1.28.10 |
 | get_post / get_post_header | author, permlink | canonical post object / minimal header |
 | get_posts | posts | since 1.28.10; 1-100 [author, permlink] pairs, observer, top_votes d=0 [0,10]; an array in request order of `get_post_v2` objects (full body), JSON null where a pair has no live post; not bound by max_posts_per_call |
@@ -73,7 +73,7 @@ fills (findings part 05, Method catalog); they page newest first by
 | get_discussions_by_blog / by_feed / by_comments; get_replies_by_last_update | delegate to account-posts fns |
 | get_discussions_by_author_before_date | own live_posts_view query |
 | get_blog / get_blog_entries | full posts vs entry stubs |
-| get_followers / get_following | param `follow_type` in {blog, ignore}; limit d=1000 |
+| get_followers / get_following | param `follow_type` in {blog, ignore}; limit d=1000; get_following reads at most 10,000 follow (or mute) rows, in no defined order, before `start` and the name sort, so paging cannot be relied on beyond that; get_followers has no such cap |
 | get_follow_count | follower/following counters |
 | get_reblogged_by | rebloggers of a post |
 | get_active_votes | list_votes `active_votes` presentation |

@@ -55,6 +55,11 @@ and `op_pos` (`sql_serializer.cpp:789-843`; part 01, section "Dataflow: `sql_ser
 | LIVE | `live_flush_trigger` (`indexation_state.cpp:95`) | `livesync_data_dumper` | one fork-aware `hive.push_block` call per block, through HAF's WAL; since 1.28.10 the WAL thread commits all queued calls in one transaction, each block atomic (at 1.28.6 one call per transaction) (`livesync_data_dumper.cpp:283-325`) |
 | LIVE (lite: `psql-lite-mode` or `psql-lite-schema`) | `lite_live_flush_trigger` (`indexation_state.cpp:139`) | `livesync_data_dumper` | `hive.push_block_lite` (`livesync_data_dumper.cpp:71`), irreversible blocks only, one per flush (`indexation_state.cpp:139-166`); since 1.28.10 the P2P sync's reversible tail stays cached at LIVE entry and is written as it becomes irreversible (`:569-576`) |
 
+A started node begins in `START`. Without a replay it goes straight to `LIVE` at its first block only if the
+head block is younger than `psql-livesync-threshold` * 3 seconds or hived has already signalled the end of
+syncing; otherwise it passes through P2P until that signal. The option counts 3-second block intervals and defaults to 0, so by default a
+restart normally goes through P2P (`sql_serializer.cpp:1068`; `indexation_state.cpp:237-240`, `:306-355`).
+
 ## Indexing internals (`include/hive/plugins/sql_serializer/`)
 
 - **Cache**: `cached_data_t` (`cached_data.h:6`) - per-batch vectors (blocks, transactions,

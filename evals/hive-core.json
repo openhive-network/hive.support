@@ -836,7 +836,10 @@
         "find_accounts returns null entries for names that do not exist"
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "research/hive-core/findings/10-api-layer.md (database_api, Accounts)",
+          "reference/api.md (condenser_api to database_api mapping)"
+        ],
         "source": [
           "libraries/plugins/apis/database_api/include/hive/plugins/database_api/database_api_args.hpp:10-11",
           "libraries/plugins/apis/database_api/include/hive/plugins/database_api/database_api_args.hpp:78-83",
@@ -866,7 +869,10 @@
         "get_account_history accepts a limit of up to 10000"
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "research/hive-core/findings/10-api-layer.md (account_history_api)",
+          "reference/api.md (account_history_api)"
+        ],
         "source": [
           "libraries/plugins/apis/account_history_api/include/hive/plugins/account_history_api/account_history_api.hpp:75-91",
           "libraries/plugins/apis/account_history_api/include/hive/plugins/account_history_api/account_history_api.hpp:101-103",

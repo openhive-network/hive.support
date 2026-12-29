@@ -263,7 +263,10 @@ upgrade refuses one whose `hive_accounts` has `haf_id` and rows, "a full resync
 is required" (`hive/db/sql_scripts/upgrade/upgrade_table_schema.sql:1-11`).
 Community registration hook fires for new accounts named like `^hive-[123]\d{4,6}$`
 (for example `hive-123456`), created after the community start block and not yet a
-community (`massive_sync.sql:1102-1167,1171-1205`; pattern `:1194`). Updates (10/43): empty string
+community (`massive_sync.sql:1102-1167,1171-1205`; pattern `:1194`). It runs only when the start block is
+above 0, so `--community-start-block=0` registers no community at all; a testnet needs a positive value
+below the block that creates the community account, set before that block is synced
+(`massive_sync.sql:1159-1163`). Updates (10/43): empty string
 means "don't change" (protocol semantics, comment cites hived's metadata_plugin);
 last non-empty per field wins (`massive_sync.sql:1692-1741`). The updates and
 `setLastRead` declare an id-ordered `locked` CTE that their UPDATE does not read,

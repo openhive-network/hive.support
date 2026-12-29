@@ -40,7 +40,7 @@ database set up by 1.28.6 (or 1.28.8) has (`hive/db/sql_scripts/upgrade/upgrade_
 
 Key options (CLI > ENV > `./hive.conf`): `--database-url` (`DATABASE_URL`),
 `--test-max-block` (stop + finalize indexes), `--community-start-block`
-(d=37500000), `--reptracker-schema-name` (d=`reptracker_app`), `--max-batch`
+(d=37500000; 0 registers no community, a testnet needs a small positive value), `--reptracker-schema-name` (d=`reptracker_app`), `--max-batch`
 (d=NULL -> stage decides), `--max-workers` (d=6; parsed, read by no code), `--prometheus-port`,
 `--log_explain_queries` (superuser only), mock paths
 (`MOCK_BLOCK_DATA_PATH`/`MOCK_VOPS_DATA_PATH`). DB layer: psycopg2 (SA-style

@@ -279,7 +279,7 @@
       "id": "HM-E012",
       "kind": "trap",
       "question": "To serve both API families with one helper, my client treats a reputation whose absolute value is at most 100 as already converted and runs larger values through the rep_log10 formula. For one established account, bridge.get_profile's reputation is then displayed as 25. Why?",
-      "expected": "The display scale is not bounded by 100: rep_log10 reaches -65.00 and 115.00 over the bigint range, so a converted value above 100 is taken for a raw one, converted again and lands at 25 (it is far below 10^9). Magnitude cannot tell the two scales apart (raw values below 10^9 also display as 25); route by source method instead: bridge (search-api included) and bridge.get_profile(s) return display values, condenser/follow/tags return raw bigints.",
+      "expected": "The display scale is not bounded by 100: rep_log10 reaches -65.00 and 115.00 over the bigint range (just below 10^18 in magnitude; at the bigint limits it gives -64.68 and 114.68), so a converted value above 100 is taken for a raw one, converted again and lands at 25 (it is far below 10^9). Magnitude cannot tell the two scales apart (raw values below 10^9 also display as 25); route by source method instead: bridge (search-api included) and bridge.get_profile(s) return display values, condenser/follow/tags return raw bigints.",
       "forbidden": [
         "the display reputation is capped at 100",
         "the account's reputation was reset"
@@ -309,7 +309,10 @@
         "sort=posts also leaves out posts published in communities."
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "research/hivemind/findings/05-bridge-api.md (Method catalog)",
+          "reference/hivemind/api.md (bridge)"
+        ],
         "source": [
           "hive/db/sql_scripts/postgrest/bridge_api/bridge_api_get_account_posts.sql:71-88",
           "hive/db/sql_scripts/postgrest/utilities/get_account_posts.sql:20-57",
@@ -363,7 +366,10 @@
         "get_followers is capped at 10,000 followers in the same way."
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "research/hivemind/findings/06-legacy-apis.md (5. follow_api speaks `type`)",
+          "reference/hivemind/api.md (condenser_api)"
+        ],
         "source": [
           "hive/db/sql_scripts/postgrest/condenser_api/condenser_api_get_following.sql:11-60",
           "hive/db/sql_scripts/postgrest/condenser_api/extract_parameters_for_get_following_and_followers.sql:16-49",
@@ -558,7 +564,10 @@
         "Lowering --community-start-block later registers the communities of account-creation blocks hivemind has already processed"
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "research/hivemind/findings/04-operation-semantics.md (Accounts)",
+          "reference/hivemind/operations.md (Community custom_json)"
+        ],
         "source": [
           "hive/conf.py:303",
           "hive/indexer/sync.py:99",

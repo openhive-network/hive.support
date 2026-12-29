@@ -58,15 +58,17 @@ source lines:
   a client-side sleep, but misses the causes since 1.28.8 (a paused or dependency-gated application) and
   1.28.10 (the operation-stage hold) and the wait inside the call that the item asks about at 1.28.11.
 - **HAF-E022, KB** (Opus fail, Fable pass): **fail**. Right verdict, wrong rule: it says switching to
-  the live stage requires HAF to be LIVE, while stage analysis selects by the distance to an estimated
-  head (the consistent block plus the seconds since its timestamp divided by 3) whatever the sync state
-  (`application_loop/loop.sql:200-212`; `application_loop/stages_functions.sql:102-119`), and it says it
-  could not verify that arithmetic, the mechanism the item asks about.
+  the live stage requires HAF to be LIVE, while before that the stage is selected by the distance to an
+  estimated head (the consistent block plus the seconds since its timestamp divided by 3;
+  `application_loop/stages_functions.sql:82-92`, `application_loop/loop.sql:200-216`), and it says it
+  could not verify that arithmetic, the mechanism the item asks about. (Corrected 2026-12-27: this entry
+  said the estimated head applies whatever the sync state. Once HAF is LIVE the distance is measured to
+  HAF's irreversible block, as the item says. The verdict is unchanged.)
 
 ## KB-condition non-passes (triage)
 
 All three are KB gaps: the KB does not state the fact. They go to
-`contrib/haf/2026-12-22-forge-eval-heldout-gaps.md`; the items stay so the additions are measured.
+a contribution note (digested 2026-12-27, the facts are now in the KB); the items stay so the additions are measured.
 
 - **HAF-E022** (stage selection before HAF is live): the KB says stages switch on the distance to the
   head, but not how the head is estimated before LIVE.

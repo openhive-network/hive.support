@@ -111,6 +111,14 @@ is paused or a dependency has not committed the next block; since 1.28.10 a cont
 hived's operation stage (`hive.app_attach_staged_operations`) is held back to a 10,000-block chunk
 boundary while hived's stager holds the stage and HAF is not `LIVE` (`app_registry.sql:323-338`,
 `operation_stage.sql:234-253`).
+`hive.app_attach_staged_operations( _context, _first_block, _last_block )` returns a temporary view,
+`pg_temp.staged_operations_<context>`, over the operations of every type in that range (`id`, `block_num`,
+`trx_in_block`, `op_pos`, `op_type_id`, `custom_json_type_id`, `body_value`, `created_at`), or NULL when a
+10,000-block chunk covering the range is missing or cannot be vouched for: the app then reads
+`hafd.operations` itself. Read the view in the calling transaction only: its chunks are locked against
+their drop until that transaction ends, and the next call drops the view and whatever depends on it. Only
+a role that can act as the context's owner may call it, and the call makes the context a consumer of the
+stage (`operation_stage.sql:414-508`).
 `app_next_iteration` also returns NULL while HAF is not ready (section 4) or once `_limit` is reached
 (`application_loop/loop.sql:372-377`), and, without waiting or committing, when the next block of the
 batch it is working through is above the irreversible head HAF has written so far
@@ -187,6 +195,16 @@ The chosen stage and batch live in `hafd.application_loop_state` (`application_l
 `analyze_stages` picks the stage for the current distance, `is_stages_analyze_required`
 re-analyzes when the app falls behind (so a stalled app drops back to MASSIVE), and
 `app_next_iteration` returns the next batch (`application_loop/loop.sql:62-90`,`:92-112`,`:306`).
+The distance is taken from the lead context's `current_block_num` to a head that depends on the sync
+state (`hive.get_current_stage`, `application_loop/stages_functions.sql:82-92`): HAF's irreversible head
+(`hafd.hive_state.consistent_block`) when the state is `LIVE`, otherwise an estimated head, the consistent
+block plus the seconds since its timestamp divided by 3 (`hive.get_estimated_hive_head_block`,
+`application_loop/loop.sql:200-216`), never the newest block HAF has written. The stage with the largest
+`min_head_block_distance` not above the distance wins (`application_loop/stages_functions.sql:94-119`); at a
+distance of 0 or less, a context already on reversible blocks, it is always the live stage (`:38-60`,
+`:74-80`). So
+while HAF is still catching up, a context that has processed everything HAF holds stays in its massive
+stage as long as the estimate puts it that far behind.
 Since 1.28.10, when no block is delivered, `hive.update_stages_at_head`
 (`application_loop/loop.sql:120-137`) re-selects the stage once HAF is `LIVE` and the lead context
 has reached HAF's irreversible head and, when the stage changes, attaches or detaches the contexts
@@ -206,9 +224,19 @@ transaction calls it after committing (`application_loop/loop.sql:238-245`,`:343
 | Operation | API | Effect |
 |-----------|-----|--------|
 | Attach / detach | `app_context_attach` / `app_context_detach` (`app_api.sql:247`,`:338`) | detach rewinds the context to its irreversible block, drops its tables' rewind triggers and gives it irreversible-only views (`context_rewind/rewind_api.sql:201-247`, `app_api.sql:347-357`); attach re-creates its context views (part 04, section "The per-context views") and, for a forking context, the rewind triggers, at the context's current block, which must not be above HAF's irreversible head (`app_api.sql:273-276`,`:288-299`) |
-| Set forking mode | `app_context_set_forking` / `app_context_set_non_forking` (`app_api.sql:429`,`:374`) | whether it rewinds on forks |
+| Set forking mode | `app_context_set_forking` / `app_context_set_non_forking` (`app_api.sql:429`,`:374`) | whether it rewinds on forks; re-attaches the context but does not rebuild its views (below) |
 | Irreversible head | `app_get_irreversible_block(context)` (`app_api.sql:584`) | the context's irreversible block if it is forking, else the highest block in `hafd.blocks`; the zero-argument overload (`app_api.sql:570`) returns HAF's irreversible head `hafd.hive_state.consistent_block` (since 1.28.10, 0 while that table has no row) |
 | Reset / remove | `app_reset_data` / `app_remove_context` (`app_api.sql:116`,`:92`) | wipe / delete (`app_reset_data(name)` removes the context if it exists, then runs `DROP SCHEMA IF EXISTS <name> CASCADE` on the schema named like the context, whether or not that is the context's own schema, `app_api.sql:123-127`); since 1.28.8 removing a context also takes it out of its registered application, unregistering the application when it was its last context (`context_rewind/rewind_api.sql:118`, `app_registry.sql:360-393`) |
+
+**`app_context_set_forking` leaves the context's views as they were built.** It detaches and re-attaches
+through the internal `hive.context_detach` / `hive.context_attach` (`app_api.sql:447-464`), neither of which
+touches views, while each `hive.create_*_view` adds its reversible part only if the context is forking when
+the view is built (`blocks_views_for_contexts.sql:221`, `:393`, `:606`). Views are built at context creation
+(`app_api.sql:51`, `:86`) and by `app_context_attach` (`:288-299`); `app_context_detach` replaces them with
+irreversible-only ones (`:347-357`). A context created or attached as non-forking and then switched
+therefore shows no reversible block, and a block the app processes while it is still reversible looks
+empty, with no error, until `app_context_detach` + `app_context_attach` rebuild the views. Reported
+upstream as hive/haf#653.
 
 **Massive-sync pattern** (`app_api.sql:39-40`): an app may **detach** its context, bulk-load
 history with direct inserts (no per-block fork overhead), then **re-attach** at the last

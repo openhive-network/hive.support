@@ -30,7 +30,8 @@ END LOOP;
 | `app_next_block(contexts, _wait, _block_limit)` / `(context)` -> `blocks_range` | next block range (function); `_wait`, `_block_limit` since 1.28.8 (a NULL limit is computed by `hive.app_block_limit`); `hive.app_find_next_block` stamps `last_active_at` and routes forking/non-forking (`app_api_impl.sql:831-870`) | `app_api.sql:209`,`:235` |
 | `app_next_iteration(contexts, range OUT, _override_max_batch, _limit, _wait)` | next block range (procedure form, used in examples): adds the stages on top of `app_next_block`; `_wait` since 1.28.8; COMMITs only when the caller's transaction already has a transaction id (an eternal `CALL` loop): the previous iteration, since 1.28.8 its heartbeat at once, since 1.28.10 before each of its own waits | `application_loop/loop.sql:306`,`:585` |
 | `app_context_attach` / `app_context_detach` | detach: rewinds the context to its irreversible block, drops its tables' rewind triggers, irreversible-only views (for a massive sync); attach: re-creates its views and, if forking, the triggers, at its current block (not above HAF's irreversible head) | `app_api.sql:247`,`:338` |
-| `app_context_set_forking` / `_non_forking` | toggle fork rewind | `app_api.sql:429`,`:374` |
+| `app_context_set_forking` / `_non_forking` | toggle fork rewind. **Does not rebuild the context's views**: a context created or attached as non-forking still shows no reversible block after `_set_forking`, and such blocks look empty without an error, until `app_context_detach` + `app_context_attach` rebuild the views (`findings/03-app-development.md`, section "Context lifecycle"; hive/haf#653) | `app_api.sql:429`,`:374` |
+| `app_attach_staged_operations(context, first, last)` | since 1.28.10: a temporary view `pg_temp.staged_operations_<context>` over the range's operations, for the calling transaction only, or NULL when the range is not (safely) staged: then read `hafd.operations`; makes the context a consumer of the stage | `operation_stage.sql:414-508` |
 | `app_get_irreversible_block(context)` | the context's irreversible block if it is forking, else the top block of `hafd.blocks` | `app_api.sql:584` (`:570` is the zero-argument overload returning `hafd.hive_state.consistent_block`; since 1.28.10 it returns 0 while that table has no row) |
 | `app_reset_data` / `app_remove_context` | wipe / delete (`app_reset_data(name)` removes the context if it exists, then drops the schema named like the context, `CASCADE`, whether or not that is the context's own schema, `app_api.sql:116-128`); since 1.28.8 removing a context also takes it out of its registered application, unregistering the application when it was its last context | `app_api.sql:116`,`:92` |
 | `register_custom_json_type_index(context, ids)` / `register_op_type_partial_index(context, op_type_ids)` | request a partial index on `hafd.operations`, keyed on block number, for the context's custom_json ids / operation types (the latter since 1.28.10); hived builds it; write the ids as literals in queries so the planner can use it (the `create_*` variants are deprecated since 1.28.10) | `custom_json_type_schema_update.sql:284`,`:373` |
@@ -51,6 +52,11 @@ A context created without stages (the `app_create_context` overload without `_st
 `app_next_iteration` call that gets past the call's early returns (`_limit` reached, application
 paused, HAF not ready; `application_loop/loop.sql:372-410`); `hive.app_context_set_stages` replaces a context's stages (both since
 1.28.10; `application_loop/loop.sql:418-423`, `application_loop/stages_functions.sql:143-197`).
+
+The distance runs to HAF's irreversible head once HAF is `LIVE`; before that to an estimated head (the
+irreversible block plus the seconds since its timestamp / 3), not to the newest block HAF has written, so a
+context that has caught up with a still syncing HAF stays in its massive stage as long as the estimate puts
+it that far behind (`application_loop/stages_functions.sql:82-119`, `application_loop/loop.sql:200-216`).
 
 `loop.sql` re-analyzes (`is_stages_analyze_required`) if the app falls behind, dropping back
 to MASSIVE. Loop state in `hafd.application_loop_state` (`stages.sql:44`).

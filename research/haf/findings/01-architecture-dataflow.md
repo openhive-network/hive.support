@@ -89,6 +89,14 @@ identical at both releases; where it differs from the code, this part follows th
 | LIVE-SYNC | `live_flush_trigger` (`indexation_state.cpp:95`) | flush every block; irreversible immediately follows the chain's irreversible |
 | LIVE (lite) | `lite_live_flush_trigger` (`indexation_state.cpp:139`) | LIVE variant (`psql-lite-mode` or `psql-lite-schema`) that flushes only irreversible blocks, one per flush (`:139-166`); since 1.28.10 the reversible tail of the P2P sync stays cached at LIVE entry and is written as it becomes irreversible (`:569-576`, `:661-711`) |
 
+**From start to `LIVE`.** Every hived start sets the state to `START` (`indexation_state.cpp:237-240`). At the
+first block of a start without replay HAF goes straight to `LIVE` only if the head block is younger than
+`psql-livesync-threshold` * 3 seconds (`:315-335`, `:352-355`) or hived has already signalled the end of
+syncing, which moves any other state to `LIVE` (`:306-313`); otherwise it enters P2P and stays there until
+that signal. The option counts 3-second block intervals and
+defaults to 0 (`sql_serializer.cpp:1068`), a check that fails unless the head block's timestamp is ahead of
+the node's clock, so with the default a restarted node normally passes through P2P even after a short stop.
+
 Two dumpers materialize the cache: `livesync_data_dumper` turns each block into one call of
 the `hive.push_block` function (`hive.push_block_lite` in lite mode), its arguments built as
 strings by writer threads (`livesync_data_dumper.cpp:53-103`); the calls pass through HAF's
@@ -171,7 +179,8 @@ Readme marks the `app_context_attach` functions deprecated, `src/hive_fork_manag
 re-attach a context / detach it for a massive sync of irreversible blocks (while detached, its
 registered tables carry no fork-manager triggers and its views show only irreversible data);
 `app_context_set_forking` / `app_context_set_non_forking` (`app_api.sql:429` / `:374`)
-choose whether the context rewinds on forks; `app_get_irreversible_block` (`app_api.sql:570`);
+choose whether the context rewinds on forks (without rebuilding its views: part 03, section "Context
+lifecycle"); `app_get_irreversible_block` (`app_api.sql:570`);
 `app_create_views_for_contexts` (`app_api.sql:1`); `app_reset_data` / `app_remove_context`.
 
 Because apps only ever read through their context's views and write to their own

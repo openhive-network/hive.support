@@ -159,7 +159,7 @@ Legacy API for Steem-era clients. All methods take positional args (`vector<vari
 Most condenser_api methods map 1:1 to database_api equivalents with legacy serialization applied. Key differences:
 - condenser_api uses positional args; database_api uses named params
 - condenser_api returns legacy_asset ("1.000 HIVE"); database_api returns NAI format ({amount, precision, nai})
-- condenser_api `get_accounts` returns extended_account: the api_account_object plus `reputation` (only with reputation_api) and `witness_votes`; its `*_history` maps come back empty and its `feed`, `blog` and other optional members are left out of the JSON (`condenser_api.cpp:340-375`); database_api `find_accounts` returns api_account_object
+- condenser_api `get_accounts` returns extended_account: the api_account_object plus `reputation` (always present, 0 unless reputation_api is enabled, `condenser_api.cpp:361-364`) and `witness_votes`; its `*_history` maps come back empty and its `feed`, `blog` and other optional members are left out of the JSON (`condenser_api.cpp:340-375`); database_api `find_accounts` returns api_account_object, takes 1 to 1000 names and silently leaves out names that do not exist (`database_api_accounts.cpp:240-254`)
 
 ### Version and Config (3)
 
@@ -318,7 +318,7 @@ rc_account_api_object: `{account, rc_manabar: {current_mana, last_update_time}, 
 - `get_ops_in_block` -- operations in a block (with only_virtual filter)
 - `get_transaction` -- lookup by transaction ID
 - `get_account_history` -- account ops with bitmask operation type filtering
-- `enum_virtual_ops` -- cursor-paginated virtual op enumeration across block ranges
+- `enum_virtual_ops` -- cursor-paginated virtual op enumeration across block ranges. Its `filter` is numbered over virtual operations only, bit N = operation id 50 + N (producer_reward, id 64, is 0x4000), unlike the operation-id bits of `get_account_history`'s `operation_filter_low`/`_high` (producer_reward is `operation_filter_high` = 0x1) (`account_history_api.hpp:206-252`)
 
 ### account_by_key_api (1 method)
 - `get_key_references` -- maps public keys to account names

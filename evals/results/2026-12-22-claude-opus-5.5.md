@@ -87,7 +87,7 @@
 | HC-E032 | held-out | fail | KB gap: the KB does not say that `database_api.find_accounts` silently leaves out names that do not exist (the `list_accounts` half was answered from the KB). |
 | HC-E033 | held-out | fail | KB gap: the KB describes the `operation_filter_low`/`_high` layout of `get_account_history` but not that `enum_virtual_ops` numbers its filter over virtual operations only (producer_reward = 0x4000); the agent declined to guess. |
 
-Both are in one contrib note (`contrib/hive-core/2026-12-22-forge-eval-heldout-gaps.md`) with their
+Both are in one contribution note (digested 2026-12-27, the facts are now in the KB) with their
 1.28.11 citations; the items stay, so the next run measures the additions.
 
 Regressions (baseline pass, KB not pass): HC-E033. Improvements on the new held-out items: HC-E034
@@ -113,7 +113,7 @@ Regressions (baseline pass, KB not pass): HC-E033. Improvements on the new held-
 
 - Held-out items for hivemind (at its pass), and fresh ones for wax and HAF at their passes; keep the
   current ones as fix checks.
-- Digest the hive-core contrib note (two API facts) into Part 10 and `reference/api.md`.
+- Digest the hive-core contrib note (two API facts) into Part 10 and `reference/api.md` (done 2026-12-27).
 - To see the held-out effect of `contrib/` notes, a KB condition without `contrib/` can be run next to
   the normal one.
 - A grader from another vendor when one is available.

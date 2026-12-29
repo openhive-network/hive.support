@@ -95,12 +95,12 @@ formula (`postgrest/utilities/rep_log10.sql:9-19`) the digit count of a value ju
 up to 18 while its first four digits are 999, so 999999999999999900 gives 115.00 and its negative
 -65.00 (recomputed in IEEE double arithmetic, which is what PostgreSQL's float8 `log` and division
 use). Those are the extremes over the range. Both answers pass under either reading. The item's text
-stays as is; saying where the extremes are reached is proposed in the gaps note below.
+stayed as it was for this run; on 2026-12-27 it was extended to say where the extremes are reached.
 
 ## KB-condition non-passes (triage)
 
 All three are KB gaps: the KB does not state the fact, at the merged revision or with the digest
-(checked by grepping both snapshots). They go to `contrib/hivemind/2026-12-22-forge-eval-heldout-gaps.md`;
+(checked by grepping both snapshots). They go to a contribution note (digested 2026-12-27, the facts are now in the KB);
 the items stay so the additions are measured.
 
 - **HM-E013** (bridge `get_account_posts` sort=blog): the KB lists the blog sort but not that the

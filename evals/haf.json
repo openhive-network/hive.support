@@ -634,7 +634,10 @@
         "Live is selected as soon as hive.app_next_iteration has no more blocks to deliver, even while HAF is not LIVE"
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "research/haf/findings/03-app-development.md (4. The stages state machine)",
+          "reference/haf/apps.md (Stages (auto-scaling batches))"
+        ],
         "source": [
           "src/hive_fork_manager/application_loop/stages_functions.sql:38-60",
           "src/hive_fork_manager/application_loop/stages_functions.sql:82-119",
@@ -719,7 +722,10 @@
         "once LIVE, HAF goes back to P2P when the node falls behind during the same run"
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "research/haf/findings/01-architecture-dataflow.md (Sync modes and flush triggers)",
+          "reference/haf/internals.md (Sync modes & dumpers)"
+        ],
         "source": [
           "src/sql_serializer/sql_serializer.cpp:1068",
           "src/sql_serializer/indexation_state.cpp:237-240",
@@ -774,7 +780,10 @@
         "the view covers only the operation types the context registered for"
       ],
       "evidence": {
-        "kb": [],
+        "kb": [
+          "research/haf/findings/03-app-development.md (3. The consume loop)",
+          "reference/haf/apps.md (App API)"
+        ],
         "source": [
           "src/hive_fork_manager/operation_stage.sql:414-508",
           "src/hive_fork_manager/operation_stage.sql:54-78",

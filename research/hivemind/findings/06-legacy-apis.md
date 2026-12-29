@@ -136,6 +136,11 @@ dispatch differences (community detection, no `muted_reasons_filter`).
   parameter NAME by caller: `follow_type` (condenser) vs `type` (follow_api),
   default `'blog'`, allowed values only `'blog'` (follows table) and
   `'ignore'` (muted table); limit validated [1,1000] (raises outside), default 1000.
+  `get_following` first takes at most 10,000 of the account's follow rows (at most 10,000 mute rows
+  for `'ignore'`), in no defined order, and only then applies `start` (exclusive) and sorts by name, so for an
+  account that follows more than 10,000 others paging cannot be relied on to list them all
+  (`condenser_api/condenser_api_get_following.sql:24-60`); `get_followers` has no such cap
+  (`condenser_api/condenser_api_get_followers.sql:20-66`).
   `get_account_reputations` differs in shape: condenser returns a bare array
   of `{account, reputation}`, follow_api wraps `{"reputations": [{name,
   reputation}]}` (raw values, limit 1000).
