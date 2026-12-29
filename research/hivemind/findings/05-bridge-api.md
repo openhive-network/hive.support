@@ -1,6 +1,6 @@
 # Hivemind Part 05 - The bridge API (36 methods)
 
-**Anchor:** hivemind `1.28.11` (`b3353882bb714566669902e0344a52ec3d878cff`, the same commit as 1.28.10).
+**Anchor:** hivemind `1.28.12` (`d280197685af736c192ecaec52da423100939cec`).
 **Scope:** the `bridge.*` namespace - the modern frontend API (denser, condenser
 "bridge" mode). Router branch -> SQL function mapping, the shared parameter
 pipeline, the bridge post object, per-method parameters/defaults/behavior.
@@ -8,7 +8,7 @@ Legacy namespaces and the vote engine `list_votes` are part 06; the
 dispatcher/error/utility layer in full depth (get_profiles internals,
 exceptions) is part 07.
 
-Paths are hivemind-repo-relative against `workspace/hivemind/b3353882bb/`;
+Paths are hivemind-repo-relative against `workspace/hivemind/d280197685/`;
 `bridge_api/` = `hive/db/sql_scripts/postgrest/bridge_api/`,
 `utilities/` = `hive/db/sql_scripts/postgrest/utilities/`.
 
@@ -318,4 +318,4 @@ does not exist`) and return ids as text.
 - `get_trending_topics` fallback tag list contents and community-rank window;
   `list_pop_communities` "newsubs" window definition.
 - `get_relationship_between_accounts` `debug`: no longer open - it is parsed and
-  never read, at 1.28.6 and 1.28.11 (method catalog).
+  never read, at 1.28.6 and 1.28.12 (method catalog).

@@ -47,7 +47,7 @@ app (`reference/haf/apps.md`), forks & reversibility (`reference/haf/forks.md`),
 (`reference/haf/filtering.md`).
 
 **Using Hivemind** (the social API: posts, follows, communities, notifications)?
-Start at `reference/hivemind/README.md` (anchored to hivemind `1.28.11`):
+Start at `reference/hivemind/README.md` (anchored to hivemind `1.28.12`):
 architecture & deployment (`reference/hivemind/architecture.md`), schema
 (`reference/hivemind/schema.md`), sync internals (`reference/hivemind/sync.md`),
 operation semantics (`reference/hivemind/operations.md`), API methods
@@ -207,8 +207,8 @@ own surface (SQL indexing + the app framework).
 
 ### Hivemind (Complete)
 8-part source-level analysis of the Hivemind social API layer, completed 2026-08-02.
-Anchored to hivemind `1.28.11` (`b3353882bb`, the same commit as 1.28.10), re-anchored 2026-12-22 from
-`1.28.6`; it pairs with HAF `1.28.11` (`a3da4ba931`). Documents hivemind's own surface (the Python
+Anchored to hivemind `1.28.12` (`d280197685`), re-anchored 2026-12-29 from
+`1.28.11`; it pairs with HAF `1.28.12` (`8fde41c10a`), the HAF KB's anchor. Documents hivemind's own surface (the Python
 indexer, the `hivemind_app` schema, and the PL/pgSQL + PostgREST API); protocol and HAF
 mechanics are cross-referenced, not re-derived.
 

@@ -1,7 +1,7 @@
 # Hivemind: Architecture & Deployment (cheat sheet)
 
-Anchor `1.28.11` (`b3353882bb`, the same commit as `1.28.10`); runs on HAF `1.28.11`
-(`a3da4ba931`), the HAF KB's anchor. Depth: findings part 01. Paths are
+Anchor `1.28.12` (`d280197685`); runs on HAF `1.28.12`
+(`8fde41c10a`), the HAF KB's anchor. Depth: findings part 01. Paths are
 hivemind-repo-relative.
 
 ## Dataflow
@@ -20,9 +20,9 @@ hived -> HAF (haf_block_log)                                [HAF KB]
 
 | Mode | Effect |
 |------|--------|
-| `build_schema` | Create schemas + tables + runtime SQL, no sync; on an installed database whose recorded table-schema digest differs from the code's, also applies the table upgrade (`hive/db/db_state.py:352-359`) |
+| `build_schema` | Create schemas + tables + runtime SQL, no sync; on an installed database whose recorded table-schema digest differs from the code's, also applies the table upgrade (`hive/db/db_state.py:355-362`) |
 | `upgrade_schema` | Run upgrade scripts, then build runtime SQL |
-| `sync` | The consume loop; refuses to start (exit 1) while the recorded table-schema digest differs (`hive/db/db_state.py:338-341`, `hive/indexer/sync.py:107-111`) |
+| `sync` | The consume loop; refuses to start (exit 1) while the recorded table-schema digest differs (`hive/db/db_state.py:341-344`, `hive/indexer/sync.py:107-111`) |
 | `status` | DbState status dump |
 | `completion` | Bash completion file |
 | `server` | REMOVED - raises (use container `server` -> start_postgrest.sh) |
@@ -30,13 +30,13 @@ hived -> HAF (haf_block_log)                                [HAF KB]
 Table-schema digest (since 1.28.10): the SHA-256 of `upgrade/upgrade_table_schema.sql` and
 `upgrade/upgrade_runtime_migration.sql`, recorded in `hivemind_app.hive_table_schema` by
 `setup()` and by the upgrade; a database recording another digest, or none, is behind
-(`hive/db/schema.py:451-477`, `hive/db/db_state.py:338-359`). **No in-place upgrade from
-1.28.6**: at 1.28.11 account ids are HAF's account ids and -1 means "no account" (1.28.6
+(`hive/db/schema.py:451-477`, `hive/db/db_state.py:341-362`). **No in-place upgrade from
+1.28.6**: at 1.28.12 account ids are HAF's account ids and -1 means "no account" (1.28.6
 numbered accounts itself, HAF's id in `haf_id`, 0 = "no account"; findings part 02, section
 "1.3 Accounts"), and the table upgrade first raises "... a full resync is required (uninstall
 hivemind and sync it again)" when `hive_accounts` has a `haf_id` column and rows, as every
 database set up by 1.28.6 (or 1.28.8) has (`hive/db/sql_scripts/upgrade/upgrade_table_schema.sql:1-11`):
-1.28.6 -> 1.28.11 is an uninstall and a full sync.
+1.28.6 -> 1.28.12 is an uninstall and a full sync.
 
 Key options (CLI > ENV > `./hive.conf`): `--database-url` (`DATABASE_URL`),
 `--test-max-block` (stop + finalize indexes), `--community-start-block`
@@ -61,7 +61,7 @@ Massive-sync options (since 1.28.10; env var = the name upper-cased, `_` for `-`
 | Image | Contents |
 |-------|----------|
 | `instance` | python:3.14-slim-bookworm base (stage `runtime-build`; the `runtime` stage is `FROM ${RUNTIME_IMAGE}`, default `runtime-build`, since 1.28.10; `Dockerfile:9,13,63`), uid-4000 `haf_admin` and uid-1000 `hivemind` users (`Dockerfile:50,54`), venv+wheel, PostgREST binary from the common-ci-configuration image pinned by commit (`Dockerfile:5,11`; v12.0.2 per the README and that image's Dockerfile as read in the 1.28.6 pass), scripts as `/home/hivemind/app`, mock data, bundled reptracker+hafah apps; `STOPSIGNAL SIGINT` |
-| `postgrest-rewriter` | openresty 1.27.1.1-1-alpine + `hivemind_nginx.conf.template` + `rewrite_rules.conf`; port 80 proxy -> `hivemind-postgrest-server:8080` (hardcoded upstream name, resolved per request through `resolver ${RESOLVER} valid=10s`; env `RESOLVER`, default `127.0.0.11`, Docker's embedded DNS; since 1.28.10), port 81 `/health` -> 204 (`Dockerfile.rewriter:1-7`, `docker/rewriter_entrypoint.sh:4-17`, `docker/hivemind_nginx.conf.template:19-20,65,76-82`) |
+| `postgrest-rewriter` | openresty 1.27.1.1-1-alpine + `hivemind_nginx.conf.template` + `rewrite_rules.conf`; port 80 proxy -> `hivemind-postgrest-server:8080` (hardcoded name, looked up at request time through the DNS servers in env `RESOLVER` (since 1.28.10), default `127.0.0.11`, Docker's embedded DNS, never `/etc/hosts`; an address is kept 10 s, the last known one while DNS fails; since 1.28.12 idle connections to PostgREST are reused, at most 64 per worker), port 81 `/health` -> 204 (`Dockerfile.rewriter:1-7`, `docker/rewriter_entrypoint.sh:4-17`, `docker/hivemind_nginx.conf.template:24-35,84-148,159-165`) |
 
 Entrypoint commands (`docker_entrypoint.sh`): `setup`/`install_app`
 (setup_postgres -> [--with-apps: reptracker+hafah] -> install_app ->
@@ -85,7 +85,7 @@ Order: **HAF -> reputation_tracker -> hivemind indexer -> server + rewriter**.
 | Roles | `hivemind` (HAF app role; schema owner; sync; PostgREST anon), `hivemind_user` (query; base group `hive_applications_group`; optional `--statement-timeout`) |
 | Schemas | `hivemind_app` (data), `hivemind_endpoints` (API), `hivemind_postgrest_utilities` (helpers) - all owned by `hivemind` |
 | DB settings at install | `join_collapse_limit`=16, `from_collapse_limit`=16, `jit`=off (database-wide; upgrade ASSERTS them), `GRANT CREATE ON DATABASE` to hivemind |
-| Extensions | `plpython3u` REQUIRED (search preprocessor); `pg_search` optional (BM25; created with `CASCADE` since 1.28.8, `hive/db/schema.py:50-60`; every start logs whether full-text search is usable, since 1.28.10, `hive/db/schema.py:63-99`, `hive/db/db_state.py:361,370-391`) |
+| Extensions | `plpython3u` REQUIRED (search preprocessor); `pg_search` optional (BM25; created with `CASCADE` since 1.28.8, `hive/db/schema.py:50-60`; every start logs whether full-text search is usable, since 1.28.10, `hive/db/schema.py:63-99`, `hive/db/db_state.py:364,373-394`) |
 | Cross-app grants | reptracker_owner+user -> hivemind; hafah_owner -> hivemind, hafah_user -> hivemind_user (UNCONDITIONAL - HAfAH must exist) |
 | Uninstall | `hive.app_remove_context` + DROP SCHEMA hivemind_app CASCADE + DROP OWNED BY/ROLE hivemind |
 
@@ -106,8 +106,8 @@ Order: **HAF -> reputation_tracker -> hivemind indexer -> server + rewriter**.
   stage mechanics: HAF KB part 03, section "4. The stages state machine"). A new context gets
   the initial set; every `hive sync` start writes the set that applies, initial while
   `hive_state.last_completed_block_num` <= 1, when it differs
-  (`hive/indexer/sync.py:115-116,127-130`, `hive/db/db_state.py:1150-1163`); finalization's
-  completion step switches to the catch-up set (`hive/db/db_state.py:1793`) and the upgrade
+  (`hive/indexer/sync.py:115-116,127-130`, `hive/db/db_state.py:1153-1166`); finalization's
+  completion step switches to the catch-up set (`hive/db/db_state.py:1806`) and the upgrade
   rewrites an existing context to it
   (`hive/db/sql_scripts/upgrade/upgrade_runtime_migration.sql:41-61`). At 1.28.6: one set,
   `MASSIVE_WITHOUT_INDEXES` at 201600 blocks, `MASSIVE_WITH_INDEXES` at 101, both batch 1000.
@@ -120,7 +120,7 @@ Order: **HAF -> reputation_tracker -> hivemind indexer -> server + rewriter**.
   (`hive/db/sql_scripts/schema/register_indexes.sql:6-67`; 41 at 1.28.6); FKs via
   `hive.app_save_and_drop_foreign_keys`/`app_restore_foreign_keys`.
 - Since 1.28.8 (none at 1.28.6): each runtime-code load registers hivemind in HAF's
-  application registry when HAF has `hive.app_register`, at 1.28.11 as application
+  application registry when HAF has `hive.app_register`, at 1.28.12 as application
   `hivemind` with context `hivemind_app` and completed-block function
   `hivemind_app.completed_block_num()` (`hive/indexer/hive_db/haf_functions.py:145-188`;
   registry: HAF KB part 03, section "1. The app model"); `hive sync` holds HAF's
@@ -154,7 +154,7 @@ matches no REST prefix, such as `/` [inferred from the rules]. After the rules, 
 URI starts with `/rpc/` goes upstream as a POST whose form-encoded body is its query
 parameters, except PostgREST's reserved names (`select`, `columns`, `on_conflict`, and
 names whose last dot-separated part is `limit`, `offset`, `order`, `and` or `or`), which stay
-in the query string (since 1.28.10; `docker/hivemind_nginx.conf.template:29-61`). The OpenAPI
+in the query string (since 1.28.10; `docker/hivemind_nginx.conf.template:50-82`). The OpenAPI
 document's server URL `/hivemind-api` is a prefix the rules do not handle: the test compose
 strips it in front of them, as per its comment the API node's reverse proxy does
 (`docker/docker-compose-test.yml:72-83`).
@@ -167,7 +167,7 @@ answers was not verified). Version stamped into the OpenAPI at image build.
 
 ## Gotchas (see hub README for the full list)
 
-- No `haf` submodule at 1.28.11 (nor at 1.28.6) - CI finds the HAF image; helper scripts are
+- No `haf` submodule at 1.28.12 (nor at 1.28.6) - CI finds the HAF image; helper scripts are
   fetched from common-ci-configuration (default ref `develop` - pin for
   reproducible manual builds).
 - `hive_state` carries version/git-rev stamps; `hive.get_info` exposes them. The git

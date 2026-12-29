@@ -1,6 +1,6 @@
 # Hivemind: Serving Internals (cheat sheet)
 
-Anchor `1.28.11` (`b3353882bb`, the same commit as 1.28.10). Depth: findings
+Anchor `1.28.12` (`d280197685`). Depth: findings
 part 07 (+ 05 for the validator, 01 for the rewriter). SQL under
 `postgrest/` (`home.sql`, `utilities/`) and `endpoints/`.
 
@@ -19,7 +19,7 @@ GET  32 REST routes -> rewriter -> /rpc/<fn> (as a form POST) -> REST function
       rest_post_call, and pages the result itself)
 ```
 
-33 rewrite rules (`rewrite_rules.conf:1-98`): 32 REST GET routes at 1.28.11 (2
+33 rewrite rules (`rewrite_rules.conf:1-98`): 32 REST GET routes at 1.28.12 (2
 at 1.28.6, 5 at 1.28.8) and the catch-all to `/rpc/home`. They match path
 prefixes whatever the HTTP method, so `home` gets only paths outside the 32
 prefixes, such as `/` [inferred from the rules]. Since 1.28.10 the rewriter
@@ -27,7 +27,7 @@ forwards a GET to `/rpc/*` as a POST whose form body carries the query
 parameters, except PostgREST's reserved names (`select`, `columns`,
 `on_conflict`, names whose last dot-separated part is `limit`, `offset`,
 `order`, `and` or `or`), which stay in the query string
-(`docker/hivemind_nginx.conf.template:42-61`): GET `/` thus reaches PostgREST
+(`docker/hivemind_nginx.conf.template:63-82`): GET `/` thus reaches PostgREST
 as a POST to `/rpc/home` with an empty body, and which `home` overload answers
 it was not verified (part 01, section 10.1). Since 1.28.10 the response carries
 the request `id` with its JSON type (a string at 1.28.6; `home.sql:24-27`).
@@ -99,7 +99,7 @@ part 06, Cross-references to existing parts).
 | get_muted_accounts_list | the `muted_id`s of `muted_accounts_by_id_view`: direct mutes + the mutes of followed mute lists (one level); only caller the REST ops exclusion (list methods read the view themselves) |
 | get_profiles / extract_profile_metadata | profile objects; `metadata.profile` from posting_json_metadata, or from json_metadata when that is empty, not JSON or under 3 characters (one source, not merged); at most 1000 names, `[]` for none (since 1.28.10), a missing account raises -32602 |
 
-Sources at 1.28.11: `utilities/parse_argument_from_json.sql:66-70,117-121,162-177`,
+Sources at 1.28.12: `utilities/parse_argument_from_json.sql:66-70,117-121,162-177`,
 `utilities/find_account_id.sql:11-19`, `utilities/rep_log10.sql:1-22`,
 `hive/db/sql_scripts/utility_functions.sql:160-171`,
 `utilities/notifications.sql:1-34,36-69,71-143`,
@@ -123,7 +123,7 @@ Discovery 2 and section 7 Upgrade machinery).
 | response.headers | Cache-Control set by five REST fns: the ops fn max-age=31536000 when its `to-block` resolves at or below HAF's irreversible block, else 2 (no `to-block` -> 2); pending-author/curation rewards (since 1.28.8) and `/version` (since 1.28.10) 2; `/sync-status` (since 1.28.8) 0 |
 | hivemind.lite_intercept | since 1.28.10: `on` makes `dispatch` offer every call (REST wrappers included) to `lite_posts.intercept`, a function hivemind does not install, and return its non-NULL result; hivemind never sets it (per the PostgREST README the lite_posts installer does, with ALTER DATABASE ... SET) |
 
-Sources at 1.28.11: `hive/conf.py:17,340-346`, `hive/db/db_state.py:364`;
+Sources at 1.28.12: `hive/conf.py:17,340-346`, `hive/db/db_state.py:367`;
 `endpoints/accounts/get_ops_by_account.sql:181-185`,
 `endpoints/accounts/get_account_pending_author_rewards.sql:90`,
 `endpoints/accounts/get_account_pending_curation_rewards.sql:69`,
@@ -140,14 +140,14 @@ substituted as the host of each path's REST call example
 `PGRST_DB_ROOT_SPEC=home`, GET / serves it while POST / hits `home(JSON)` -
 one name, two overloads, two protocols (through the rewriter GET / arrives as
 a POST to `/rpc/home`, see Request flow). Spec version stamped at image build.
-At 1.28.11 the document has 32 paths, all GET, and 35 component schemas (2 and
+At 1.28.12 the document has 32 paths, all GET, and 35 component schemas (2 and
 7 at 1.28.6); its `servers` URL is the relative `/hivemind-api`.
 
 ## search pipeline
 
 `find_text` -> gate on `pg_search` extension (raises if absent) ->
 `preprocess_search_query` (plpython3u SECURITY DEFINER: quoted phrases, +/-,
-title:/body: fields, unclosed-quote repair; at 1.28.11 words, +/- terms and
+title:/body: fields, unclosed-quote repair; at 1.28.12 words, +/- terms and
 unquoted field values are lowercased and every ASCII punctuation character in
 them backslash-escaped, phrases escape `\` and `"` (a standalone phrase takes
 the character after a `\` literally), a term without a letter, digit or So

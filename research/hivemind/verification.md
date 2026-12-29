@@ -1,7 +1,55 @@
 # Verification Report
 
 - Topic: `hivemind`
-- Pinned: `1.28.11` (`b3353882bb714566669902e0344a52ec3d878cff`)
+- Pinned: `1.28.12` (`d280197685af736c192ecaec52da423100939cec`)
+- Previous anchor: `1.28.11` (`b3353882bb714566669902e0344a52ec3d878cff`)
+- Run: 2026-12-29
+- Method: a small release on top of the full pass of 2026-12-22 (second half of this file).
+  1. The code diff was read in full: six commits on top of 1.28.11, 8 files (+662/-41): the nginx
+     template of the rewriter, `hive/db/db_state.py`, the new `hive/db/lock_blockers.py`, three
+     test files, `README.md` and the repository's CLAUDE.md. No SQL file changed, so the schema, the
+     indexing functions and the API are those of 1.28.11.
+  2. Line shift by script: every citation into code that is byte-identical in both releases was
+     renumbered (194 numbers in 8 KB files) and checked; the citations into the nginx template and
+     `README.md`, which the script does not parse, were redone by hand.
+  3. The text on changed code rewritten by hand from the diff and the new tests, and every
+     statement "at 1.28.11" checked: it stays where it tells the two releases apart and became
+     1.28.12 where it named the anchor.
+  4. Independent audit of the whole change set, on Opus, with isolated inputs, in three rounds
+     (the release's changes, the fixes, the fixes of those): 39 citation rows, 8 of them planted,
+     and 165 statements, 4 of them planted; every planted error was caught. Every finding was
+     checked by hand in the source before an edit.
+  5. A final scan of every citation in the KB that resolves to hivemind.
+- It pairs with HAF 1.28.12 (`8fde41c10a`, the HAF KB's anchor): haf_api_node 1.28.12 runs every
+  image at 1.28.12. The protocol layer stays the hive-core KB's hived 1.28.11 (`523aafd5cd`).
+
+## What changed 1.28.11 -> 1.28.12
+
+| Area | What the KB now says | Where |
+|------|----------------------|-------|
+| Foreign keys | a drop or restore that times out on its locks is tried again after 2 s (a growing wait at 1.28.11), and each timeout logs which backends held the lock; the compaction of `hive_posts` keeps the growing wait | part 03, Discovery 5 and the crash-safety table; `reference/hivemind/sync.md` |
+| Rewriter | its connections to PostgREST stay open and are reused; it looks the name up itself through the DNS servers in `RESOLVER` and never reads `/etc/hosts`; an IP address, IPv6 too, may replace the name; port 80 listens with a backlog of 4096 | part 01, section 6.2; `reference/hivemind/architecture.md`; HM-E023 |
+
+## Results of this pass
+
+- Citations: 12 KB files carry 1489 line ranges into hivemind, all of them unchanged at 1.28.12 and
+  attributed to one file. The script does not parse citations into the nginx template, `README.md`,
+  `Dockerfile`, `rewrite_rules.conf`, `setup.cfg` and `.gitmodules`: the first two changed and were
+  read by hand, the others are the same files as at 1.28.11.
+- Corrected on the way, wrong or loose at 1.28.11 too: `hive_posts.is_declined` had a writer until
+  the rewrite of 2020 (the KB said it never had one; it is still always FALSE); what reads
+  `hive_posts.block_num`; a backslash in a quoted search phrase is literal only when the phrase
+  stands alone; declined posts rank in trending and hot by votes and age, and their pending payouts
+  count in the payout sorts, the tag totals and the ranking of communities; which staging tables
+  the recovery after a PostgreSQL crash truncates.
+- Nothing was run: no node, no database, no nginx. The rewriter's text comes from the template, its
+  Lua code and its comments.
+
+---
+
+# The pass of 2026-12-22: 1.28.6 -> 1.28.11
+
+- Anchor then: `1.28.11` (`b3353882bb714566669902e0344a52ec3d878cff`)
 - Previous anchor: `1.28.6` (`cab9e328bfd5bd9da2d228d68db75b07b7ae8f93`)
 - Run: 2026-12-22
 - Method:

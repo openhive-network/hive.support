@@ -1,6 +1,6 @@
 # Hivemind: Operation Semantics (cheat sheet)
 
-Anchor `1.28.11` (`b3353882bb`, the same commit as 1.28.10).
+Anchor `1.28.12` (`d280197685`).
 Depth: findings part 04. Handlers live in
 `massive_sync.sql`, `hive_post_operations.sql`, `hafapp_api.sql`,
 `follow_ops.sql`, `community.sql`.

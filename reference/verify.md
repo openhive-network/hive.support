@@ -5,7 +5,7 @@ does happen. When a question can be settled by running something, run it and rep
 observed result; cite the KB for the mechanism. When no tool applies, say the claim is
 source-derived and cite the section and `file:line`.
 
-Anchors: hived `1.28.11` (`523aafd5cd`), wax `2.1.0`, HAF `1.28.12`, hivemind `1.28.11`. Method names below are
+Anchors: hived `1.28.11` (`523aafd5cd`), wax `2.1.0`, HAF `1.28.12`, hivemind `1.28.12`. Method names below are
 the ones listed in `api.md`; source citations are into the pinned hived tree.
 
 | Claim type | Authoritative check | KB background |
@@ -184,7 +184,7 @@ does (`libraries/utilities/CMakeLists.txt:5`).
   (`haf/schema.md` > The per-context views); in `events_queue`, `block_num` is a fork id for
   `BACK_FROM_FORK` (`haf/schema.md` > Events & forks).
 - Hivemind deployed version: `hive.get_info` (`hivemind/architecture.md` > Gotchas). Payout
-  decline: do not read `hive_posts.is_declined` (never wired, always FALSE); infer from
+  decline: do not read `hive_posts.is_declined` (no writer, always FALSE); infer from
   `max_accepted_payout = '0.000 HBD'` (`hivemind/README.md` > L1 consistency). Bridge vs
   condenser objects differ (`hivemind/api.md` > Response objects).
 

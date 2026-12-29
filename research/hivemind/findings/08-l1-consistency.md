@@ -1,10 +1,11 @@
 # Hivemind Part 08 - L1 Consistency Cross-Check (hivemind vs hive-core)
 
-**Anchors:** hivemind `1.28.11` (`b3353882bb`, worktree
-`workspace/hivemind/b3353882bb/`) cross-checked against hive-core `1.28.11`
-(`523aafd5cd`, worktree `workspace/hive-core/523aafd5cd/`), the hived commit
-that HAF `1.28.11` (`a3da4ba931`, worktree `workspace/haf/a3da4ba931/`) embeds
-as its `hive` submodule; HAF consulted where L1 semantics live in HAF.
+**Anchors:** hivemind `1.28.12` (`d280197685`, worktree
+`workspace/hivemind/d280197685/`) cross-checked against hive-core `1.28.11`
+(`523aafd5cd`, worktree `workspace/hive-core/523aafd5cd/`); HAF `1.28.12`
+(`8fde41c10a`, worktree `workspace/haf/8fde41c10a/`) embeds as its `hive` submodule
+the hived commit after it (`f3165499e`, exit codes, no protocol change). HAF is
+consulted where L1 semantics live in HAF.
 
 **Scope:** hivemind is an L2 that RE-DERIVES protocol semantics instead of
 reading hived state. Every re-derivation embeds an assumption about how Hive
@@ -191,7 +192,7 @@ carry HAF's ids only on a mainnet hived build (Discovery 9).
   comment, `core:libraries/chain/database_init.cpp:300-305`), so with the time
   of the block before that op's block as `created_at`, as for every real op
   (Discovery 13; `massive_sync.sql:729-732,1125`).
-- **Account ids (at 1.28.11)**: the seeds carry ids 0-3, HAF's ids for them on
+- **Account ids (at 1.28.12)**: the seeds carry ids 0-3, HAF's ids for them on
   a mainnet hived build: HAF stores hived's account object id
   (`haf:src/sql_serializer/accounts_collector.cpp:115-122`) and such a build
   creates these four first. Every other account takes its HAF id when its
@@ -221,18 +222,19 @@ carry HAF's ids only on a mainnet hived build (Discovery 9).
 - **Impact**: the multi-cashout era is modeled correctly - a place where a
   "CPU fires at every payout" assumption would have corrupted pre-2017 state.
 
-### 11. GAP (vestigial): `is_declined` was never wired - draft-schema residue
+### 11. GAP (vestigial): nothing has written `is_declined` since the 2020 rewrite
 - **What**: `hive_posts.is_declined` (`schema/create_tables.sql:43`) has no
   producer in the entire tree - the comment_options handler
   (`massive_sync.sql:2609-2685`) does not derive it from
   `max_accepted_payout == 0.000 HBD` (the L1 payout-decline mechanism,
-  hive-core KB `reference/operations.md` comment_options). History (verified
-  by grepping tags 0.25.4, v1.24.2, v1.25.2, v1.26.0, 1.27.10): the column
-  was definition-only from its birth in the 2018 draft-schema commit
-  (`758fabeb "draft schema mods #28"`) - this is never-completed wiring from
-  the communities-rewrite draft, NOT a regression from a working feature.
-  It was still definition-only at 1.28.6; since 1.28.8 its only readers are
-  the two pending-rewards REST endpoints
+  hive-core KB `reference/operations.md` comment_options). History (from
+  git): the column was added to the posts cache table by `758fabeb8`
+  (2017-12-08) and filled by the indexer from `c8b79af8a` (2017-12-11) on; the
+  rewrite of 2020 moved it to `hive_posts` (`d7269c254`) and removed that
+  writer (`74e8d6a34`, 2020-07-30). So it is a flag that lost its writer, and
+  no release since has one (grepped: v1.24.0, v1.24.2, v1.25.2, v1.26.0,
+  1.27.10, 1.28.6, 1.28.8, 1.28.11, 1.28.12). Since 1.28.8 its only readers
+  are the two pending-rewards REST endpoints
   (`endpoints/accounts/get_account_pending_author_rewards.sql:99`,
   `endpoints/accounts/get_account_pending_curation_rewards.sql:79`), whose
   `is_declined` branches never fire; a declined post still contributes 0
@@ -245,10 +247,13 @@ carry HAF's ids only on a mainnet hived build (Discovery 9).
   posts get CPU but no comment_reward, so payout stays 0 and pending zeroes
   at cashout). The real hazards: (a) anyone querying the COLUMN directly
   (analytics, HAF apps, agents reading the schema) gets FALSE for every post
-  ever - silently wrong data; (b) declined posts participate fully in
-  trending/hot/payout-sorted lists and in `payout_stats_view` pending sums
-  via pending payouts that will pay 0 - internally consistent, but
-  payout-sorted surfaces can show never-paying posts. Recommend upstream:
+  ever - silently wrong data; (b) declined posts take part in trending and
+  hot like any other (scores from vote rshares and age,
+  `update_posts_rshares.sql:54-55`), and through pending payouts that will
+  pay 0 in the payout-sorted lists, the sums of `payout_stats_view`, the
+  totals of `condenser_api.get_trending_tags` and the ranking of communities
+  (`condenser_api_get_trending_tags.sql:23,37`; `update_communities_rank.sql:15,23`) -
+  internally consistent, but payout-sorted surfaces can show never-paying posts. Recommend upstream:
   drop the column, or wire it if decline-aware filtering is wanted.
 
 ### 12. CONSISTENT: ECV fires for every vote application, including unvotes
@@ -377,7 +382,7 @@ carry HAF's ids only on a mainnet hived build (Discovery 9).
    robustness/portability gap; harmless on mainnet today because both
    treasury names pre-existed as regular accounts, but bites on fresh chains
    and any future hardfork-created account.
-2. `is_declined` dead column (Discovery 11) - never-wired draft residue;
+2. `is_declined` dead column (Discovery 11), without a writer since 2020;
    drop or wire (since 1.28.8 two REST endpoints read it, in branches that
    never fire).
 3. (Documentation-grade) active-auth custom_jsons ignored (Discovery 6) and

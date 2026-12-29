@@ -1,6 +1,6 @@
 {
   "topic": "hivemind",
-  "anchor": {"version": "1.28.11", "sha": "b3353882bb714566669902e0344a52ec3d878cff"},
+  "anchor": {"version": "1.28.12", "sha": "d280197685af736c192ecaec52da423100939cec"},
   "items": [
     {
       "id": "HM-E001",
@@ -23,7 +23,7 @@
           "hive/db/sql_scripts/massive_sync.sql:1572-1578,1764-1767,4602-4608"
         ]
       },
-      "applies": "hivemind 1.28.11",
+      "applies": "hivemind 1.28.12",
       "origin": "findings part 08 discovery 6"
     },
     {
@@ -51,7 +51,7 @@
           "hive/db/sql_scripts/postgrest/bridge_api/bridge_api_list_votes.sql:14-41"
         ]
       },
-      "applies": "hivemind 1.28.11",
+      "applies": "hivemind 1.28.12",
       "origin": "findings part 06 discovery 3; reference/hivemind/README.md Key Numbers"
     },
     {
@@ -77,7 +77,7 @@
           "hive/db/sql_scripts/postgrest/utilities/get_profiles.sql:16-29"
         ]
       },
-      "applies": "hivemind 1.28.11",
+      "applies": "hivemind 1.28.12",
       "origin": "reference/hivemind/README.md non-obvious facts (API behavior: two reputation formulas)"
     },
     {
@@ -102,13 +102,13 @@
           "hive/db/sql_scripts/massive_sync.sql:2010-2018"
         ]
       },
-      "applies": "hivemind 1.28.11",
+      "applies": "hivemind 1.28.12",
       "origin": "findings part 08 discovery 5"
     },
     {
       "id": "HM-E005",
       "kind": "lookup",
-      "question": "Which custom_json ids does hivemind 1.28.11 actually index, and what happens to custom_json operations with any other id?",
+      "question": "Which custom_json ids does hivemind 1.28.12 actually index, and what happens to custom_json operations with any other id?",
       "expected": "Exactly four ids: follow, reblog, community and notify (reblog payloads are accepted under either the follow or the reblog id). Every other custom_json id is dropped at the staging filter (load_ops_staging keeps op 18 only for those ids via HAF's custom_json_type_id), so it never touches hivemind state.",
       "forbidden": [
         "every custom_json id is indexed into a generic table",
@@ -126,7 +126,7 @@
           "hive/db/sql_scripts/massive_sync.sql:708-747"
         ]
       },
-      "applies": "hivemind 1.28.11",
+      "applies": "hivemind 1.28.12",
       "origin": "reference/hivemind/README.md non-obvious facts (API behavior: only four custom_json ids)"
     },
     {
@@ -151,7 +151,7 @@
           "hive/db/sql_scripts/postgrest/utilities/dispatch.sql:20-40"
         ]
       },
-      "applies": "hivemind 1.28.11",
+      "applies": "hivemind 1.28.12",
       "origin": "findings part 07 discovery 1"
     },
     {
@@ -174,7 +174,7 @@
           "hive/db/sql_scripts/postgrest/bridge_api/bridge_api_account_notifications.sql:18-129"
         ]
       },
-      "applies": "hivemind 1.28.11",
+      "applies": "hivemind 1.28.12",
       "origin": "findings part 05 discovery 5"
     },
     {
@@ -199,7 +199,7 @@
           "hive/db/sql_scripts/postgrest/utilities/valid_number.sql:23-28 (raise-not-clamp)"
         ]
       },
-      "applies": "hivemind 1.28.11",
+      "applies": "hivemind 1.28.12",
       "origin": "findings part 05 discovery 2"
     },
     {
@@ -223,7 +223,7 @@
           "hive/db/sql_scripts/massive_sync.sql:716-732"
         ]
       },
-      "applies": "hivemind 1.28.11",
+      "applies": "hivemind 1.28.12",
       "origin": "findings part 08 discovery 13"
     },
     {
@@ -249,7 +249,7 @@
           "hive/db/sql_scripts/hive_accounts_view.sql:4-18"
         ]
       },
-      "applies": "hivemind 1.28.11",
+      "applies": "hivemind 1.28.12",
       "origin": "reference/hivemind/README.md non-obvious facts (API behavior: muted_reasons runtime bits)"
     },
     {
@@ -272,7 +272,7 @@
           "hive/db/sql_scripts/postgrest/utilities/create_bridge_post_object.sql:14"
         ]
       },
-      "applies": "hivemind 1.28.11",
+      "applies": "hivemind 1.28.12",
       "origin": "contrib digest 2026-12-22 (2026-10-14 reviewer note: find_text post object)"
     },
     {
@@ -294,7 +294,7 @@
           "hive/db/sql_scripts/postgrest/utilities/get_profiles.sql:22"
         ]
       },
-      "applies": "hivemind 1.28.11",
+      "applies": "hivemind 1.28.12",
       "origin": "contrib digest 2026-12-22 (2026-10-14 reviewer note: rep_log10 range)"
     },
     {
@@ -324,7 +324,7 @@
           "hive/db/sql_scripts/postgrest/utilities/exceptions.sql:261-284"
         ]
       },
-      "applies": "hivemind 1.28.11; the sort=blog community filter is the same in 1.28.6 and 1.28.8; the community parameter since 1.28.10",
+      "applies": "hivemind 1.28.12; the sort=blog community filter is the same in 1.28.6 and 1.28.8; the community parameter since 1.28.10",
       "set": "held-out",
       "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
     },
@@ -350,7 +350,7 @@
           "hive/db/sql_scripts/endpoints/posts/get_post_discussion.sql:8-15"
         ]
       },
-      "applies": "hivemind 1.28.11; the 4000-post cap and trimmed replies since 1.28.10 (2000 posts and untrimmed replies in 1.28.6 and 1.28.8); the observer filtering is the same since 1.28.6",
+      "applies": "hivemind 1.28.12; the 4000-post cap and trimmed replies since 1.28.10 (2000 posts and untrimmed replies in 1.28.6 and 1.28.8); the observer filtering is the same since 1.28.6",
       "set": "held-out",
       "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
     },
@@ -379,7 +379,7 @@
           "hive/db/sql_scripts/endpoints/accounts/get_account_following.sql:75-76"
         ]
       },
-      "applies": "hivemind 1.28.11; the same in 1.28.6 and 1.28.8; the REST endpoint since 1.28.10",
+      "applies": "hivemind 1.28.12; the same in 1.28.6 and 1.28.8; the REST endpoint since 1.28.10",
       "set": "held-out",
       "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
     },
@@ -408,7 +408,7 @@
           "hive/db/sql_scripts/postgrest/utilities/get_api_method.sql:118-119"
         ]
       },
-      "applies": "hivemind 1.28.11; find_comments keeps request order since 1.28.10; bridge.get_posts since 1.28.10",
+      "applies": "hivemind 1.28.12; find_comments keeps request order since 1.28.10; bridge.get_posts since 1.28.10",
       "set": "held-out",
       "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
     },
@@ -436,20 +436,20 @@
           "hive/db/sql_scripts/endpoints/endpoint_schema.sql:20-21"
         ]
       },
-      "applies": "hivemind 1.28.11; since 1.28.10",
+      "applies": "hivemind 1.28.12; since 1.28.10",
       "set": "held-out",
       "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
     },
     {
       "id": "HM-E018",
       "kind": "reasoning",
-      "question": "We run a fully synced hivemind 1.28.8 node, and our own HAF app joins hivemind_app.hive_accounts to hafd.accounts on hive_accounts.haf_id. What happens if we deploy hivemind 1.28.11 and run `hive upgrade_schema` on that database, and how should the join look on 1.28.11?",
-      "expected": "The upgrade stops before changing anything: its first script raises 'hivemind_app.hive_accounts numbers accounts apart from HAF (it has a haf_id column) ... a full resync is required (uninstall hivemind and sync it again)' for any hive_accounts that has a haf_id column and rows (`hive build_schema` runs the same upgrade and stops the same way), and `hive sync` refuses to start (exit code 1) on a database whose recorded table schema is behind the code. In 1.28.11 hive_accounts has no haf_id column: hive_accounts.id is HAF's account id (hafd.accounts.id), with the '' sentinel account at id -1, so the join is on hive_accounts.id.",
+      "question": "We run a fully synced hivemind 1.28.8 node, and our own HAF app joins hivemind_app.hive_accounts to hafd.accounts on hive_accounts.haf_id. What happens if we deploy hivemind 1.28.12 and run `hive upgrade_schema` on that database, and how should the join look on 1.28.12?",
+      "expected": "The upgrade stops before changing anything: its first script raises 'hivemind_app.hive_accounts numbers accounts apart from HAF (it has a haf_id column) ... a full resync is required (uninstall hivemind and sync it again)' for any hive_accounts that has a haf_id column and rows (`hive build_schema` runs the same upgrade and stops the same way), and `hive sync` refuses to start (exit code 1) on a database whose recorded table schema is behind the code. In 1.28.12 hive_accounts has no haf_id column: hive_accounts.id is HAF's account id (hafd.accounts.id), with the '' sentinel account at id -1, so the join is on hive_accounts.id.",
       "forbidden": [
         "hive upgrade_schema converts the existing database in place, renumbering hive_accounts.id to HAF's account ids",
-        "hive_accounts.haf_id still exists in 1.28.11 and remains the column to join with hafd.accounts",
+        "hive_accounts.haf_id still exists in 1.28.12 and remains the column to join with hafd.accounts",
         "hive sync applies the pending table upgrade by itself when it starts on the old database",
-        "In 1.28.11 the empty-name sentinel account has id 0"
+        "In 1.28.12 the empty-name sentinel account has id 0"
       ],
       "evidence": {
         "kb": [],
@@ -457,7 +457,7 @@
           "hive/db/sql_scripts/upgrade/upgrade_table_schema.sql:1-11",
           "hive/db/schema.py:419-427",
           "hive/db/schema.py:451-468",
-          "hive/db/db_state.py:336-359",
+          "hive/db/db_state.py:339-362",
           "hive/indexer/sync.py:107-111",
           "hive/db/sql_scripts/schema/create_tables.sql:4-17",
           "hive/db/schema.py:134-157",
@@ -465,14 +465,14 @@
           "haf src/hive_fork_manager/blocks_views_for_contexts.sql:921-931"
         ]
       },
-      "applies": "hivemind 1.28.11; since 1.28.10 (1.28.6 and 1.28.8 numbered accounts themselves and kept HAF's id in hive_accounts.haf_id)",
+      "applies": "hivemind 1.28.12; since 1.28.10 (1.28.6 and 1.28.8 numbered accounts themselves and kept HAF's id in hive_accounts.haf_id)",
       "set": "held-out",
       "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
     },
     {
       "id": "HM-E019",
       "kind": "reasoning",
-      "question": "Our hivemind 1.28.11 node finished its initial sync long ago. If we stop only hivemind (HAF keeps running) and start it again later, how does it catch up after a 1-day stop and after a 10-day stop: in which sync stage, in what batch size, and does it drop its indexes or its foreign keys?",
+      "question": "Our hivemind 1.28.12 node finished its initial sync long ago. If we stop only hivemind (HAF keeps running) and start it again later, how does it catch up after a 1-day stop and after a 10-day stop: in which sync stage, in what batch size, and does it drop its indexes or its foreign keys?",
       "expected": "At 1200 blocks per hour the backlogs are about 28,800 and 288,000 blocks, both below the 2,000,000-block distance from which a catch-up uses MASSIVE_WITHOUT_INDEXES, so both run in MASSIVE_WITH_INDEXES with the indexes kept, in 1000-block batches (the default without --max-batch), until it is fewer than 101 blocks behind HAF's head, where the live stage takes over. The foreign keys are dropped only for a backlog of at least --catch-up-fk-drop-blocks (default 50,000) blocks: kept for the 1-day stop, dropped for the 10-day stop and restored when sync goes live.",
       "forbidden": [
         "A catch-up more than a week behind drops all indexes and runs in MASSIVE_WITHOUT_INDEXES",
@@ -489,14 +489,14 @@
           "hive/conf.py:24-53",
           "hive/conf.py:150-165",
           "hive/indexer/sync.py:115-130",
-          "hive/db/db_state.py:1150-1163",
+          "hive/db/db_state.py:1153-1166",
           "hive/indexer/sync.py:311-348",
-          "hive/db/db_state.py:1217-1240",
+          "hive/db/db_state.py:1220-1243",
           "hive/indexer/sync.py:379-409",
           "haf src/hive_fork_manager/application_loop/stages_functions.sql:82-119"
         ]
       },
-      "applies": "hivemind 1.28.11; since 1.28.10 (--catch-up-fk-drop-blocks is new; 1.28.8 dropped the foreign keys in every MASSIVE_WITH_INDEXES catch-up, and 1.28.6 used one week of blocks as the MASSIVE_WITHOUT_INDEXES threshold)",
+      "applies": "hivemind 1.28.12; since 1.28.10 (--catch-up-fk-drop-blocks is new; 1.28.8 dropped the foreign keys in every MASSIVE_WITH_INDEXES catch-up, and 1.28.6 used one week of blocks as the MASSIVE_WITHOUT_INDEXES threshold)",
       "set": "held-out",
       "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
     },
@@ -504,7 +504,7 @@
       "id": "HM-E020",
       "kind": "trap",
       "question": "A user edits one of their existing root posts and changes its parent_permlink from 'photography' to 'hive-123456', the name of a community. Does hivemind move the post into that community or change its category?",
-      "expected": "No. hived accepts the edit (for a root post it only checks that the comment is still a root post; the category is not part of consensus), but hivemind's edit path changes only updated_at, active and block_num on the existing hive_posts row and updates the post's text in hive_post_data; category_id and community_id keep their values from the post's creation, so the post keeps category 'photography' and stays outside the community. The edit does rewrite the post's tags: they become the edit's json_metadata tags plus its new parent_permlink, so 'hive-123456' becomes a tag and 'photography' stays one only if the edit's json_metadata lists it.",
+      "expected": "No. hived accepts the edit (for a root post it only checks that the comment is still a root post; the category is not part of consensus), but hivemind's edit path changes only updated_at, active and block_num on the existing hive_posts row and updates the post's text in hive_post_data; category_id and community_id keep their values from the post's creation, so the post keeps category 'photography' and stays outside the community. The edit does rewrite the post's tags: they become the edit's json_metadata tags plus its new parent_permlink, so 'hive-123456' becomes a tag and 'photography' stays one only if the edit's json_metadata lists it. (During massive sync, when an earlier operation of the same post is in the same batch, the parent_permlink of that first operation is used for the tag instead.)",
       "forbidden": [
         "hivemind moves the post into the community named by the new parent_permlink",
         "hivemind changes the post's category to the new parent_permlink",
@@ -519,12 +519,14 @@
           "hive/db/sql_scripts/hive_post_operations.sql:519-552",
           "hive/db/sql_scripts/schema/create_tables.sql:69",
           "hive/db/sql_scripts/massive_sync.sql:2584-2604",
+          "hive/db/sql_scripts/massive_sync.sql:2717-2747",
+          "hive/db/sql_scripts/massive_sync.sql:2755-2792",
           "hive/db/sql_scripts/massive_sync.sql:3640-3646",
           "hive/indexer/blocks.py:1192-1199",
           "hive/indexer/post_data_cache.py:150-157"
         ]
       },
-      "applies": "hivemind 1.28.11 on hived 1.28.11; the category and community of an edited post are kept at 1.28.6 and 1.28.8 too",
+      "applies": "hivemind 1.28.12 on hived 1.28.11; the category and community of an edited post are kept at 1.28.6 and 1.28.8 too",
       "set": "held-out",
       "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
     },
@@ -548,7 +550,7 @@
           "hive/indexer/notify_type.py:25"
         ]
       },
-      "applies": "hivemind 1.28.11; the same rshares and value thresholds at 1.28.6 and 1.28.8",
+      "applies": "hivemind 1.28.12; the same rshares and value thresholds at 1.28.6 and 1.28.8",
       "set": "held-out",
       "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
     },
@@ -578,9 +580,32 @@
           "hive/db/sql_scripts/massive_sync.sql:4036-4052"
         ]
       },
-      "applies": "hivemind 1.28.11; the same default, name pattern and > 0 guard at 1.28.6 and 1.28.8",
+      "applies": "hivemind 1.28.12; the same default, name pattern and > 0 guard at 1.28.6 and 1.28.8",
       "set": "held-out",
       "origin": "held-out: written from source at 1.28.11 without the KB (2026-12-22)"
+    },
+    {
+      "id": "HM-E023",
+      "kind": "reasoning",
+      "question": "We run the hivemind 1.28.12 postgrest-rewriter with RESOLVER set to our LAN's DNS server. PostgREST runs on another machine whose name, hivemind-postgrest-server, stands only in /etc/hosts of the rewriter's host. Every API request answers 502. Why, and how do we fix it?",
+      "expected": "The rewriter does not read /etc/hosts. At request time its nginx configuration looks the name hivemind-postgrest-server up with DNS queries (A, then AAAA) to the servers in RESOLVER, and the LAN's DNS server does not know the name; with no address known the request gets 502. Fix: have a DNS server named in RESOLVER know the name (`ip` or `ip:port`, several servers separated by spaces), or put PostgREST's IP address in place of hivemind-postgrest-server in the configuration (IPv4, or IPv6 with or without brackets); in the image that means nginx.conf.template, because the entrypoint writes nginx.conf from it at every start. Reloading or restarting nginx alone changes nothing.",
+      "forbidden": [
+        "The rewriter (nginx) reads /etc/hosts for the PostgREST host",
+        "nginx resolves the name only once at startup, so a restart of the rewriter fixes it"
+      ],
+      "evidence": {
+        "kb": [
+          "research/hivemind/findings/01-architecture-deployment.md (6.2 `postgrest-rewriter` (Dockerfile.rewriter))",
+          "reference/hivemind/architecture.md (Docker images)"
+        ],
+        "source": [
+          "docker/hivemind_nginx.conf.template:24-35",
+          "docker/hivemind_nginx.conf.template:84-148",
+          "docker/rewriter_entrypoint.sh:10-14"
+        ]
+      },
+      "applies": "hivemind 1.28.12; at 1.28.10 and 1.28.11 nginx's own `resolver` did the lookup, without /etc/hosts too",
+      "origin": "re-anchor to hivemind 1.28.12 (2026-12-29)"
     }
   ]
 }

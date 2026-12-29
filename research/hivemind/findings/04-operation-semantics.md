@@ -1,6 +1,6 @@
 # Hivemind Part 04 - Operation Semantics (Ops -> Social State)
 
-**Anchor:** hivemind `1.28.11` (`b3353882bb714566669902e0344a52ec3d878cff`, the same commit as `1.28.10`).
+**Anchor:** hivemind `1.28.12` (`d280197685af736c192ecaec52da423100939cec`).
 **Scope:** what each staged operation does to the tables - the 17-op filter mapped
 to protocol operations, then per domain: accounts, posts (create/edit/delete
 cycles, community assignment, muting), votes, payout mirroring, reblogs, the
@@ -9,7 +9,7 @@ pruning), mentions, and the derived-state maintenance functions. Pipeline
 orchestration is part 03; table shapes are part 02.
 
 Paths are hivemind-repo-relative against the pinned worktree
-`workspace/hivemind/b3353882bb/`; `massive_sync.sql` = `hive/db/sql_scripts/massive_sync.sql`.
+`workspace/hivemind/d280197685/`; `massive_sync.sql` = `hive/db/sql_scripts/massive_sync.sql`.
 
 ---
 
@@ -114,9 +114,9 @@ handlers' own comments:
   path `massive_sync.sql:3294-3325,3430-3454`).
 - **Impact**: muting is *derived state computed at insert time* plus later
   moderation ops; `propagate_all_muted_parents` (part 03), run at an initial
-  massive sync's finalization (`hive/db/db_state.py:1471-1473`; "initial massive sync" in this
+  massive sync's finalization (`hive/db/db_state.py:1483-1485`; "initial massive sync" in this
   part is the code's `is_initial_massive`: more than 2,000,000 blocks since the last completed
-  finalization, `hive/db/db_state.py:2508-2510`, so a long catch-up counts too; part 03,
+  finalization, `hive/db/db_state.py:2521-2523`, so a long catch-up counts too; part 03,
   section 2), marks the
   descendants of moderation-muted posts with `MUTED_PARENT`;
   `propagate_muted_parent_for_batch` is called only by
@@ -294,10 +294,12 @@ the reply's deletion (since 1.28.10; part 02 section 1); edits (non-first
 occurrences) reuse the first result but bump `updated_at`/`active`/`block_num`
 (Step 5c bumps `active` for a post's later edits in the same batch since 1.28.10, while the
 ON CONFLICT paths set it at 1.28.6 already; `massive_sync.sql:2584-2604`; the code comment's reason there,
-"notification timestamps use hp.block_num - 1", is stale at 1.28.11: the notification flushes
+"notification timestamps use hp.block_num - 1", is stale at 1.28.12: the notification flushes
 take the time of the block before the op's own block, `massive_sync.sql:4921,4989`,
 `hive_post_operations.sql:893,946-948`; `hive_posts.block_num` is read by the vote flush's
-97-day test, `massive_sync.sql:4863`, and otherwise only for deleted versions, which edits
+97-day test, `massive_sync.sql:4863`, by the feed cache, `root_id` and children count updates to
+select the posts of a block range (`update_feed_cache.sql:20`; `update_hive_post_root_id.sql:13`;
+`update_hive_posts_children_count.sql:39`), and for deleted versions, which edits
 never reach, e.g. `hive_post_operations.sql:876`, `massive_sync.sql:1626,1671,4420`); tags re-derived for root posts (last edit's tags
 override creation), since 1.28.10 staged in op order and applied after the posts
 phase (in massive sync's Stage B) by `process_post_tags_from_staging` through
@@ -344,7 +346,7 @@ ops `massive_sync.sql:1617-1627`, kept op `:1629-1644`).
 (`subscribe`,`unsubscribe`,`updateProps`,`setRole`,`setUserTitle`) committed
 BEFORE posts; 2 = post-targeting ops
 (`mutePost`,`unmutePost`,`pinPost`,`unpinPost`,`flagPost`) after posts; 0 = all
-(unused by the callers at 1.28.11 - live calls 1 then 2, part 03)
+(unused by the callers at 1.28.12 - live calls 1 then 2, part 03)
 (`massive_sync.sql:4535-4560`; key checks `:4001-4020`, dispatch `:4078-4384`). Action authorization &
 effects live in `process_community_op` (`massive_sync.sql:3959-4495`) +
 `hive/db/sql_scripts/community.sql` (role threshold checks
@@ -416,7 +418,7 @@ above are the map.
 - `update_communities_posts_and_rank` at live blocks divisible by 200 but not by
   1200 (those run the hourly actions) + at an initial massive sync's
   finalization (part 03) (`hive/indexer/blocks.py:1370-1381`,
-  `hive/db/db_state.py:2212-2216`).
+  `hive/db/db_state.py:2225-2229`).
 
 ---
 

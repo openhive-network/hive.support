@@ -1,6 +1,6 @@
 # Hivemind Part 02 - Schema & Data Model
 
-**Anchor:** hivemind `1.28.11` (`b3353882bb714566669902e0344a52ec3d878cff`, the same commit as 1.28.10).
+**Anchor:** hivemind `1.28.12` (`d280197685af736c192ecaec52da423100939cec`).
 **Scope:** everything that lives in the database - the `hivemind_app` tables (core,
 bookkeeping, staging), views and the canonical post record, the index strategy
 (incl. HAF-managed drop/restore registration), foreign keys, id/enum encodings, and
@@ -8,7 +8,7 @@ the upgrade machinery. How rows get *written* is part 03 (sync flow) / part 04
 (operation semantics); how they are *read* is parts 05-07 (API).
 
 Paths are hivemind-repo-relative, against the pinned worktree
-`workspace/hivemind/b3353882bb/`. Table DDL cites
+`workspace/hivemind/d280197685/`. Table DDL cites
 `hive/db/sql_scripts/schema/create_tables.sql` (below: `create_tables.sql`).
 
 ---
@@ -41,7 +41,7 @@ be upgraded in place: a full resync is required (section 7).
   (a `hive sync` that refuses the database, section 1.7, exits before this), and the
   unqualified `account_reputations` reference in `hive_accounts_view` binds to the
   configured reptracker schema *at CREATE VIEW time*.
-- **Where**: `hive/db/db_state.py:363-365`; `hive/db/sql_scripts/hive_accounts_view.sql:18`
+- **Where**: `hive/db/db_state.py:366-368`; `hive/db/sql_scripts/hive_accounts_view.sql:18`
   (comment "schema needs to be removed to support custom schema"); option plumbed
   from `--reptracker-schema-name` (`hive/conf.py:389-390`).
 - **Impact**: schema objects are versionless runtime artifacts - only *tables* are
@@ -89,15 +89,15 @@ be upgraded in place: a full resync is required (section 7).
   the `hive_notification_cache` unique index, and the communities GIN FT index.
   One exception: on an initial sync, finalization's ordering of `hive_votes` drops
   that table's PK and unique constraint before its CLUSTER and rebuilds them after
-  (`hive/db/db_state.py:601-604`, `:821-857`; part 03 section 7).
+  (`hive/db/db_state.py:604-607`, `:824-860`; part 03 section 7).
   The BM25 index is not registered either; the note at `register_indexes.sql:69-71`
-  gives the reason, which `hive/db/db_state.py:898-900` places in older versions (a
+  gives the reason, which `hive/db/db_state.py:901-903` places in older versions (a
   pg_search MetaPage blocked their UNLOGGED conversion). Hivemind drops it itself only
   when an initial sync drops the indexes, and builds it, when missing and pg_search is
   usable, at the start of the massive-sync finalize ("fills") phase, after a FREEZE
   vacuum of `hive_post_data`.
 - **Where**: `hive/db/sql_scripts/schema/register_indexes.sql:1-71` (BM25 note `:69-71`);
-  BM25 drop `hive/db/db_state.py:1172-1182`, build `:895-928`, started at `:983-999`.
+  BM25 drop `hive/db/db_state.py:1175-1185`, build `:898-931`, started at `:986-1002`.
 - **Impact**: during `MASSIVE_WITHOUT_INDEXES` the surviving indexes are exactly
   the constraint set + the unregistered ones (less BM25 on an initial sync); a schema
   reader can tell which indexes exist mid-sync from this list alone (cross-ref HAF KB
@@ -123,12 +123,12 @@ be upgraded in place: a full resync is required (section 7).
   Every `to_nai` call passes HBD: the post payout fields (`curator_payout_value`,
   `total_payout_value`, `max_accepted_payout`, asserted HBD) and the pending-reward
   amounts of the REST pending-rewards endpoints - so the VESTS row is not
-  exercised at 1.28.11.
+  exercised at 1.28.12.
 - **Where**: `hive/db/sql_scripts/postgrest/utilities/assets_operations.sql:11` (map), `:15` (`to_nai`), `:41` (`parse_asset`);
   call sites `postgrest/utilities/create_database_post_object.sql:47-53`,
   `postgrest/utilities/assets_operations.sql:221-224`,
   `endpoints/accounts/get_account_pending_author_rewards.sql:243-246`.
-- **Impact**: none at 1.28.11; a VESTS amount converted through this map would get
+- **Impact**: none at 1.28.12; a VESTS amount converted through this map would get
   the protocol precision.
 
 ### 7. Fresh installs register NO tables with HAF; the one legacy INHERIT branch appears unreachable
@@ -145,15 +145,15 @@ be upgraded in place: a full resync is required (section 7).
 - **Impact**: `upgrade/upgrade_table_schema.sql:158-166` still declares a HAF-shaped
   `hive_post_tags` (explicit `hive_rowid`), but only for a database without that table
   (`CREATE TABLE IF NOT EXISTS`); with the INHERIT branch not taken [inferred], no
-  1.28.11 install or upgrade makes `hive_post_tags` a HAF-registered table.
+  1.28.12 install or upgrade makes `hive_post_tags` a HAF-registered table.
 
 ---
 
 ## 1. Core tables (`create_tables.sql`)
 
 23 tables. Sizes below are the production magnitudes that 1.28.6 code comments
-recorded (removed since 1.28.10; a 1.28.11 comment puts mainnet's `hive_votes` at
-1.2 billion votes, 130GB, `hive/db/db_state.py:233-234`).
+recorded (removed since 1.28.10; a 1.28.12 comment puts mainnet's `hive_votes` at
+1.2 billion votes, 130GB, `hive/db/db_state.py:236-237`).
 
 ### 1.1 Posts cluster
 
@@ -252,7 +252,7 @@ Plus the GIN full-text index on `title || ' ' || about`
   (`create_tables.sql:188-189`), set with finalization's completion marker when the
   massive sync it finishes spanned more than 2,000,000 blocks, and cleared once live
   sync has run `VACUUM (FULL)` on `hive_posts` (with `--post-live-compaction`, on by
-  default; `hive/db/db_state.py:2508-2510`, `:1794-1795`, `:1505-1545`; part 03).
+  default; `hive/db/db_state.py:2521-2523`, `:1807-1808`, `:1517-1557`; part 03).
   NOTE: fresh DDL declares `hivemind_git_date
   TIMESTAMP`; the upgrade path adds it as `TIMESTAMP WITH TIME ZONE`
   (`upgrade/upgrade_table_schema.sql:173`) - a fresh-vs-upgraded type drift.
@@ -265,14 +265,14 @@ Plus the GIN full-text index on `title || ' ' || about`
   every upgrade (`hive/db/schema.py:255`, `:448`). At start a database whose recorded
   digest differs from the code's, or that records none (any 1.28.6 one), is behind:
   `hive sync` refuses it ("Refusing to sync", exit 1) and `hive build_schema` applies the
-  pending table upgrade (`hive/db/db_state.py:338-359`, `hive/indexer/sync.py:107-111`).
+  pending table upgrade (`hive/db/db_state.py:341-362`, `hive/indexer/sync.py:107-111`).
 - Upgrade-only: `hive_db_data_migration`, `hive_db_vacuum_needed`
   (`upgrade/upgrade_table_schema.sql:27-37`; vacuum flag consumed by
-  `hive/db/schema.py:438-446`; no script at 1.28.11 inserts a row, so that VACUUM FULL
+  `hive/db/schema.py:438-446`; no script at 1.28.12 inserts a row, so that VACUUM FULL
   branch does not run).
 - `deps_saved_ddl` + sequence (`hive/db/sql_scripts/postgres_handle_view_changes.sql:15-36`):
   the Pretius save-and-drop-dependencies helper every upgrade installs to tear down /
-  restore dependent views (no hivemind script calls it at 1.28.11); note it is created
+  restore dependent views (no hivemind script calls it at 1.28.12); note it is created
   with an **unqualified** name (falls wherever the admin's `search_path` points) while
   the paired DROP targets `hivemind_app.` explicitly (`postgres_handle_view_changes.sql:8-9`).
 
@@ -325,14 +325,14 @@ All recreated at every start (Key Discovery 1); files under `hive/db/sql_scripts
 | `hive_accounts_view` | hive_accounts_view.sql:2-19 | Accounts + reptracker reputation join (on `id`, HAF's account id), `is_implicit`, `is_grayed`, `post_count` |
 | `hive_accounts_info_view_lite` | hive_accounts_info_view.sql:2-16 | + `post_count`, the stored `hive_accounts.post_count` (a LATERAL count at 1.28.6) |
 | `hive_accounts_info_view` | hive_accounts_info_view.sql:19-48 | + `active_at` = GREATEST(created, latest post, latest vote) (LATERAL max scans, index hints in comments) |
-| `hive_votes_view` | hive_votes_view.sql:3-25 | Votes + voter (with reputation) + author + permlink names; installed, read by no code at 1.28.11 |
+| `hive_votes_view` | hive_votes_view.sql:3-25 | Votes + voter (with reputation) + author + permlink names; installed, read by no code at 1.28.12 |
 | `muted_accounts_by_id_view` | hive_muted_accounts_by_id_view.sql:2-12 | Direct UNION transitive mutes |
 | `payout_stats_view` **MATERIALIZED** | payout_stats_view.sql:3-30 | Pending payouts per (community, author) UNION ALL per-community rollup (`author IS NULL`, distinct authors); UNIQUE `(community_id, author)` enables CONCURRENTLY |
 
 `payout_stats_view` refresh: `REFRESH MATERIALIZED VIEW CONCURRENTLY` via
 `PayoutStats.generate` (`hive/utils/payout_stats.py:12-23`); call sites: live
 block loop (`hive/indexer/blocks.py:1376`), massive finalize
-(`hive/db/db_state.py:1721`), and sync shutdown (`hive/indexer/sync.py:141`).
+(`hive/db/db_state.py:1734`), and sync shutdown (`hive/indexer/sync.py:141`).
 
 **Canonical post record**: `hivemind_app.get_post_view_by_id(_id)` returns
 `get_post_view_by_id_return_t` - the 62-field composite (author/permlink/body/
@@ -447,7 +447,7 @@ admin, in this order since 1.28.10 (`hive/db/schema.py:419-448`, order `:422-427
 1. `upgrade/upgrade_table_schema.sql` - first **refuses** a database whose `hive_accounts`
    has a `haf_id` column and any row: "... a full resync is required (uninstall hivemind
    and sync it again)" (`upgrade/upgrade_table_schema.sql:1-11`). Every database set up by
-   1.28.6 (or 1.28.8) has both, so it cannot be upgraded in place: going to 1.28.11 means
+   1.28.6 (or 1.28.8) has both, so it cannot be upgraded in place: going to 1.28.12 means
    an uninstall and a full sync [inferred from the refusal and those releases' seeded
    `hive_accounts`]. The refusal comes first, so a refused upgrade changes nothing
    (comments `upgrade/upgrade_table_schema.sql:1-3`, `hive/db/schema.py:422`). Then it
@@ -481,11 +481,11 @@ admin, in this order since 1.28.10 (`hive/db/schema.py:419-448`, order `:422-427
 
 Then the plpython3u runtime functions are re-created (since 1.28.10;
 `hive/db/schema.py:433-434`, `:258-265`), `VACUUM FULL VERBOSE ANALYZE` runs if
-`hive_db_vacuum_needed` says so (`hive/db/schema.py:438-446`; never at 1.28.11, section 1.7),
+`hive_db_vacuum_needed` says so (`hive/db/schema.py:438-446`; never at 1.28.12, section 1.7),
 and the table-schema digest is recorded (since 1.28.10; `hive/db/schema.py:448`). After an
 initial massive sync's finalization, the six tables finalization writes other than
 `hive_posts` get a parallel `VACUUM (FREEZE, VERBOSE, ANALYZE)`
-(`hive/db/db_state.py:286-296,2532-2540`); `hive_posts` is compacted later by live sync
+(`hive/db/db_state.py:289-299,2545-2553`); `hive_posts` is compacted later by live sync
 (section 1.7; part 03).
 
 ---
@@ -498,7 +498,7 @@ initial massive sync's finalization, the six tables finalization writes other th
 | HAF index registration (46) | hive/db/sql_scripts/schema/register_indexes.sql | 6-67 | Drop/restore around massive sync; BM25 exclusion note 69-71 |
 | FK set (13, deferrable not valid) | hive/db/sql_scripts/schema/create_foreign_keys.sql | 5-38 | Posts/votes/tags/reblogs/mentions only |
 | Staging tables | hive/db/sql_scripts/massive_sync.sql | 9-503 | `_batch_queue` + 7 LOGGED replay side tables, 17 UNLOGGED staging |
-| Runtime redeploy + search_path bind | hive/db/db_state.py | 363-365 | Reptracker schema frozen into views; swagger GUC |
+| Runtime redeploy + search_path bind | hive/db/db_state.py | 366-368 | Reptracker schema frozen into views; swagger GUC |
 | Reputation join | hive/db/sql_scripts/hive_accounts_view.sql | 4-18 | Join on `id` (HAF's account id), `is_grayed` threshold |
 | Live-post views | hive/db/sql_scripts/hive_posts_view.sql | 1-5 | `counter_deleted = 0` family |
 | Parent view | hive/db/sql_scripts/hive_posts_base_view.sql | 18-66 | `parent_permlink_or_category` |
@@ -506,7 +506,7 @@ initial massive sync's finalization, the six tables finalization writes other th
 | Votes view | hive/db/sql_scripts/hive_votes_view.sql | 3-25 | Vote + names + reputation |
 | Effective mutes | hive/db/sql_scripts/hive_muted_accounts_by_id_view.sql | 2-12 | Direct UNION transitive |
 | Payout matview | hive/db/sql_scripts/payout_stats_view.sql | 3-30 | + unique idx for CONCURRENTLY |
-| Matview refresh | hive/utils/payout_stats.py | 12-23 | Callers: blocks.py:1376, db_state.py:1721, sync.py:141 |
+| Matview refresh | hive/utils/payout_stats.py | 12-23 | Callers: blocks.py:1376, db_state.py:1734, sync.py:141 |
 | Canonical post record | hive/db/sql_scripts/get_post_view_by_id.sql | 3,152,247 | Return type, function, local join_collapse_limit=6 |
 | HAF view helpers | hive/db/sql_scripts/head_block_time.sql | 2-44 | blocks_view, block_before_* |
 | Notification snowflake | hive/db/sql_scripts/utility_functions.sql | 104-156 | genesis time, pack, unpack |
@@ -520,7 +520,7 @@ initial massive sync's finalization, the six tables finalization writes other th
 | View-deps helper | hive/db/sql_scripts/postgres_handle_view_changes.sql | 8-36 | deps_saved_ddl (unqualified create quirk) |
 | LOGGED conversion of leftovers | hive/db/schema.py | 534-602 | Tables an older hivemind left UNLOGGED, main tables first |
 | Extended stats/autovac/fillfactor | hive/db/schema.py | 34-47,480-531 | Planner & vacuum tuning, insert thresholds |
-| Table-schema digest | hive/db/schema.py | 451-477 | `hive_table_schema`; sync refusal `hive/db/db_state.py:338-341` |
+| Table-schema digest | hive/db/schema.py | 451-477 | `hive_table_schema`; sync refusal `hive/db/db_state.py:341-344` |
 | UNLOGGED-loss table list | hive/indexer/sync.py | 598-636 | 22 core tables (`hive_state` apart) + 14 staging/marker tables; runs only while a leftover UNLOGGED table remains |
 
 ---

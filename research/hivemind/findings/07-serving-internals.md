@@ -1,6 +1,6 @@
 # Hivemind Part 07 - Serving Internals (errors, utilities, REST, search, hive.*)
 
-**Anchor:** hivemind `1.28.11` (`b3353882bb714566669902e0344a52ec3d878cff`, the same commit as 1.28.10).
+**Anchor:** hivemind `1.28.12` (`d280197685af736c192ecaec52da423100939cec`).
 **Scope:** the layers under and beside the JSON-RPC namespaces - the
 exception/error contract, the parse/validate utility belt, profiles,
 notification rendering, the `hive.*` introspection methods, `search-api`
@@ -8,7 +8,7 @@ notification rendering, the `hive.*` introspection methods, `search-api`
 its OpenAPI self-description. Completes the findings series (parts 05-06 cover
 the namespaces themselves).
 
-Paths are hivemind-repo-relative against `workspace/hivemind/b3353882bb/`;
+Paths are hivemind-repo-relative against `workspace/hivemind/d280197685/`;
 `utilities/` = `hive/db/sql_scripts/postgrest/utilities/`,
 `endpoints/` = `hive/db/sql_scripts/endpoints/`.
 
@@ -23,7 +23,7 @@ like node failures; the 21 REST wrapper endpoints re-raise them as plain PostgRE
 errors without that payload (a JSON-RPC helper error inside a custom REST endpoint
 arrives whole, Key Discovery 1). A small utility belt (parse_*, valid_*, json_date,
 rep_log10) gives every endpoint identical coercion rules. Besides JSON-RPC,
-hivemind serves real REST: 32 GET endpoints at 1.28.11 (2 at 1.28.6, 5 at
+hivemind serves real REST: 32 GET endpoints at 1.28.12 (2 at 1.28.6, 5 at
 1.28.8) with PostgREST-native signatures, 21 of them wrappers that run a
 JSON-RPC method through `dispatch`, five setting HTTP Cache-Control (the
 account-operations endpoint by irreversibility), and an OpenAPI document served
@@ -98,17 +98,17 @@ translates user queries to BM25 syntax in plpython.
   `DbState.initialize`, part 02, from the module constant
   `SWAGGER_URL = '{hivemind-host}'`; the `--swagger-url` option is parsed but
   never applied).
-  At 1.28.11 the document has 32 paths, all GET, and 35 component schemas (2
+  At 1.28.12 the document has 32 paths, all GET, and 35 component schemas (2
   and 7 at 1.28.6); its `servers` URL is the relative `/hivemind-api`. With
   `PGRST_DB_ROOT_SPEC=home` (image ENV, part 01), PostgREST serves GET / from
   the no-arg overload (the spec) while POST / dispatches JSON-RPC through
   `home(JSON)` - one name, two overloads, two protocols. Through the rewriter
   (part 01 section 10.1) the catch-all rule turns GET `/` into `/rpc/home`, and
   since 1.28.10 the rewriter forwards that GET as a POST with an empty form body
-  (`docker/hivemind_nginx.conf.template:42-61`); which overload PostgREST then
+  (`docker/hivemind_nginx.conf.template:63-82`); which overload PostgREST then
   runs was not verified.
 - **Where**: `endpoints/endpoint_schema.sql:1-3183` (spec + dynamic create
-  at 24-37 and 3174-3180); `Dockerfile:145`; `hive/db/db_state.py:364`;
+  at 24-37 and 3174-3180); `Dockerfile:145`; `hive/db/db_state.py:367`;
   `hive/conf.py:17`, `:340-346`.
 - **Impact**: the API is self-describing (the REST call examples read
   `https://{hivemind-host}/hivemind-api/...` on every deployment, since the
@@ -130,7 +130,7 @@ translates user queries to BM25 syntax in plpython.
   mode `'exclude'`; page numbering is REVERSED (external page N maps to
   internal `total - N + 1`; first call passes NULL to get the newest page) -
   explained in a long in-file comment. Four more REST functions set
-  Cache-Control at 1.28.11: `public, max-age=2` for
+  Cache-Control at 1.28.12: `public, max-age=2` for
   `/accounts/{a}/pending-author-rewards` and `/pending-curation-rewards` (since
   1.28.8) and for `/version` (since 1.28.10), `public, max-age=0` for
   `/sync-status` (since 1.28.8); no other REST function, `/blog/reblogs`
@@ -185,7 +185,7 @@ translates user queries to BM25 syntax in plpython.
   `preprocess_search_query` - a **plpython3u SECURITY DEFINER** function
   (installed by the admin, part 02) that tokenizes quoted phrases, `+`/`-`
   must/must-not prefixes, `title:`/`body:` field prefixes, repairs unclosed
-  quotes, and defaults to searching both fields. At 1.28.11 it lowercases
+  quotes, and defaults to searching both fields. At 1.28.12 it lowercases
   plain words, `+`/`-` terms and unquoted field values and backslash-escapes
   every ASCII punctuation character in them; quoted phrases escape `\` and
   `"`, and inside a standalone quoted phrase a backslash takes the next character
@@ -282,7 +282,7 @@ translates user queries to BM25 syntax in plpython.
   the count differ, with an empty list of missing names, so the call raises with no
   account named [inferred from the code, not run]
   (`utilities/get_profiles.sql:16-29,51-85,87-105`;
-  `utilities/extract_profile_metadata.sql:1-128`). Field rules at 1.28.11
+  `utilities/extract_profile_metadata.sql:1-128`). Field rules at 1.28.12
   (`utilities/extract_profile_metadata.sql:36-123`): every field defaults to
   `''`; `name` (ignored when it starts with `@`) is cut to 47 characters plus
   `...` above 50 (since 1.28.10; above 20 at 1.28.6), `about` likewise above
@@ -319,7 +319,7 @@ translates user queries to BM25 syntax in plpython.
 
 ## REST surface recap (with parts 01/04)
 
-32 GET routes at 1.28.11 (2 at 1.28.6; 5 at 1.28.8, which added `/sync-status`
+32 GET routes at 1.28.12 (2 at 1.28.6; 5 at 1.28.8, which added `/sync-status`
 and the two pending-reward routes), one function per file under
 `endpoints/{accounts,blog,posts,communities,search,tags,other}/`, 1:1 with the
 32 REST rules ahead of the catch-all in `rewrite_rules.conf:1-98` (prefix
@@ -359,7 +359,7 @@ Rows are since 1.28.10 unless marked:
 | POST `/` -> `/rpc/home` | `hivemind_endpoints.home(JSON)` | at 1.28.6 too; the JSON-RPC dispatcher (part 01) |
 
 `endpoints/types/operation.sql` defines the operation row type used by the ops
-endpoint's OpenAPI schema and, at 1.28.11, the row types of the other own-SQL
+endpoint's OpenAPI schema and, at 1.28.12, the row types of the other own-SQL
 endpoints (`reblog_status`, `vote_status`, `account_relationship`,
 `account_vote`, `post_vote`, `pending_author_rewards`,
 `pending_curation_rewards`) plus OpenAPI-only schemas of the JSON-returning
@@ -420,16 +420,16 @@ ones (35 component schemas in all; `endpoints/types/operation.sql:1-732`).
 
 ## Open Questions
 
-- `extract_profile_metadata` field-by-field sanitization: mapped at 1.28.11,
+- `extract_profile_metadata` field-by-field sanitization: mapped at 1.28.12,
   see the Profiles bullet of the utility belt.
 - `get_reblogged_posts.sql` (208 lines at 1.28.6) held the `reblog_status`
   type and five functions that selected the posts of `/blog/reblogs` and computed
-  their `reblogged` flag (a LEFT JOIN on the reblogs), no blog-entry shaping; it is deleted at 1.28.11, where
+  their `reblogged` flag (a LEFT JOIN on the reblogs), no blog-entry shaping; it is deleted at 1.28.12, where
   `utilities/ranked_posts_overlay.sql` selects the posts.
 - The `assert_hash` constants are hardcoded per wrapper: seven distinct values
   over the 15 wrappers that attach hived-style data (nine share
   `3c4d5e6f7a8b9c0d1e2f`, method-not-found and parameter validation among
   them, `utilities/exceptions.sql:103,152`) - whether any client keys on them
   is unknown (source-only research).
-- `response.headers` on `/blog/reblogs`: none at 1.28.11 either; the five
+- `response.headers` on `/blog/reblogs`: none at 1.28.12 either; the five
   functions that set Cache-Control are listed in Discovery 3.

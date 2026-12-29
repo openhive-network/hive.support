@@ -5,10 +5,13 @@ state (posts, votes, follows, communities, notifications) and serves the social
 APIs (`bridge`, `condenser_api`, ...). Depth lives in
 `../../research/hivemind/findings/` (8 parts, fully `file:line`-cited).
 
-**Anchor:** hivemind `1.28.11` (`b3353882bb714566669902e0344a52ec3d878cff`, tags
-`1.28.11` and `1.28.10` on the same commit, 2026-12-11; merged into `master` by
-`fa135b642` with the same tree). Runs on **HAF 1.28.11** (`a3da4ba931`, the HAF KB
-anchor), which embeds hived `1.28.11` (`523aafd5cd`, the hive-core KB anchor).
+**Anchor:** hivemind `1.28.12` (`d280197685af736c192ecaec52da423100939cec`, tagged
+2026-12-27; merged into `master` by `a4abbaa65` with the same tree). It is `1.28.11`
+(`b3353882bb`, the same commit as `1.28.10`) plus a flat retry of foreign-key changes and a
+new connection from the rewriter to PostgREST: the SQL, so the schema, the indexing
+functions and the API, is the same. Runs on **HAF 1.28.12** (`8fde41c10a`, the HAF KB
+anchor), which embeds hived one commit after `1.28.11` (`523aafd5cd`, the hive-core KB
+anchor), without protocol changes.
 Version is git-tag-driven (versioningit). The release commit is on `develop`,
 whose history diverged from 1.28.6's: neither `1.28.6` nor `1.28.8` (final tags
 of the `master` lineage) is its ancestor; rc tags are scattered
@@ -86,7 +89,7 @@ of the `master` lineage) is its ancestor; rc tags are scattered
   hivemind left UNLOGGED are SET LOGGED before the index restore. Only while
   one remains does the startup check run (a PostgreSQL crash truncates
   UNLOGGED tables): HAF context ahead + no `hive_accounts` row id 0 (the
-  seeded `miners` at 1.28.11) -> truncate, reseed, resync from 0.
+  seeded `miners` at 1.28.12) -> truncate, reseed, resync from 0.
 - The repo's own README/CLAUDE.md are stale at the anchor: no `haf` submodule
   exists, no SQLAlchemy (psycopg2 only), Python is >= 3.14 not 3.10.
 - Manual `docker build` without `--build-arg COMMON_CI_REF=...` fetches HAF
@@ -182,13 +185,13 @@ of the `master` lineage) is its ancestor; rc tags are scattered
   objects have no `author_payout_value` and write the same difference into
   `total_payout_value` for a paid-out post, whether or not the method adds the
   get_content extras (findings part 08, Key Discovery 5).
-- `hive_posts.is_declined` has NEVER been wired (no writer since the 2018
-  draft schema; verified across 0.25.4-1.28.6 and at 1.28.11, where two
-  pending-rewards REST endpoints read it, since 1.28.8, in branches that never
-  fire): always FALSE - anyone querying the column directly gets silently
+- Nothing writes `hive_posts.is_declined`: no release from 1.24.0 to 1.28.12
+  has a writer (the posts cache table before the 2020 rewrite had one). Since
+  1.28.8 two pending-rewards REST endpoints read it, in branches that never
+  fire. It is always FALSE - anyone querying the column directly gets silently
   wrong data. Infer payout-decline from `max_accepted_payout = '0.000 HBD'`;
-  note declined posts still rank in trending/payout sorts via their
-  never-to-be-paid pending payouts.
+  note that declined posts still rank: in the payout sorts by pending payouts
+  that are never paid, in trending and hot by votes and age like any post.
 - All real-op timestamps (created_at/updated_at/last_update) are the previous
   block's time - 3 s before their block, more after a missed slot (deliberate
   old-Python compat); vop-derived times are exact.

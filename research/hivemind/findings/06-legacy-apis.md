@@ -1,13 +1,13 @@
 # Hivemind Part 06 - Legacy API namespaces (condenser, follow, tags, database)
 
-**Anchor:** hivemind `1.28.11` (`b3353882bb714566669902e0344a52ec3d878cff`, the same commit as 1.28.10).
+**Anchor:** hivemind `1.28.12` (`d280197685af736c192ecaec52da423100939cec`).
 **Scope:** the four legacy namespaces - `condenser_api` (23 branches),
 `follow_api` (7), `tags_api` (11), `database_api` (3): router maps, delegation
 structure, the condenser post object vs the bridge object, vote presentation
 modes, per-method parameters and quirks. The `hive.*` and `search-api`
 namespaces + shared utility internals are part 07.
 
-Paths are hivemind-repo-relative against `workspace/hivemind/b3353882bb/`;
+Paths are hivemind-repo-relative against `workspace/hivemind/d280197685/`;
 `condenser_api/` = `hive/db/sql_scripts/postgrest/condenser_api/`,
 `utilities/` = `hive/db/sql_scripts/postgrest/utilities/`,
 `endpoints/` = `hive/db/sql_scripts/endpoints/`.
@@ -262,7 +262,7 @@ same condenser fns), get_account_votes (**stub**).
   reblogged_on}`, `comment` being a condenser object without additions
   (`condenser_api/condenser_api_get_blog.sql:65-114`); the
   `get_reblogged_posts.sql` utility (208 lines at 1.28.6) never served them
-  (it selected posts for REST `/blog/reblogs`) and is gone at 1.28.11.
+  (it selected posts for REST `/blog/reblogs`) and is gone at 1.28.12.
 - `json_date()` default epoch rendering (used for cashout/last_payout
   sentinels) - part 07 (utilities).
 - Answered: `database_api.find_comments` does not dedupe (a pair given twice

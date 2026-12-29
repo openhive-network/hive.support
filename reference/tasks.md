@@ -167,7 +167,7 @@ the mechanism), check the rules, verify with the recipe. Paths starting with `re
 
 - Read: `economics.md` (Reward Distribution; Post Payout Calculation; Author Payout Split;
   Curation) -> `hivemind/README.md` (L1 consistency: author_payout_value includes the
-  beneficiary cut, is_declined is never wired) -> `hivemind/api.md` (Response objects) ->
+  beneficiary cut, nothing writes is_declined) -> `hivemind/api.md` (Response objects) ->
   `state-objects.md` (comment_cashout_object)
 - Deeper: `research/hivemind/findings/08-l1-consistency.md` (discoveries 4, 5, 10, 11),
   `research/hive-core/findings/07-economic-model.md`

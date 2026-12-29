@@ -1,6 +1,6 @@
 # Hivemind: Schema & Data Model (cheat sheet)
 
-Anchor `1.28.11` (`b3353882bb`, the same commit as 1.28.10). Depth: findings
+Anchor `1.28.12` (`d280197685`). Depth: findings
 part 02. All tables in `hivemind_app` unless
 noted. DDL: `hive/db/sql_scripts/schema/create_tables.sql`.
 
@@ -132,6 +132,6 @@ compares `information_schema.columns.table_name`, an unqualified name, with
 stages to hivemind's catch-up stages (part 01, section 8, HAF integration:
 context & stages) -> `postgres_handle_view_changes.sql` -> the plpython3u
 runtime functions -> optional `VACUUM FULL` when `hive_db_vacuum_needed` says
-so (no script at 1.28.11 writes a row to it) -> the table-schema digest
+so (no script at 1.28.12 writes a row to it) -> the table-schema digest
 (part 02, section 7, Upgrade machinery). Fresh
 installs register NO tables with HAF.

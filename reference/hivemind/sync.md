@@ -1,6 +1,6 @@
 # Hivemind: Sync Internals (cheat sheet)
 
-Anchor `1.28.11` (`b3353882bb`, the same commit as 1.28.10). Depth: findings part 03.
+Anchor `1.28.12` (`d280197685`). Depth: findings part 03.
 Python: `hive/indexer/sync.py`, `hive/indexer/blocks.py`, `hive/db/db_state.py`,
 `hive/indexer/ops_prefetch.py`, `hive/db/visibility.py`; SQL: `massive_sync.sql`.
 
@@ -69,11 +69,11 @@ comment edits (a patch none of whose hunks applies keeps the stored body).
 | Death mid-massive-batch | `_batch_queue` rows (LOGGED; up to 2 pipelined) | replay in block order, a `stage_a_applied` row by its Stage B only; per-phase markers skip committed non-idempotent phases, 7 LOGGED side tables keep what a replay cannot rebuild; idempotency guards (vote num_changes/block_num, last_payout_block) |
 | Death mid-live-range | - | whole-range tx rolled back, HAF context advance included; same range re-served |
 | Connection lost outside massive sync | psycopg2 OperationalError / InterfaceError | reconnect every 5 s, resume after the last committed block (in massive: re-raised; restart + replay) |
-| PG crash while tables an older hivemind left UNLOGGED remain | context ahead + such a table still UNLOGGED + seed id=0 missing | truncate the core tables and 14 staging/marker tables (not `_post_id_slots`, `_batch_post_tags`, `_batch_post_partitions`), recreate context, reseed, resync from 0 |
+| PG crash while tables an older hivemind left UNLOGGED remain | context ahead + such a table still UNLOGGED + seed id=0 missing | truncate the core tables and 14 staging/marker tables (of the LOGGED ones not `_post_id_slots`, `_batch_post_tags`, `_batch_post_partitions`), recreate context, reseed, resync from 0 |
 | SIGINT/SIGTERM in massive | signal counters | rollback, drain Stage B, skip index/FK rebuild (batch queue covers), restore WAL settings |
 | Exception in the massive thread or Stage B | the future re-raises | stop as on SIGINT, then `MassiveSyncFailed`, exit 1 |
 | Deadlock in a Stage A phase / Stage B lane / parallel set | PG 40P01 | up to 3 attempts of what hit it; a parallel set (vote/payout/post partitions, notification flushes) reruns all its tasks |
-| Cross-app DDL deadlock | 40P01 during FK/index drop-restore | `_retry_ddl` 5x (other HAF apps hold read locks); FK DDL also under a 5 s `lock_timeout`, retried after 2 s x attempt (max 30 s) |
+| Cross-app DDL deadlock | 40P01 during FK/index drop-restore | `_retry_ddl`: up to 5 attempts (other HAF apps hold read locks); FK DDL also under a 5 s `lock_timeout`, tried again 2 s after each timeout until it runs (at 1.28.11 after 2 s x attempt, max 30 s); each timeout logs what held the lock (since 1.28.12) |
 | Stale connections | `pg_stat_activity` name `hivemind_%`, current database | terminated at startup; leak-asserted per live range (new names only) |
 
 ## Massive-mode switches

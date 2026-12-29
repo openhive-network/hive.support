@@ -1,6 +1,6 @@
 # Hivemind: API Methods (cheat sheet)
 
-Anchor `1.28.11` (`b3353882bb`, the same commit as 1.28.10). Depth: findings
+Anchor `1.28.12` (`d280197685`). Depth: findings
 parts 05 (bridge), 06 (legacy), 07 (hive/
 search/REST). Routers: `postgrest/utilities/get_api_method.sql`.
 Since 1.28.10, when the setting `hivemind.lite_intercept` is `on`, `dispatch`
@@ -120,10 +120,10 @@ part 07, Key Discovery 5).
 `find_text(pattern, sort relevance|created, author?, start_*, limit, observer,
 truncate_body)` - REQUIRES pg_search (raises otherwise); ParadeDB BM25 over
 top-level posts; plpython query compiler (quotes, +/-, title:/body:). At
-1.28.11 the compiler lowercases plain words, +/- terms and unquoted field values
+1.28.12 the compiler lowercases plain words, +/- terms and unquoted field values
 and backslash-escapes every ASCII punctuation character in them, escapes `\`
-and `"` in quoted phrases (where a backslash takes the next character
-literally), and drops a term, phrase or field value without a letter, digit or
+and `"` in quoted phrases (in a phrase that stands alone, without `title:` or
+`body:`, a backslash takes the next character literally), and drops a term, phrase or field value without a letter, digit or
 Unicode So symbol; a pattern with nothing left returns `[]`. Sort relevance =
 BM25 score then post id, created = post id, both descending; `limit`
 d=least(20, max_posts_per_call) [1, max_posts_per_call]. Since 1.28.10 the
