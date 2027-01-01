@@ -71,7 +71,7 @@ When you find an inconsistency between the KB and actual code, write a contribut
 <specific code citations>
 ```
 
-This is especially valuable when reviewing code built against newer releases than the KB anchors. Then tell the user that the note reaches the maintainers only as an issue or a merge request on hive/hive.support (offer the note text for an issue).
+This is especially valuable when reviewing code built against newer releases than the KB anchors. Then tell the user that the note reaches the maintainers only as an issue on github.com/openhive-network/hive.support (offer the note text for it).
 
 ## Review Output Format
 

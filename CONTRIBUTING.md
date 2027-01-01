@@ -22,8 +22,8 @@ You find a problem
 Write a note (format below)
        |
        v
-Open an issue on hive/hive.support with the note,
-or a merge request that adds it under contrib/<topic>/
+Open an issue on GitHub with the note pasted in:
+github.com/openhive-network/hive.support/issues
        |
        v
 The maintainers import it and verify every claim
@@ -35,6 +35,10 @@ against the source at the pinned release
 ```
 
 Pending notes are visible under `contrib/<topic>/` until they are resolved.
+
+The GitHub repository is a mirror that every publish updates, so pull requests are not merged there:
+put the note into [an issue](https://github.com/openhive-network/hive.support/issues) instead. If you
+have access to gitlab.syncad.com, an issue or a merge request on hive/hive.support works as well.
 
 ## Writing a note
 

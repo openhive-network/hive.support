@@ -88,7 +88,7 @@ When you discover something the KB doesn't cover well, or find an inconsistency,
 <citations, reasoning>
 ```
 
-Then tell the user that the note reaches the maintainers only as an issue or a merge request on hive/hive.support (offer the note text for an issue). Every note is verified against the source at the pinned release before the KB changes. Do not edit files in `reference/` or `research/` directly.
+Then tell the user that the note reaches the maintainers only as an issue on github.com/openhive-network/hive.support (offer the note text for it). Every note is verified against the source at the pinned release before the KB changes. Do not edit files in `reference/` or `research/` directly.
 
 ## Rules
 

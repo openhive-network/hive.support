@@ -112,7 +112,7 @@ hive.support/
 - **Prove it** (will this transaction pass?) -> `reference/verify.md`
 - **Deep investigation** (how exactly does the vote evaluator handle HF25 curation penalties?) -> `research/hive-core/findings/04-chain-evaluators.md`
 - **Verify a claim** (is X really true?) -> Read the source code at the file:line cited in findings
-- **Found an error?** -> Write a contribution note and send it as an issue or merge request on hive/hive.support (see `CONTRIBUTING.md`)
+- **Found an error?** -> Write a contribution note and send it as an issue on github.com/openhive-network/hive.support (see `CONTRIBUTING.md`)
 
 ## Agents and Skills
 
@@ -150,9 +150,9 @@ Found something wrong or missing? Write a contribution note (format in `contrib/
 contrib/<topic>/YYYY-MM-DD-<source>-<slug>.md
 ```
 
-A note reaches the maintainers as an issue on hive/hive.support (paste the note) or as a merge
-request that adds the file. Each note is verified against the source at the pinned release and
-either applied or answered. Do not edit `reference/` or `research/` files directly.
+A note reaches the maintainers as an issue on github.com/openhive-network/hive.support (paste the
+note). Each note is verified against the source at the pinned release and either applied or
+answered. Do not edit `reference/` or `research/` files directly.
 
 ## Research Coverage
 

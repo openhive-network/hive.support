@@ -7,8 +7,9 @@ anything in `reference/` or `research/` changes.
 ## How a note gets here
 
 1. Write it in the format below (`contrib/<topic>/YYYY-MM-DD-<source>-<slug>.md`).
-2. Send it: an issue on hive/hive.support with the note pasted in, or a merge request that adds the
-   file under `contrib/<topic>/`.
+2. Send it: [an issue on GitHub](https://github.com/openhive-network/hive.support/issues) with the note
+   pasted in. If you have access to gitlab.syncad.com, an issue or a merge request on hive/hive.support
+   works as well.
 3. The maintainers import it; it is listed here as pending until it is resolved.
 4. Resolution: confirmed (the KB is corrected), refuted (with the evidence) or needs-info (a status
    line is added). Resolved notes are archived in the producer repository with their resolution and
