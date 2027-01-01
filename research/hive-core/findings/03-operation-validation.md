@@ -757,7 +757,7 @@ All 43 virtual operations (IDs 50–92) inherit `virtual_operation::validate()` 
 | `HIVE_CUSTOM_OP_BLOCK_LIMIT` | 5 (mainnet) | Custom operations per account in a node's pending transactions (push path, node policy) |
 | `HIVE_RC_MAX_ACCOUNTS_PER_DELEGATION_OP` | 100 | delegate_rc |
 | `HIVE_MIN_RECURRENT_TRANSFERS_RECURRENCE` | 24 (hours) | recurrent_transfer |
-| `HIVE_MAX_SATOSHIS` | 2^62 - 1 | Asset amount ceiling (implicit via asset impl) |
+| `HIVE_MAX_SATOSHIS` | 2^62 - 1 | No validation: amounts are not compared with it; it only builds the sentinel prices, `max()` and `min()` of `price` and `tiny_price` (`asset.cpp:337-340`, `protocol/asset.hpp:308-309`) |
 | `HIVE_ASSET_MAX_DECIMALS` | 12 | SMT/NAI asset symbols |
 | `HIVE_RD_MIN_BUDGET` | 1 | witness subsidy budget |
 | `HIVE_RD_MAX_BUDGET` | `min(2^34-1, 2^28-1, INT32_MAX)` = 2^28-1 = 268,435,455 (`protocol/config.hpp:394-399`) | witness subsidy budget |

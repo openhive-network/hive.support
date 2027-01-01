@@ -347,7 +347,9 @@ ops `massive_sync.sql:1617-1627`, kept op `:1629-1644`).
 BEFORE posts; 2 = post-targeting ops
 (`mutePost`,`unmutePost`,`pinPost`,`unpinPost`,`flagPost`) after posts; 0 = all
 (unused by the callers at 1.28.12 - live calls 1 then 2, part 03)
-(`massive_sync.sql:4535-4560`; key checks `:4001-4020`, dispatch `:4078-4384`). Action authorization &
+(`massive_sync.sql:4535-4560`; key checks `:4001-4020`, dispatch `:4078-4384`). The actor is
+the posting auth; `account` in the payload is the target: the account given a role or title, or the
+author of the post (`massive_sync.sql:4029-4031`, `:4054-4061`). Action authorization &
 effects live in `process_community_op` (`massive_sync.sql:3959-4495`) +
 `hive/db/sql_scripts/community.sql` (role threshold checks
 `hive/db/sql_scripts/community.sql:80-152`); payload validation helpers

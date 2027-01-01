@@ -134,8 +134,9 @@ of the `master` lineage) is its ancestor; rc tags are scattered
   namespace returns -32601 `Api not found <api>`. The REST endpoints that wrap
   JSON-RPC methods re-raise their errors as plain PostgREST errors, without
   that payload.
-- `stats.muted_reasons` in responses = stored bitmask (bits 0-2) PLUS
-  runtime-computed bits 3 (`MUTED_REPUTATION`) and 4 (`MUTED_ROLE_COMMUNITY`).
+- `stats.muted_reasons` in responses is an array of reason numbers, e.g. `[0, 3]`,
+  left out when empty: the bits set in the stored bitmask (0-2) PLUS the
+  runtime-computed 3 (`MUTED_REPUTATION`) and 4 (`MUTED_ROLE_COMMUNITY`).
 - Two reputation formulas: display `rep_log10` = `GREATEST(log10|rep|-9,0)*sign*9+25`
   (0 and any |rep| below 10^9 -> 25, rounded to 2 decimals; the floor of log10 plus the
   fractional log10 of the first four significant digits);
@@ -177,8 +178,9 @@ of the `master` lineage) is its ancestor; rc tags are scattered
   hardforks - verified empirically, production profiles/follows work), but
   it bites on fresh chains (testnet/mirrornet) and for any future
   hardfork-created account.
-- Social custom_jsons signed with ACTIVE authority are valid on L1 but
-  invisible to hivemind (all processors require exactly one posting auth).
+- Social custom_jsons signed with ACTIVE authority are valid on L1, but the
+  processor of each such operation skips them (it requires exactly one posting
+  auth and no active auth).
 - bridge's `author_payout_value` = payout - curator, which INCLUDES the
   beneficiary cut (the vop's misnamed `total_payout_value` is actually
   author-only; hivemind's `payout` reconstruction is correct). Condenser

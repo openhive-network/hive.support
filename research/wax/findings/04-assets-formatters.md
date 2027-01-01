@@ -181,7 +181,8 @@ is set (`waxify.ts:35-36`). They cover (`formatters/default_formatters.ts`):
 | `matchProperty: "id", matchValue: "follow"` (`:96`) | follow `custom_json` |
 | `matchProperty: "props"` (`:117`) | witness props |
 
-`formatNai` honors options: `displayAsNai` (return the raw `NaiAsset`), `formatAmount`
+`formatNai` honors the options under `asset` (a top-level `displayAsNai` is ignored,
+`formatters/base.ts:19-25`): `displayAsNai` (return the raw `NaiAsset`), `formatAmount`
 (run `formatNumber`), `appendTokenName` (`"<amount> <symbol>"`), and `locales`.
 
 ### Number formatting

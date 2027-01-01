@@ -81,8 +81,8 @@ beekeeper signer only.
 - `generateSignatures(tx)` (`signers-beekeeper/src/index.ts:86-90`) =
   `await wallet.signDigest(this.publicKey, tx.sigDigest)`
   - delegates to the beekeeper unlocked wallet.
-- `encryptData` (for a string) / `decryptData` (`signers-beekeeper/src/index.ts:60-78`) forward
-  to `base.encrypt` / `base.decrypt` (section 6).
+- `encryptData` (for a string; a binary buffer is signed instead, section 6) / `decryptData`
+  (`signers-beekeeper/src/index.ts:60-78`) forward to `base.encrypt` / `base.decrypt` (section 6).
 
 Usage. With a `role`, `for` returns a `Promise`, so `await` it. The example in the doc comment of
 the class (`signers-beekeeper/src/index.ts:11-25`) leaves the `await` out and gives the arguments
@@ -252,6 +252,20 @@ without one a random nonce is generated, according to the doc comment
 peakvault signers ignore it (`signers-keychain/src/index.ts:82`; `signers-metamask/src/index.ts:219`;
 `signers-peakvault/src/index.ts:126`).
 
+In two cases a signer's `encryptData` signs instead of encrypting, and nothing can decrypt the result:
+
+- **A binary buffer, beekeeper and external**: the bytes go to `wallet.signDigest` as a hex text, and the
+  signature is returned (`signers-beekeeper/src/index.ts:60-67`; its doc comment says so, `:56-57`). The
+  external signer hands its arguments to the beekeeper signer (`external-wallet.ts:219-221`).
+- **The own account name as recipient, keychain and Peak Vault**: the text goes to the extension's
+  `requestSignBuffer`, and its result is returned (`signers-keychain/src/index.ts:89-101`;
+  `signers-peakvault/src/index.ts:135-138`). With a public key as recipient, the own key included, both
+  call `requestEncodeWithKeys`, which encrypts (`signers-keychain/src/index.ts:102-115`;
+  `signers-peakvault/src/index.ts:139-142`).
+
+So pass a text and a public key. The transaction-level encryption below passes texts and the keys given
+to `startEncrypt`, whose parameters are typed as public keys (`detailed/transaction.ts:180-184`, `:212`).
+
 ### Transaction-level memo encryption
 
 `Transaction` marks operation ranges for encryption: `startEncrypt(mainKey, otherKey?)`
@@ -372,5 +386,4 @@ recipient's (`rust/signers/beekeeper/src/lib.rs:64-85`).
 
 - **`AccountAuthorityCachingProvider` internals.** The exact caching/`canContinue`
   termination logic and how many API round-trips a deep authority tree costs is untraced.
-- **memo `nonce` semantics** and the binary-vs-string `encryptData` branch in the
-  beekeeper provider (`signers-beekeeper/src/index.ts:60-67`) - a zoom candidate.
+- **memo `nonce` semantics** - a zoom candidate.

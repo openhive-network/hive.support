@@ -476,11 +476,11 @@ Post-HF25, only savings HBD earns interest, so earning interest means accepting 
 - **Collateral ratio**: 200% (`HIVE_CONVERSION_COLLATERAL_RATIO = 2 * HIVE_100_PERCENT`, `protocol/config.hpp:194`)
 - **Fee**: 5% (`HIVE_COLLATERALIZED_CONVERSION_FEE = 5 * HIVE_1_PERCENT`, `protocol/config.hpp:195`), applied at **both** the immediate quote and the settlement computation
 - **Delay**: same 3.5 days (`HIVE_COLLATERALIZED_CONVERSION_DELAY = HIVE_CONVERSION_DELAY`, `protocol/config.hpp:193`)
-- The user effectively receives HBD priced off `min_history × 1.05` upfront and is later charged `market_median × 1.05` worth of HIVE; everything else comes back
+- The user receives `collateral / 2 * min_history / 1.05` HBD upfront and is later charged `HBD * 1.05 / market_median` HIVE (prices in HBD per HIVE; `asset.cpp:385-389`, `:410-414`); everything else comes back
 
 ### Insufficient Collateral Edge Case
 
-If at settlement the required HIVE exceeds the locked collateral (HIVE price dropped more than ~50% net of fee during the delay), `database_conversion.cpp:114-117`, `:182-188`:
+If at settlement the required HIVE exceeds the locked collateral (market median at settlement below half the `min_history` used at the request; the 5% fee applies at both steps and cancels), `database_conversion.cpp:114-117`, `:182-188`:
 ```cpp
 if (excess_collateral < 0)        // while collecting the request
     required_hive = collateral;   // burn everything; to_return stays 0, user gets nothing back

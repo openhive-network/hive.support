@@ -219,7 +219,9 @@ sync above the threshold and never in live sync.
 - `massive_sync_pacing` (since 1.28.10; `psql-massive-sync-pacing`, default on) - during a
   massive sync, paces the dump to the contexts registered with
   `hive.app_set_massive_sync_pacing` (part 03), bounded by
-  `psql-massive-sync-pacing-max-pause` (default 1,800 s) and `-stall-time` (default 600 s)
+  `psql-massive-sync-pacing-max-pause` (default 1,800 s) and `-stall-time` (default 600 s), and
+  ended for good once HAF's committed head is within `-release-distance` (default 2,000,000) blocks of
+  the block the sync ends at (`massive_sync_pacing.hpp:67-72`; 0 paces to the end)
   (`massive_sync_pacing.hpp:29-35`, `:92-110`; `reindex_data_dumper.cpp:63-68`).
 - `operation_stage` (since 1.28.10; `psql-operation-stage`, default on) - stages 10,000-block
   chunks of `hafd.operations` for the contexts that called `hive.app_attach_staged_operations`

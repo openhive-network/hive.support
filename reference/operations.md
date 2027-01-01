@@ -343,7 +343,7 @@ Source: hive-core release 1.28.11 (`523aafd5cd`). 50 regular operations (IDs 0-4
 **Authority**: active (delegator)
 **Fields**: delegator (account), delegatee (account), vesting_shares (VESTS asset)
 **Validation**: delegator != delegatee; VESTS >= 0 (0 = remove delegation)
-**Evaluator**: Delegates HP to another account. Decrease/removal creates expiration object for delayed return. Minimum delegation threshold derived from account_creation_fee. Affects voting mana and downvote mana of both parties.
+**Evaluator**: Delegates HP to another account. Since HF20 a new or increased delegation may take at most min(current voting mana, effective VESTS - received VESTS), less the part of an active power-down beyond this week's step; since HF21 the downvote mana, scaled up to the full pool, sets a second limit in the same way (`hive_evaluator_transfer.cpp:742-791`). Decrease/removal creates expiration object for delayed return. Minimum delegation threshold derived from account_creation_fee. Affects voting mana and downvote mana of both parties.
 **Notes**: A decrease returns to the delegator at max(now + delegation_return_period, the delegation's min_delegation_time).
 
 ---
@@ -425,7 +425,7 @@ Virtual operations are never broadcast. They are generated internally during blo
 | 64 | producer_reward | Every block (witness reward) | producer, vesting_shares (VESTS or HIVE) |
 | 65 | clear_null_account_balance | Funds burned from @null | total_cleared (vector<asset>) |
 | 66 | proposal_pay | DHF proposal funded | proposal_id, receiver, payer (treasury), payment (HBD) |
-| 67 | dhf_funding | Inflation to treasury | treasury, additional_funds (HBD) |
+| 67 | dhf_funding | Hourly report (mainnet) of the inflation HBD already credited to the treasury in each block; not a new credit | treasury, additional_funds (HBD) |
 | 68 | hardfork_hive | HF23 account exclusion | account, treasury, hbd/hive transferred, vests_converted |
 | 69 | hardfork_hive_restore | HF24 late airdrop | account, treasury, hbd/hive transferred |
 | 70 | delayed_voting | Fresh VESTS governance activation | voter, votes |

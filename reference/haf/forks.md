@@ -27,6 +27,11 @@ creates:
 As the app modifies its tables, the triggers batch-record each change (block + op type +
 old/new data) into the shadow table.
 
+A table with a foreign key that is not `DEFERRABLE` is refused, for every context and in the lite
+schema too (`register_table.sql:229`, `event_triggers.sql:16-31`). Later, in the full schema, adding,
+dropping or retyping a column of a registered table fails while its shadow table holds rows (detach
+the context first, which empties it), and `hive_rowid` cannot be dropped (`event_triggers.sql:127-143`).
+
 ## The rewind (`back_from_fork.sql`)
 
 1. hived switches forks -> outside lite mode `hive.back_from_fork` records a `hafd.fork` row
@@ -69,7 +74,8 @@ So the undo log's rows stay bounded to the reversible window (~last-irreversible
 
 ## Why it matters
 
-- **Generic** - any app table becomes fork-safe by registration; zero app fork code.
+- **Generic** - any app table whose foreign keys are `DEFERRABLE` becomes fork-safe by registration;
+  zero app fork code.
 - **Cheap capture** - statement-level triggers + transition tables record once per statement,
   not per row (matters for statements that change many rows; `hive.app_next_iteration` keeps a
   context detached, so without triggers, until its live stage and a ready instance: `findings/05-forks-reversibility.md`,

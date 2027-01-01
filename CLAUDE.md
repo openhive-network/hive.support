@@ -228,5 +228,5 @@ mechanics are cross-referenced, not re-derived.
 
 ## Source
 
-- **Repository:** [hive/hive](https://gitlab.syncad.com/hive/hive) on GitLab
+- **Repository:** [hive/hive](https://gitlab.syncad.com/hive/hive) on GitLab, mirrored at [openhive-network/hive](https://github.com/openhive-network/hive)
 - **Version:** release `1.28.11` (`523aafd5c`)

@@ -146,9 +146,9 @@ The economic model involves tightly coupled mechanisms:
 
 ### Part 01: Protocol Foundation
 
-**Core constants**: 3-second blocks, 21 witnesses, 7-day cashout, 13-week power-down, 1-hour max transaction expiration, 1-day signature expiration. A transaction may be at most the witness-voted `maximum_block_size` minus 256 bytes on the push path (`database.cpp:670-676`); the 64KB `HIVE_MAX_TRANSACTION_SIZE` is not checked against transactions (Part 02, section Transaction-Level Constraints).
+**Core constants**: 3-second blocks, 21 witnesses, 7-day cashout, 13-week power-down, transaction `expiration` at most 1 day after the head block time since HF28 (1 hour before HF28; a node still treats the transaction as expired 1 hour after it first validated it, `database.cpp:2790-2812`). A transaction may be at most the witness-voted `maximum_block_size` minus 256 bytes on the push path (`database.cpp:670-676`); the 64KB `HIVE_MAX_TRANSACTION_SIZE` is not checked against transactions (Part 02, section Transaction-Level Constraints).
 
-**Asset system**: Three native assets (HIVE 3 decimals, HBD 3 decimals, VESTS 6 decimals) encoded via NAI with Damm checksum. `HIVE_MAX_SATOSHIS = 2^62-1` prevents overflow in uint128_t price calculations. Legacy Steem names persist in binary serialization.
+**Asset system**: Three native assets (HIVE 3 decimals, HBD 3 decimals, VESTS 6 decimals) encoded via NAI with Damm checksum. `HIVE_MAX_SATOSHIS = 2^62-1` is not a limit on amounts; it only builds the sentinel prices, `max()` and `min()` of `price` and `tiny_price` (Part 01, Key Discovery 3). Legacy Steem names persist in binary serialization.
 
 **Authority model**: Threshold-weight system with max 40 members, 2-level recursion. Four levels: owner (highest), active (transfers), posting (social), witness (signing key). Multi-sig supported.
 

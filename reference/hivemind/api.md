@@ -31,13 +31,13 @@ the upgrade raises "... a full resync is required" (findings part 02, sections
 
 | Method | Required | Notes |
 |--------|----------|-------|
-| get_ranked_posts | sort | sorts trending/hot/created/payout/payout_comments/muted x scopes all/`my`/community/tag (24 fns); observer REQUIRED iff tag='my'; muted_reasons_filter mask; since 1.28.10 truncate_body d=0 (full body), min 0 |
+| get_ranked_posts | sort | sorts trending/hot/created/payout/payout_comments/muted x scopes all/`my`/community/tag (24 fns); observer REQUIRED iff tag='my'; muted_reasons_filter: an array of reason numbers 0-4, not a mask; since 1.28.10 truncate_body d=0 (full body), min 0 |
 | get_account_posts | sort, account | sorts blog/comments/feed/posts/replies/payout; `blog` leaves out community posts the account did not reblog (condenser's get_discussions_by_blog keeps them), `posts` includes them; since 1.28.10 truncate_body, include_own (feed only: adds the account's own blog entries) and community (posts/comments only; must exist, '' = all), the last two raising "unexpected keyword argument" with another sort |
 | get_account_posts_by_tag | account, tag | separate utility fn; truncate_body since 1.28.10 |
 | get_post / get_post_header | author, permlink | canonical post object / minimal header |
 | get_posts | posts | since 1.28.10; 1-100 [author, permlink] pairs, observer, top_votes d=0 [0,10]; an array in request order of `get_post_v2` objects (full body), JSON null where a pair has no live post; not bound by max_posts_per_call |
 | normalize_post | post{author,permlink} | UNVALIDATED alias of get_post |
-| get_discussion | author, permlink | OBJECT keyed `author/permlink` + replies arrays; muted_reasons_filter; at most 4000 posts, cut in post-id order (2000 at 1.28.6), a fixed cap, not the GUC; since 1.28.10 a cut leaves `replies` listing only keys present |
+| get_discussion | author, permlink | OBJECT keyed `author/permlink` + replies arrays; muted_reasons_filter; at most 4000 posts, cut in post-id order (2000 at 1.28.6), a fixed cap, not the GUC; since 1.28.10 a cut leaves `replies` listing only keys present; with an observer, a post whose author the observer muted (directly or through a followed mute list) is left out with every reply below it, `{}` when it is the requested post; neither this nor the cut is marked in the response |
 | get_ranked_posts_v2, get_account_posts_v2, get_account_posts_by_tag_v2, get_post_v2, get_discussion_v2 | as the counterpart | since 1.28.10; the counterpart's params + top_votes d=0 [0,10] (placed before truncate_body in the first three, so positional arguments from there on bind differently than in v1; last in the other two); posts without `active_votes` (Response objects) |
 | list_votes | author, permlink | since 1.28.10; votes of one live post by voter id after `start` (an existing account, exclusive; a page's last voter is the next start), observer-muted voters left out; limit d=100 [1,1000]; `bridge_list_votes` presentation |
 | get_profile / get_profiles | account / accounts[] | id/name/created/active/post_count/rep_log10/stats/profile-metadata (+context with an observer); `id` is the HAF account id since 1.28.10; accounts[] max 1000, `[]` for an empty list since 1.28.10; any missing account raises -32602 whose message lists `{"<name>": "account does not exist"}` |
@@ -58,7 +58,7 @@ the upgrade raises "... a full resync is required" (findings part 02, sections
 | list_pop_communities | - | by new subscriptions, limit d=25 max 25 |
 | get_trending_topics | - | community ranks + fallback tags, limit d=10 max 25 |
 | get_payout_stats | - | payout_stats_view matview, limit d=250 |
-| list_muted_reasons_enum | - | static bitmask map |
+| list_muted_reasons_enum | - | static map of the five reason names to their numbers 0-4 |
 
 The three moderation-log methods read `hive_moderation_log`, which the sync
 fills (findings part 05, Method catalog); they page newest first by
@@ -165,7 +165,7 @@ The seven post routes (`/posts`, `/posts/{author}/{permlink}`, `.../discussion`,
 | /version, /sync-status (the latter since 1.28.8) | REST twins of `hive.*` (section hive above) |
 | /accounts/{account}/relationships | `accounts` = up to 100 comma-separated names; per distinct name, in listed order, the 5 booleans of bridge.get_relationship_between_accounts |
 | /accounts/{account}/votes, /posts/{author}/{permlink}/votes | the account's votes newest first (cursor `before` + `start-author`/`start-permlink`), or the post's votes by voter id after `start-voter`; `page-size` d=20 [1,1000] |
-| /posts/{author}/{permlink}/replies | every reply of the thread at any depth, from bridge.get_discussion (whose 4000-post cap applies), by `created` then author/permlink; keyset `start-author`/`start-permlink`; `page-size` d=least(20, max_posts_per_call), at most max_posts_per_call |
+| /posts/{author}/{permlink}/replies | every reply of the thread at any depth, from bridge.get_discussion (whose 4000-post cap and, with an `observer`, mute filter apply), by `created` then author/permlink; keyset `start-author`/`start-permlink`; `page-size` d=least(20, max_posts_per_call), at most max_posts_per_call |
 | /accounts/{account}/ + profile, followers, following, follow-lists/{type}, follows-any-lists, subscriptions, notifications, notifications/unread, posts | wrappers of bridge.get_profile, condenser_api.get_followers / get_following (`type` = follow_type), bridge.get_follow_list, bridge.does_user_follow_any_lists, bridge.list_all_subscriptions, bridge.account_notifications (`type` = comma-separated names), bridge.unread_notifications, bridge.get_account_posts |
 | /posts, /posts/{author}/{permlink}, .../discussion, .../header, .../reblogged-by | wrappers of bridge.get_ranked_posts, bridge.get_post, bridge.get_discussion, bridge.get_post_header, condenser_api.get_reblogged_by |
 | /communities, /communities/{name}, .../subscribers, .../roles | wrappers of bridge.list_communities, get_community, list_subscribers, list_community_roles |
@@ -179,7 +179,7 @@ The seven post routes (`/posts`, `/posts/{author}/{permlink}`, `.../discussion`,
 |--------|---------------|------------------|
 | author_reputation | `rep_log10` (display scale: 25 for abs(raw) below 10^9, -65.00..115.00 overall, not capped at 100) | RAW bigint |
 | empty category | '' | 'undefined' |
-| moderation | stats{hide, gray, total_votes, flag_weight, muted_reasons incl. runtime bits 3/4, is_pinned}; blacklists + reputation-0/1 markers | none |
+| moderation | stats{hide, gray, total_votes, flag_weight, muted_reasons (array of reason numbers incl. the runtime 3/4, left out when empty), is_pinned}; blacklists + reputation-0/1 markers | none |
 | community | community/community_title/author_role/author_title | none |
 | replies title | 'RE: ' + root_title | own title |
 | paidout rshares | kept | zeroed (additions mode) |

@@ -88,9 +88,12 @@ wax.waxify`Transfer of ${wax.hiveCoins(1)} from ${from}`;   // "Transfer of 1.00
 - `formatNumber(amount, precision?, locales?)` - BigInt-based, locale grouping,
   arbitrary precision. It takes whole coins, like the text from `getAsset`: `precision` pads or cuts
   decimals, `formatNumber("765432123.4567", 3, "en-US")` is `"765,432,123.456"`.
-- Extend with `wax.formatter.extend(CustomFormatter, options?)`: returns a new formatter; options
-  you leave out are at their defaults. Options: `displayAsNai`, `formatAmount`, `appendTokenName`,
-  `locales` (default: the host's) under `asset`, `displayAsId` under `transaction`.
+- Extend with `wax.formatter.extend(CustomFormatter, options?)` or, for options alone,
+  `wax.formatter.extend({ asset: { displayAsNai: true, appendTokenName: true, formatAmount: true } })`:
+  returns a new formatter; options you leave out are at their defaults. The TypeScript type wants all
+  three of these in an `asset` group (`formatters/types.ts:21-47`, `:184`); plain JavaScript may give
+  one. Other options: `locales` under `asset` (default: the host's), `displayAsId` under
+  `transaction`, `createDefaultFormatters` at the top level.
 - **No Python equivalent** - Python consumers format assets themselves. Since 2.1.0 the `Asset` of
   `hiveio-api` helps: `str(Asset.from_asset_like(value))` -> `1.001 HIVE`, without digit grouping.
 

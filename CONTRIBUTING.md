@@ -78,7 +78,7 @@ Source code citations, test output, API responses, or reasoning.
 
 - **Be specific.** "RC section seems wrong" is hard to act on; "rc.md says X but `rc_utility.cpp:89`
   does Y" is actionable.
-- **Cite source** from [hive/hive](https://gitlab.syncad.com/hive/hive) or the component's repository
+- **Cite source** from [hive](https://github.com/openhive-network/hive) or the component's repository
   when you can, and name the release you read.
 - **Formatting does not matter much**; the facts do.
 

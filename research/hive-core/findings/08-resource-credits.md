@@ -359,7 +359,7 @@ void regenerate_mana(const manabar_params& params, uint32_t now) {
 
 - **Regeneration is linear**, proportional to max. Full regen (0 → max) takes exactly 5 days for RC (432,000 seconds).
 - **Lazy evaluation**: regeneration runs on demand before RC mana is used or changed: through `regenerate_rc_mana()` (`rc_utility.cpp:385-421`) before VEST and RC delegation changes, through the `regenerate_mana` flag of `update_account_after_rc_delegation` (`rc_utility.cpp:430-433`), and inline for the payer in `use_account_rcs` (`rc_utility.cpp:581`).
-- **Early-out clamp has a side-effect**: If `current_mana > max_mana` (e.g. because `max_mana` just dropped due to delegation change), the early-out **reduces** `current_mana` to `max_mana`. This is the "apparent mana loss" after a max reduction that's not a true regeneration.
+- **Early-out clamp has a side-effect**: If `current_mana > max_mana` (e.g. for voting mana after the start of a power-down: `withdraw_vesting` lowers the maximum and leaves the voting manabar alone, `hive_evaluator_transfer.cpp:377-399`; for RC, `update_account_after_vest_change` has already cut the mana, `rc_utility.cpp:539-541`), the early-out **reduces** `current_mana` to `max_mana`. This is the "apparent mana loss" after a max reduction that's not a true regeneration.
 - **`skip_cap_regen = true` for RC** (`rc_utility.cpp:418`, `:432`, `:581`): skips `dt = min(dt, regen_time)` (`manabar.hpp:57-58`).
 - **Voting mana uses `skip_cap_regen = false`**, the default. See `manabar.hpp:118-138`.
 - **Mana floors at 0**: `use_mana` (`manabar.hpp:87-95`) uses `signed_sat_sub` then clamps to `min_mana` (default `std::numeric_limits<uint64_t>::min()` = 0). No RC call site passes an explicit `min_mana`. An account force-charged in a block (permissive path) ends at exactly 0, never negative. `has_mana(needed)` returns true iff `mana_needed <= 0 || current_mana >= mana_needed`.
@@ -381,7 +381,7 @@ Where:
 - `delegated_rc` = total RC currently delegated out to others (in VESTS-equivalent units)
 - `rc_adjustment` = permanent bonus awarded at account creation (fee converted to VESTS, or historical flat adjustment for pre-HF20 accounts)
 - `received_rc` = total RC currently delegated in from others
-- `only_delegable=true` variant excludes `rc_adjustment` and `received_rc` — only own stake can be delegated onward, preventing re-delegation of received RC
+- `only_delegable=true` variant excludes `rc_adjustment` and `received_rc` - RC received through an RC delegation cannot be delegated onward, while VESTS received through a VEST delegation can back one, being part of the effective VESTS (`account_object.hpp:113`, `:132-134`)
 
 ### Relation to Voting Mana
 
@@ -392,7 +392,7 @@ Both use the same `manabar` struct and `HIVE_VOTING_MANA_REGENERATION_SECONDS = 
 | `max_mana` | `get_maximum_rc()` | `get_effective_vesting_shares()` | `effective_vests × downvote_pool_percent / 100%` |
 | Regen cap | skip_cap_regen=true | skip_cap_regen=false | skip_cap_regen=false |
 | Consensus? | Non-consensus until HF29, which makes RC part of consensus (see "Non-Consensus Status") | **Consensus** | **Consensus** |
-| Reduced on vote delegation change | Receiver's mana "immediately adjusted" per `update_account_after_rc_delegation` | Uses different accounting (`update_manabar`) | |
+| On a VEST delegation change | An increase of the maximum is added to current mana; a decrease is not subtracted, current mana is only cut to the new maximum (`update_account_after_vest_change`, `rc_utility.cpp:522-543`; both accounts, `hive_evaluator_transfer.cpp:945-949`). Only an RC delegation changes the receiver's mana by the full delta in both directions (`update_account_after_rc_delegation`, `rc_utility.cpp:452-457`) | The full delta is subtracted from the account that loses the VESTS (`use_mana`, floor 0) and added to the one that gains them (`update_manabar`) (`hive_evaluator_transfer.cpp:815-842`, `:854-881`, `:905-930`; when removed VESTS return to the delegator, `database.cpp:3422-3423`) | As voting mana, with the delta scaled by `downvote_pool_percent` (`hive_evaluator_transfer.cpp:825`, `:864`, `:922`) |
 
 The code comment at `rc_utility.cpp:387-390` explicitly notes the consensus dependency:
 ```cpp
@@ -572,7 +572,7 @@ with `get_weight(i) = resource_weights[i]` and `get_weight_divisor() = sum_of_re
 
 So **`resource_new_accounts` regenerates at the full `rc_regen` rate (100%), additively** - it does not compete with the other resources for one 100% budget. The other resources separately split a full `rc_regen` by last-24h popularity. This matches the source comment at `rc_objects.hpp:40-42`: "resource_new_accounts is treated as luxury item - its share is always [100%] and it is excluded from share calculation of other resources." The assignment `weight[new_accounts] = sum_of_others`, together with the divisor also being `sum_of_others`, is exactly what yields 100% - there is no `2 x sum` divisor.
 
-**Consequence**: `compute_cost` scales roughly linearly with the regen reference it is handed (`num = rc_regen * coeff_a >> shift; num *= resource_count`, `rc_utility.cpp:332-339`). Since new_accounts' `pool_regen_share` is the **full** `rc_regen` rather than half, the `resource_new_accounts` part of the RC cost of a subsidized account-creation claim (the only kind that uses `resource_new_accounts`, `resource_count.cpp:425-430`) is about **2x** what a 50% share would imply (`rc_utility.cpp:376` passes `pool_regen_share` as that reference). Subsidized account creation is therefore held persistently expensive, independent of how many accounts are currently being created.
+**Consequence**: `compute_cost` scales roughly linearly with the regen reference it is handed (`num = rc_regen * coeff_a >> shift; num *= resource_count`, `rc_utility.cpp:332-339`). Since new_accounts' `pool_regen_share` is the **full** `rc_regen` rather than half, the `resource_new_accounts` part of the RC cost of a subsidized account-creation claim (the only kind that uses `resource_new_accounts`, `resource_count.cpp:425-430`) is about **2x** what a 50% share would imply (`rc_utility.cpp:376` passes `pool_regen_share` as that reference). Subsidized account creation is therefore held persistently expensive. Only this share is independent of how many accounts are being created, not the price: the cost is divided by `coeff_b` plus the current pool (`rc_utility.cpp:341-346`), and that pool is set to `available_account_subsidies` in every block (`rc_utility.cpp:945-954`), so a claim gets dearer as claims drain the subsidies.
 
 ### Usage Buckets (24h Sliding Window)
 

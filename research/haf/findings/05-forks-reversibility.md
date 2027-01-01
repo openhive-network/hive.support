@@ -36,6 +36,9 @@ context's base table `<schema>.<context>` (`app_api.sql:521-550`); DDL event tri
 `CREATE TABLE` and `ALTER TABLE` then run `hive.register_table` for every table that inherits a
 context's base table (`context_rewind/event_triggers.sql:77-117`, `:188-209`, `:212-224`), so a
 `CREATE TABLE ... INHERITS (<schema>.<context>)` is registered with no `app_register_table` call.
+A table with a foreign key that is not `DEFERRABLE` is refused, for every context and in the lite
+schema too (`register_table.sql:229`, `event_triggers.sql:16-31`), as a rewind defers all constraints
+(`rewind_api.sql:179`).
 `hive.register_table` wires three things per app table (`register_table.sql`, `triggers.sql`) in
 the full schema; the lite schema creates none of them (`register_table.sql:233-271`):
 
@@ -53,6 +56,16 @@ the full schema; the lite schema creates none of them (`register_table.sql:233-2
 
 So each shadow row is "to undo change N at block B on this table, do the inverse using
 these old/new column values".
+
+With the full schema, adding, dropping or retyping a column of a registered table fails while its
+shadow table holds rows ("Cannot edit structure of registered tables when some rows are not
+rewinded"; a detach empties it, section 3); otherwise the shadow table is recreated with the new
+columns. `hive_rowid` cannot be dropped (`event_triggers.sql:123-159`; the kinds of `ALTER TABLE`
+that count: `src/hive_fork_manager/shared_lib/utilities.cpp:868-889`).
+With the lite schema (`hive.enable_lite_schema()`) such a change always fails, with the PostgreSQL error
+"zero-length delimited identifier": the shadow table's name is stored as an empty text
+(`register_table.sql:233-240`), and the check looks into that table (`event_triggers.sql:127`; tried at
+1.28.12). There, change the table before it is registered.
 
 ### Triggers - `create_triggers`
 
@@ -165,7 +178,8 @@ app opts into automatic rewind by being a forking context.
 
 ## 6. Notable findings
 
-1. **Generic per-table undo log.** Any app table becomes fork-safe by registration - the
+1. **Generic per-table undo log.** Any app table whose foreign keys are `DEFERRABLE` (section 2)
+   becomes fork-safe by registration - the
    shadow table + statement triggers record an undo log; no app-specific fork code.
 2. **Statement-level triggers + transition tables** make capture cheap (one record op per
    statement, not per row) - important for statements that change many rows. Multi-block

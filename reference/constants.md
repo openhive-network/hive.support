@@ -48,8 +48,8 @@ Percentage values use basis-point encoding: `HIVE_100_PERCENT = 10,000`, `HIVE_1
 | `HIVE_MAX_PERMLINK_LENGTH` | 256 | Bytes (a permlink holds at most 255) |
 | `HIVE_MAX_WITNESS_URL_LENGTH` | 2,048 | Bytes (a witness URL holds at most 2,048) |
 | `HIVE_MAX_URL_LENGTH` | 127 | Not used by chain code (reported by `get_config`); witness URLs are checked against `HIVE_MAX_WITNESS_URL_LENGTH` (`hive_operations.cpp:282`, `:372`) |
-| `HIVE_MAX_SHARE_SUPPLY` | 10^15 | Max total HIVE supply |
-| `HIVE_MAX_SATOSHIS` | 2^62 - 1 | Max single asset field |
+| `HIVE_MAX_SHARE_SUPPLY` | 10^15 | Not enforced: no chain code uses it (reported by `get_config`) |
+| `HIVE_MAX_SATOSHIS` | 2^62 - 1 | Not a limit on amounts: only builds the sentinel prices, `max()` and `min()` of `price` and `tiny_price` (`asset.cpp:337-340`) |
 | `HIVE_BLOCKCHAIN_PRECISION` | 1,000 | 10^3 (HIVE/HBD precision) |
 | `HIVE_BLOCK_GENERATION_POSTPONED_TX_LIMIT` | 5 | Block production stops taking pending txs once more than 5 did not fit (node policy, `block_producer.cpp:181-182`) |
 | `HIVE_PENDING_TRANSACTION_EXECUTION_LIMIT` | 200 ms | Time budget for re-applying pending txs after a block; the rest are kept unapplied up to the mempool size limit (node policy, `database.hpp:755-759`, `db_with.hpp:128-129`) |

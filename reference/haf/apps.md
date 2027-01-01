@@ -26,7 +26,7 @@ END LOOP;
 | Call | Purpose | Line |
 |------|---------|------|
 | `app_create_context(name, schema, is_forking, is_attached)` / `(name, schema, stages, is_forking)` | create the context (starts pre-genesis; the `stages` overload creates it detached) | `app_api.sql:15`,`:50` |
-| `app_register_table(schema, table, context)` | register an app table for fork rewind | `app_api.sql:521` |
+| `app_register_table(schema, table, context)` | register an app table for fork rewind; refused when a foreign key of the table is not `DEFERRABLE` ([forks.md](forks.md)) | `app_api.sql:521` |
 | `app_next_block(contexts, _wait, _block_limit)` / `(context)` -> `blocks_range` | next block range (function); `_wait`, `_block_limit` since 1.28.8 (a NULL limit is computed by `hive.app_block_limit`); `hive.app_find_next_block` stamps `last_active_at` and routes forking/non-forking (`app_api_impl.sql:831-870`) | `app_api.sql:202`,`:228` |
 | `app_next_iteration(contexts, range OUT, _override_max_batch, _limit, _wait)` | next block range (procedure form, used in examples): adds the stages on top of `app_next_block`; `_wait` since 1.28.8; COMMITs only when the caller's transaction already has a transaction id (an eternal `CALL` loop): the previous iteration, since 1.28.8 its heartbeat at once, since 1.28.10 before each of its own waits | `application_loop/loop.sql:306`,`:585` |
 | `app_context_attach` / `app_context_detach` | detach: rewinds the context to its irreversible block, drops its tables' rewind triggers, irreversible-only views (for a massive sync); attach: re-creates its views and, if forking, the triggers, at its current block (not above HAF's irreversible head) | `app_api.sql:240`,`:324` |

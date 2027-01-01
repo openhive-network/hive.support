@@ -115,7 +115,9 @@ At 1.28.11 the stops with 90 and 91 ended with 0. A stop in P2P or `LIVE` writes
   on: hived vacuums the tables a massive sync fills, their insert autovacuum off meanwhile;
   `massive_sync_vacuum.hpp:62-77`), `massive_sync_pacing` (default on: paces a massive sync to
   the contexts registered with `hive.app_set_massive_sync_pacing`, bounded by
-  `psql-massive-sync-pacing-max-pause`, default 1,800 s, and `-stall-time`, default 600 s;
+  `psql-massive-sync-pacing-max-pause`, default 1,800 s, and `-stall-time`, default 600 s, and
+  ended once HAF's head is within `-release-distance`, default 2,000,000 blocks, of the block the
+  sync ends at (`massive_sync_pacing.hpp:67-72`);
   `massive_sync_pacing.hpp:29-35`, `:92-110`), `operation_stage` (default on: stages
   10,000-block chunks of `hafd.operations` for the contexts that called
   `hive.app_attach_staged_operations` and are not live; `operation_stage.hpp:22-28`),

@@ -352,7 +352,7 @@ A source comment on the hash field (`comment_object.hpp:57-58`, ABW) sketches a 
 | `by_id` | `id` | Primary |
 | `by_permlink` | `author_and_permlink_hash` | Consensus lookup by author+permlink; since 1.28.10 `hashed_unique` with the per-node seeded hasher `author_and_permlink_hash_hasher` (`comment_object_multiindex.hpp:33-36`, `comment_object.hpp:97-106`; see Conventions), ordered at 1.28.8 |
 
-**Lifecycle:** created by `comment_evaluator` on first posting (`hive_evaluator_social.cpp:246`); **never modified** (edits touch only `comment_cashout_object`); removed by `delete_comment_evaluator` (when no replies, no positive rshares, never paid), or — under MEMORY/ROCKSDB archive modes — removed from the chainbase index when migrated to the archive after its cashout becomes irreversible (see Comment Archive section). Under `comment-archive = NONE` it stays in chainbase forever.
+**Lifecycle:** created by `comment_evaluator` on first posting (`hive_evaluator_social.cpp:246`); **never modified** (an edit changes only `last_post_edit` of the author's account, `hive_evaluator_social.cpp:278-311`); removed by `delete_comment_evaluator` (when no replies, no positive rshares, never paid), or - under MEMORY/ROCKSDB archive modes - removed from the chainbase index when migrated to the archive after its cashout becomes irreversible (see Comment Archive section). Under `comment-archive = NONE` it stays in chainbase forever.
 
 **Lookup API:** consensus code never queries the chainbase index directly for author+permlink lookups; it goes through `database::find_comment(author, permlink)` / `get_comment(...)` (`database.cpp:443-490`), which delegate to the comments handler so archived comments are still found. The handler returns a `comment` wrapper (`external_storage/comment.hpp`) that either points into shared memory or owns a heap copy reconstructed from RocksDB.
 
@@ -391,7 +391,7 @@ Holds payout-related data for comments with pending cashout. **Removed after cas
 | `by_id` | `id` | Shares ID with comment_object |
 | `by_cashout_time` | `(cashout_time, id)` | Process pending payouts |
 
-**Lifecycle:** created with the comment (`hive_evaluator_social.cpp:256`); modified by votes (`on_vote`, `accumulate_vote_rshares`), replies (`on_reply`), edits, and `comment_options_evaluator` (`configure_options`); removed at payout in `process_comment_cashout` post-HF19 (`database_comment.cpp:488-492` — handler `on_cashout` is invoked, then `remove`), at HF19 itself for already-paid comments (`remove_old_cashouts`, `database_comment.cpp:111-129`), or by `delete_comment`.
+**Lifecycle:** created with the comment (`hive_evaluator_social.cpp:256`); modified by votes (`on_vote`, `accumulate_vote_rshares`), replies (`on_reply`) and `comment_options_evaluator` (`configure_options`), not by edits of the comment; removed at payout in `process_comment_cashout` post-HF19 (`database_comment.cpp:488-492` - handler `on_cashout` is invoked, then `remove`), at HF19 itself for already-paid comments (`remove_old_cashouts`, `database_comment.cpp:111-129`), or by `delete_comment`.
 
 ---
 
@@ -438,7 +438,7 @@ Tracks each voter/comment pair. One object per vote — but only while the comme
 |-------|------|-------------|
 | `voter` | `account_id_type` | Voting account |
 | `comment` | `comment_id_type` | Voted comment |
-| `weight` | `uint64_t` | Vote weight for curation rewards (0 for downvotes/edits) |
+| `weight` | `uint64_t` | Vote weight for curation rewards: 0 unless the vote has positive rshares and the comment allows curation rewards; since HF26 a vote edit recomputes it, before HF26 an edit set it to 0 (`hive_evaluator_social.cpp:757-836`, `:847-850`; before HF20 `:592`) |
 | `rshares` | `int64_t` | rshares this vote contributes |
 | `vote_percent` | `int16_t` | Vote percentage (-10000 to 10000) |
 | `last_update` | `time_point_sec` | Last update time (REMOVE — API only, `comment_object.hpp:415`) |

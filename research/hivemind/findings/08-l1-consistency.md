@@ -32,7 +32,7 @@ comment_payout_update emission rules) all check out exactly. It found **one
 genuine data gap** (accounts created by hardfork code - the DHF treasuries -
 never enter `hive_accounts`), **one dead L2 flag** (`is_declined` has no
 producer), and a set of **deliberate legacy deviations** worth knowing:
-active-auth custom_jsons are invisible to hivemind, `author_payout_value`
+the processors of social custom_jsons skip active-auth ops, `author_payout_value`
 silently includes the beneficiary cut, and post timestamps carry the previous
 block's time (3 s behind their blocks unless a slot was missed). Two smaller differences: before HF21 hivemind does not copy an
 `account_update`'s `json_metadata` into `posting_json_metadata` as hived's
@@ -133,16 +133,15 @@ carry HAF's ids only on a mainnet hived build (Discovery 9).
   imprecision every consumer comparing against `author_reward_operation`
   values will hit on posts with beneficiaries.
 
-### 6. LEGACY-DELIBERATE: active-auth custom_jsons are invisible to hivemind
+### 6. LEGACY-DELIBERATE: the processors of social custom_jsons skip active-auth ops
 - **What**: L1 accepts custom_json with active auths, posting auths, or any
   mix (>= 1 total; `core:libraries/protocol/hive_operations.cpp:423-429`).
-  Every hivemind custom_json consumer - follows
-  (`hafapp_api.sql:216-224`), reblogs (`massive_sync.sql:1572-1578`),
-  setLastRead (`massive_sync.sql:1764-1767`), community ops
-  (`massive_sync.sql:4602-4608`) - requires EXACTLY one posting auth and zero
-  active auths, silently skipping everything else.
+  The processors of follows (`hafapp_api.sql:216-224`), reblogs
+  (`massive_sync.sql:1572-1578`), setLastRead (`massive_sync.sql:1764-1767`)
+  and community ops (`massive_sync.sql:4602-4608`) require EXACTLY one posting
+  auth and zero active auths, silently skipping everything else.
 - **Impact**: a follow/reblog/community op signed with an active key is valid
-  on-chain, charged RC, included in blocks - and has no social effect. Same
+  on-chain, charged RC, included in blocks - and its processor skips it. Same
   as old hivemind (compat), but an L1-capability mismatch integrators should
   know: always broadcast social custom_jsons with posting auth.
 
@@ -385,7 +384,7 @@ carry HAF's ids only on a mainnet hived build (Discovery 9).
 2. `is_declined` dead column (Discovery 11), without a writer since 2020;
    drop or wire (since 1.28.8 two REST endpoints read it, in branches that
    never fire).
-3. (Documentation-grade) active-auth custom_jsons ignored (Discovery 6) and
+3. (Documentation-grade) processors skip active-auth custom_jsons (Discovery 6) and
    `author_payout_value` includes beneficiaries (Discovery 5) - worth stating
    in hivemind's own docs even if behavior stays for compatibility.
 4. (Documentation-grade) pre-HF21 `account_update` metadata is not mirrored

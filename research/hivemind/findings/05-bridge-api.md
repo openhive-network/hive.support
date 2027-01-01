@@ -113,7 +113,8 @@ does not install) and returns its non-NULL result without reaching this router
   split `curator_payout_value` (parsed with `ASSERT currency = 'HBD'`) from
   author value, pending posts put the whole sum in `pending_payout_value`;
   replies get `parent_author`/`parent_permlink` and a `'RE: ' || root_title`
-  title; `stats.muted_reasons` decodes the stored bitmask PLUS runtime bits 3
+  title; `stats.muted_reasons`, an array of reason numbers left out when empty,
+  decodes the stored bitmask PLUS runtime bits 3
   (`MUTED_REPUTATION` when grayed) and 4 (`MUTED_ROLE_COMMUNITY` when role -2);
   `active_votes` is fetched via `list_votes` with a hardcoded 1000 cap ("in
   python code it was hardcoded") only in votes mode 0, the mode of every name
@@ -188,7 +189,7 @@ Discovery 1). MPC = `max_posts_per_call` GUC (default 20).
 | get_post | **author**, **permlink**, observer | - | canonical single post via `get_post_view_by_id` (part 02) |
 | get_posts | **posts** (1-100 `[author, permlink]` string pairs), observer, top_votes (min 1) | top_votes d=0 [0,10]; not bound by MPC | since 1.28.10; an array in request order with, per pair, the `get_post_v2` object (votes mode 1, full body) or JSON null where the pair has no live post (`bridge_api_get_posts.sql:17-101`) |
 | normalize_post | post{author,permlink} | - | unvalidated alias (Discovery 6) |
-| get_discussion | **author**, **permlink**, observer, muted_reasons_filter | at most 4000 posts (Discovery 2) | returns an OBJECT keyed `author/permlink` (`bridge_api_get_discussion.sql:94-97`), each with a `replies` array of `author/permlink` strings (`:26-47`); the thread is cut at 4000 posts in post-id order (2000 at 1.28.6) and, since 1.28.10, a cut leaves each kept post's `replies` listing only keys present (`:140-162`) |
+| get_discussion | **author**, **permlink**, observer, muted_reasons_filter | at most 4000 posts (Discovery 2) | returns an OBJECT keyed `author/permlink` (`bridge_api_get_discussion.sql:94-97`), each with a `replies` array of `author/permlink` strings (`:26-47`); the thread is cut at 4000 posts in post-id order (2000 at 1.28.6) and, since 1.28.10, a cut leaves each kept post's `replies` listing only keys present (`:140-162`); with an observer, the walk skips every post whose author the observer muted, directly or through a followed mute list, and with it everything below that post (`{}` when it is the requested post); neither this nor the cut is marked in the response (`:19-33`, `:94-97`, `:154-164`; `hive/db/sql_scripts/hive_muted_accounts_by_id_view.sql:1-12`) |
 | get_post_header | **author**, **permlink** | - | minimal header (author/permlink/category/depth) |
 | get_ranked_posts_v2, get_account_posts_v2, get_account_posts_by_tag_v2, get_post_v2, get_discussion_v2 | the counterpart's params + top_votes | top_votes d=0 [0,10]; others as the counterpart | since 1.28.10; the counterpart's function in votes mode 1 (Discovery 4; `utilities/get_api_method.sql:116-117`, `:124-125`, `:128-129`, `:136-137`, `:150-151`); a v1 name does not accept `top_votes`; key order differs (Discovery 1) |
 | list_votes | **author**, **permlink**, start, limit, observer (min 2) | limit d=100 [1,1000] | since 1.28.10; votes of one live post by voter id after `start` (an account that must exist; exclusive), observer-muted voters left out, as `{voter, rshares, percent, weight, time, reputation}` with `rep_log10` reputation; the last voter of a page is the next `start` (`bridge_api_list_votes.sql:14-41`; `utilities/list_votes.sql:62-69`, `:104-111`) |

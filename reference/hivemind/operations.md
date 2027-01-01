@@ -82,7 +82,9 @@ reblogs and their author's feed-cache row in this phase (in the posts phase at
 
 Two-phase: phase 1 state ops (`subscribe`, `unsubscribe`, `updateProps`,
 `setRole`, `setUserTitle`) BEFORE posts; phase 2 post ops (`mutePost`,
-`unmutePost`, `pinPost`, `unpinPost`, `flagPost`) after. Communities are
+`unmutePost`, `pinPost`, `unpinPost`, `flagPost`) after. The actor is the
+posting auth; `account` in the payload is the target: the account given a role
+or title, or the author of the post. Communities are
 new accounts named like `^hive-[123]\d{4,6}$`, registered at creation past the
 community start block (a start block of 0 turns registration off: no account ever becomes a
 community); `hive_communities.id` = the account id (HAF's account
@@ -110,7 +112,7 @@ moderation (bit 0) with bit 2; the per-batch variant has no reachable caller
 
 | Kind (type_id) | Trigger | Score | Extra gates |
 |----------------|---------|-------|-------------|
-| vote (17) | effective votes | payout-based (`calculate_notify_vote_score`) | rshares >= 10e9, value >= 0.02 HBD, score >= 0, voter != author, post's `block_num` (moved by edits) within 97 d of head, mute-filtered (direct, or every followed mute list mutes the voter), counter = 2xN |
+| vote (17) | effective votes | payout-based (`calculate_notify_vote_score`) | rshares >= 10e9, value >= 0.02 HBD, score >= 0, voter != author, vote's block within 90 d of the irreversible block, post's `block_num` (moved by edits) within 97 d of head, mute-filtered (direct, or every followed mute list mutes the voter), counter = 2xN |
 | subscribe (11), reply/reply_comment (12/13), reblog (14), follow (15) | subscribes/posts/reblogs/follow events | reputation `*7.5+25` (25 without a reputation row) | 90-day window; score > 0 cut (below) |
 | mention (16) | regex `@name` in bodies, per post and block (since 1.28.10) | same formula, via `reputation_score()` (since 1.28.10; inlined at 1.28.6) | 90-day window (massive sync parses only blocks past it, since 1.28.10); hourly old-mention cleanup |
 | community kinds (1-9) + error (10) | registration (1), community ops | fixed (e.g. 35) | per-block counters; the `community_op_counter` sequence is read by no code (both releases) |

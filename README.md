@@ -17,7 +17,7 @@ Every claim in `reference/` traces back to a `file:line` citation in `research/`
 Clone this repo alongside your Hive project:
 
 ```bash
-git clone https://gitlab.syncad.com/hive/hive.support.git
+git clone https://github.com/openhive-network/hive.support.git
 ```
 
 Then tell Claude Code about it, either in your project's `CLAUDE.md`:
@@ -30,7 +30,7 @@ Start with ../hive.support/CLAUDE.md for navigation.
 or as a git submodule:
 
 ```bash
-git submodule add https://gitlab.syncad.com/hive/hive.support.git
+git submodule add https://github.com/openhive-network/hive.support.git
 ```
 
 Claude Code reads `CLAUDE.md` automatically and navigates the knowledge base from there.
@@ -100,4 +100,4 @@ Producer (private)                    Consumer (this repo)
 
 ## License
 
-The knowledge base content documents the behavior of [hive/hive](https://gitlab.syncad.com/hive/hive) and its ecosystem projects, which are MIT-licensed open source software.
+The knowledge base content documents the behavior of [hive](https://github.com/openhive-network/hive) and its ecosystem projects, which are MIT-licensed open source software.

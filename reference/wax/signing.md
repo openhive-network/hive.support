@@ -93,6 +93,11 @@ Core also has `cpp_collect_signing_keys` / `cpp_minimize_required_signatures`: p
   `#`-prefixed crypto-memo envelope (`cpp_crypto_memo_dump_string`).
 - `await wax.decrypt(wallet, encrypted)` -> plaintext. Both are async since 2.1.0 and marked
   `@deprecated` in favor of the signers' `encryptData` / `decryptData`.
+- A signer's `encryptData` can return a **signature instead of ciphertext**: the beekeeper and external
+  signers for a binary buffer (`signers-beekeeper/src/index.ts:60-67`, `external-wallet.ts:219-221`),
+  keychain and Peak Vault when the recipient is the signer's own account name
+  (`signers-keychain/src/index.ts:89-101`, `signers-peakvault/src/index.ts:135-138`). Nothing can decrypt
+  that. Pass a text and a public key; to encrypt for yourself, give your own public key.
 - Transaction-level: `tx.startEncrypt(mainKey).pushOperation(op).stopEncrypt()` marks the operations pushed
   in between; `mainKey` is the recipient. The `signTransaction` of a signer that supports encryption
   encrypts their memo, comment body or `custom_json` json and then signs. `await tx.decrypt(provider)`

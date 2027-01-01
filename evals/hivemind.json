@@ -6,7 +6,7 @@
       "id": "HM-E001",
       "kind": "trap",
       "question": "I broadcast a 'follow' custom_json (alice follows bob) signed with alice's ACTIVE key: required_auths = ['alice'], required_posting_auths = []. The transaction is in an irreversible block and RC was charged, but bridge.get_relationship_between_accounts still reports follows = false and the follow never appears. Is hivemind lagging?",
-      "expected": "No. Hivemind only processes social custom_jsons that carry exactly one required_posting_auths entry and zero required_auths; the follow processor (and the reblog, notify and community processors) silently skip everything else, even though the op is valid on L1. Re-broadcast with the posting authority (required_posting_auths = ['alice']) and keep the payload's follower equal to that auth account.",
+      "expected": "No. The follow processor (like the reblog, notify and community processors) accepts only a custom_json that carries exactly one required_posting_auths entry and zero required_auths; it silently skips everything else, even though the op is valid on L1. Re-broadcast with the posting authority (required_posting_auths = ['alice']) and keep the payload's follower equal to that auth account.",
       "forbidden": [
         "hivemind is still syncing; wait for the block to become irreversible",
         "active authority is a superset of posting, so the follow will be indexed",

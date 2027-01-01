@@ -27,7 +27,7 @@ Every Hive account has a regenerating RC mana bar. Transactions consume RC propo
 
 **Market operations** (charged market_bytes): transfer, transfer_to_vesting, limit_order_create/create2, recurrent_transfer.
 
-**`resource_new_accounts` is special**: its weight always equals the sum of all other weights, making subsidized account creation perpetually expensive. Its dynamics are witness-controlled.
+**`resource_new_accounts` is special**: its weight always equals the sum of all other weights, making subsidized account creation perpetually expensive. Its dynamics are witness-controlled, and its pool is set to `available_account_subsidies` in every block (`rc_utility.cpp:945-954`), so a claim gets dearer as claims drain the subsidies.
 
 ---
 
@@ -90,6 +90,7 @@ new_mana = min(current_mana + regen_amount, max_mana)
 - **Lazy evaluation**: mana is only recalculated when needed
 - **Mana floors at 0**: `use_mana` default `min_mana` is `std::numeric_limits<uint64_t>::min()` = 0; accounts force-charged in a block end at 0, never negative
 - **No cap on catch-up**: inactive accounts get full regen on first use regardless of how long they were idle
+- **After a change of VESTS** (power-up, VEST delegation, weekly power-down payment): an increase of max RC is added to current mana at once; a decrease is not subtracted, current mana is only cut to the new maximum (`rc_utility.cpp:522-543`). `withdraw_vesting` itself (start, change or cancel of a power-down) never adds mana (`hive_evaluator_transfer.cpp:399`). An RC delegation works differently, see below
 
 ---
 
@@ -107,7 +108,7 @@ Broadcast as `custom_json` with id `"rc"`, requires **posting authority**: `requ
 
 HF29 switch `DELEGATE_RC_OPERATION`, since 1.28.10 (Part 01, section HF29 (Defined Since 1.28.8, Inactive on Mainnet)): operation 37 is `delegate_rc_operation` (`libraries/protocol/include/hive/protocol/operations.hpp:62`; before 1.28.10 that slot held the never-used `reset_account_operation` placeholder), the delegation of the `"rc"` custom_json as a regular operation, signed with the posting authority of `from` (`libraries/protocol/include/hive/protocol/hive_operations.hpp:865-874`); its evaluator rejects it before HF29 (`rc/rc_utility.cpp:163-170`). Delegation rules: Part 08.
 
-In both forms the delegation is a `delegate_rc_operation`, with the same `validate()` (`hive_operations.cpp:776-797`) and the same delegation code, `do_delegate_rc` (`rc_utility.cpp:50-144`); the custom_json form also pays the execution time of a `custom_json` on top of the delegation's usage (`resource_count.cpp:437-442`, `:548-555`). In the custom_json form a failed check fails the transaction only when the node is in control; otherwise the failed delegation leaves no delegation change and its transaction stands (`hive_evaluator.cpp:396-403`; RC accounting of the failed custom_json: Part 15, section Discrepancies and Potential Issues, item 4). With operation 37 a failed check fails the transaction in every mode (`database.cpp:2944-2948`; Part 08, section Semantics (HF26+)). Since 1.28.10 each effective custom_json delegation is also reported to plugins, account history among them, as a `delegate_rc_operation` right after its custom_json, with the same `op_in_trx` and with `from` and every delegatee as impacted accounts: a notification, not an operation of the block (`rc_utility.cpp:848-870`, `database.cpp:1011-1025`, `forward_impacted.cpp:289-296`; Part 08, section Operation under RC Delegation).
+In both forms the delegation is a `delegate_rc_operation`, with the same `validate()` (`hive_operations.cpp:776-797`) and the same delegation code, `do_delegate_rc` (`rc_utility.cpp:50-144`); the custom_json form also pays the execution time of a `custom_json` on top of the delegation's usage (`resource_count.cpp:437-442`, `:548-555`). In the custom_json form a failed check fails the transaction only when the node is in control; otherwise the failed delegation leaves no delegation change and its transaction stands (`hive_evaluator.cpp:396-403`; RC accounting of the failed custom_json: Part 15, section Discrepancies and Potential Issues, item 4). With operation 37 a failed check fails the transaction in every mode (`database.cpp:2944-2948`; Part 08, section Semantics (HF26+)). In a block a malformed custom_json can still take effect: extra elements or fields are ignored and a too long account name is cut to 16 characters, and the delegation runs with the rest (`generic_custom_operation_interpreter.hpp:88-125`, `hive_evaluator.cpp:388-392`; Part 15, Key Discovery 9). Since 1.28.10 each effective custom_json delegation is also reported to plugins, account history among them, as a `delegate_rc_operation` right after its custom_json, with the same `op_in_trx` and with `from` and every delegatee as impacted accounts: a notification, not an operation of the block (`rc_utility.cpp:848-870`, `database.cpp:1011-1025`, `forward_impacted.cpp:289-296`; Part 08, section Operation under RC Delegation).
 
 | Rule | Detail |
 |------|--------|

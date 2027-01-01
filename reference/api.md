@@ -29,6 +29,8 @@ Two equivalent forms:
 
 JSON-RPC error codes: -32700 (parse: a request that is not a JSON object; text that is not valid JSON gets -32000), -32600 (invalid request), -32601 (method not found: defined but not reached, an unknown API or method gets -32002), -32602 and -32603 (defined, never emitted), -32000 (server), -32001 (no params), -32002 (param parse), -32003 (error during call). Emission sites: Part 10, section JSON-RPC Framework.
 
+A Returns cell without braces gives the payload type. database_api, block_api, rc_api, account_history_api, market_history_api, reputation_api and account_by_key_api wrap a list or an optional object in a named member of the result, for example `{block: ...}` and `{blocks: [...]}` (`block_api_args.hpp:34-49`), `{rc_accounts: [...]}` (`rc_api.hpp:107-114`), `{ops: [...]}` and `{history: [...]}` (`account_history_api.hpp:60-63`, `:93-96`), `{trades: [...]}` and `{buckets: [...]}` (`market_history_api.hpp:83-105`), `{reputations: [...]}` (`reputation_api.hpp:33-36`), `{accounts: [...]}` for `get_key_references` (`account_by_key_api.hpp:28-31`). condenser_api returns the bare value (`condenser_api.hpp:868-927`).
+
 ---
 
 ## Plugin Overview
@@ -251,6 +253,8 @@ Most condenser_api methods map 1:1 to database_api equivalents with legacy seria
 | verify_authority | (trx) | bool (true, or a JSON-RPC error); checks signatures over the legacy packing only (`condenser_api.cpp:761-766`) |
 | verify_account_authority | (account, signers, level?) | bool |
 
+`get_transaction`, `get_ops_in_block` and `get_account_history` show irreversible blocks only: they call account_history_api without `include_reversible`, which then is false, and take no argument for it (`condenser_api.cpp:244`, `:744`, `:811-820`; `account_history_api.cpp:42`, `:130`, `:192`). For a transaction in a block that is not yet irreversible `get_transaction` fails with "Unknown Transaction", and `get_ops_in_block` of that block is empty; call account_history_api with `include_reversible: true` instead. The three methods of the same names in wallet_bridge_api have the same limit (`wallet_bridge_api.cpp:243`, `:401`, `:512`).
+
 ### Voting and Content (4)
 
 | Method | Parameters | Returns |
@@ -320,7 +324,7 @@ rc_account_api_object: `{account, rc_manabar: {current_mana, last_update_time}, 
 - `get_ops_in_block` -- operations in a block (with only_virtual filter)
 - `get_transaction` -- lookup by transaction ID
 - `get_account_history` -- account ops with bitmask operation type filtering; asserts `limit` <= 1000 and `start` >= `limit` - 1 (defaults: `limit` 1000, `start` -1) (`account_history_api.cpp:125-126`)
-- `enum_virtual_ops` -- cursor-paginated virtual op enumeration across block ranges. Its `filter` is numbered over virtual operations only, bit N = operation id 50 + N (producer_reward, id 64, is 0x4000), unlike the operation-id bits of `get_account_history`'s `operation_filter_low`/`_high` (producer_reward is `operation_filter_high` = 0x1) (`account_history_api.hpp:206-252`)
+- `enum_virtual_ops` -- cursor-paginated virtual op enumeration across block ranges, at most 2000 blocks per call, `block_range_end` excluded (`account_history_rocksdb_plugin.cpp:782-785`). Its `filter` is numbered over virtual operations only, bit N = operation id 50 + N (producer_reward, id 64, is 0x4000), unlike the operation-id bits of `get_account_history`'s `operation_filter_low`/`_high` (producer_reward is `operation_filter_high` = 0x1) (`account_history_api.hpp:206-252`)
 
 ### account_by_key_api (1 method)
 - `get_key_references` -- maps public keys to account names
@@ -377,7 +381,7 @@ Methods: `get_version`, `get_witness_schedule`, `get_current_median_history_pric
 
 2. **Dual serialization** -- `network_broadcast_api.broadcast_transaction`, `database_api.verify_authority` and the two broadcast methods of wallet_bridge_api accept a transaction as HF26 or as legacy JSON (HF26 is tried first; `json_rpc_plugin.cpp:457-489`, `wallet_bridge_api.cpp:596-613`). condenser_api accepts legacy JSON only (`["transfer", {...}]`, "1.000 HIVE"): its two broadcast methods, `get_transaction_hex`, `get_required_signatures`, `get_potential_signatures` and `verify_authority` fail on an HF26 transaction (`condenser_api.cpp:69-74`, `:732-766`, `:833-854`).
 
-3. **Operation filtering** -- `get_account_history` uses two uint64 bitmasks (low + high) where each bit = one operation type ID. Set bit = include that type. Since 1.28.10 bit 37 of the low mask (0x0000002000000000) is `delegate_rc_operation` (`account_history_api.hpp:140`); account history of a 1.28.10 or later node also records each effective RC delegation sent as `"rc"` custom_json (since HF26) as a `delegate_rc_operation`, so the bit selects records on mainnet before HF29 (Part 10, section account_history_api).
+3. **Operation filtering** -- `get_account_history` uses two uint64 bitmasks (low + high) where each bit = one operation type ID. Set bit = include that type. With a filter one call looks at no more than 2000 items of the history: it then returns the matches found so far, or, with no match, fails with an error that names the `start` to continue from, so a page shorter than `limit` need not be the end of the history (`account_history_api.cpp:143`, `:162-167`). Since 1.28.10 bit 37 of the low mask (0x0000002000000000) is `delegate_rc_operation` (`account_history_api.hpp:140`); account history of a 1.28.10 or later node also records each effective RC delegation sent as `"rc"` custom_json (since HF26) as a `delegate_rc_operation`, so the bit selects records on mainnet before HF29 (Part 10, section account_history_api).
 
 4. **Pagination** -- database_api `list_*` methods use cursor-based pagination with `{start, limit, order}`. Max limit is 1000. condenser_api limits vary per method.
 

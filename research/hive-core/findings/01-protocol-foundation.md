@@ -17,9 +17,9 @@ This document captures the complete protocol foundation of the Hive blockchain a
 - **Impact**: Any tool parsing consensus binary serialization must handle both the old STEEM/SBD symbol bytes and the NAI numbers. Transactions may arrive in either serialization (see Discovery 15).
 
 ### 3. HIVE_MAX_SATOSHIS is 2^62 - 1
-- **What**: `HIVE_MAX_SATOSHIS = 4611686018427387903` which is exactly `(2^62 - 1)`. This is the maximum amount any single asset field can hold. Meanwhile `HIVE_MAX_SHARE_SUPPLY` is `1,000,000,000,000,000` (10^15) — the maximum total supply of HIVE tokens. The `share_type` is `safe<int64_t>`, providing overflow checking.
+- **What**: `HIVE_MAX_SATOSHIS = 4611686018427387903` which is exactly `(2^62 - 1)`. It is not a limit on amounts: nothing compares an amount with it; the code only builds the sentinel prices from it, `price::max()` and `price::min()` (`asset.cpp:337-340`, `protocol/asset.hpp:165-172`) and the same two of `tiny_price` (`protocol/asset.hpp:308-309`). Order-book searches start from the first pair (for example `database_market.cpp:264`). `HIVE_MAX_SHARE_SUPPLY` is `1,000,000,000,000,000` (10^15); no code enforces it either: at 1.28.11 only a unit test uses it (`tests/unit/tests/serialization_tests.cpp:350`). The `share_type` is `safe<int64_t>`, providing overflow checking.
 - **Where**: `protocol/config.hpp:354-355`, `protocol/types.hpp:71`
-- **Impact**: The satoshis cap at 2^62-1 ensures that multiplication in `uint128_t` during price calculations never overflows.
+- **Impact**: Neither constant is an upper bound for amounts: a JSON amount is decoded as any `int64_t` (`asset.cpp:661`) and is not compared with them. Price comparison and `asset * price` need no such cap: they multiply two `int64_t` values in `uint128_t`, and that product always fits (`asset.cpp:291-325`).
 
 ### 4. Chain ID is "beeab0de", and Signature Validation Switches Chain ID at HF24's *Actual* Time
 - **What**: `HIVE_CHAIN_ID = fc::sha256("beeab0de0000...")` (vanity hex), `OLD_CHAIN_ID` = empty sha256 (the Steem chain ID), mirrornet uses `"42000..."`, testnet uses `sha256::hash("testnet")`. Signature validation is time-dependent: transactions in blocks with timestamp ≤ `HIVE_HARDFORK_1_24_ACTUAL_TIME = 1602703884` (2020-10-14 — the *actual* delayed activation moment, not the scheduled `HIVE_HARDFORK_1_24_TIME = 1601992800` / 2020-10-06) validate against `OLD_CHAIN_ID`; later ones against `HIVE_CHAIN_ID`. New (mempool) transactions always use `HIVE_CHAIN_ID`. A comment also records that ECDSA canonicality checking was unified to a single mode (`bip_0062`) between HF27 and HF28.
@@ -700,7 +700,7 @@ Computed via pairwise SHA-256 hashing of the transactions' merkle digests, itera
 ```cpp
 struct transaction {
   uint16_t           ref_block_num;    // TaPoS: lower 16 bits of reference block number
-  uint32_t           ref_block_prefix; // TaPoS: first 32 bits of reference block ID  
+  uint32_t           ref_block_prefix; // TaPoS: second 32-bit word (bytes 4-7) of reference block ID  
   fc::time_point_sec expiration;       // When this transaction expires
   vector<operation>  operations;       // List of operations
   extensions_type    extensions;       // Future extensions (currently void_t only)
@@ -723,13 +723,13 @@ void transaction::set_reference_block(const block_id_type& reference_block) {
 
 - `ref_block_num`: Lower 16 bits of a recent block number (note: works because block IDs embed the block number in `_hash[0]` — see Block ID Computation)
 - `ref_block_prefix`: Bytes 4-7 of that block's ID
-- The chain verifies these match a block within the recent undo history
+- The chain compares `ref_block_prefix` with the block ID stored under `ref_block_num` in `block_summary_object`, a ring of the last 65,536 blocks (about 54.6 hours at 3 s per block), so the reference block may be older than the undo history; a mismatch throws `transaction_tapos_exception` (`database.cpp:2814-2823`, ring written at `:3052-3058`)
 
 ### Expiration
 
 - Transactions must include an expiration timestamp
 - Maximum expiration: `HIVE_MAX_TIME_UNTIL_EXPIRATION` = **3,600 seconds** (1 hour) from head block time before HF28; since HF28 the field may be up to `HIVE_MAX_TIME_UNTIL_SIGNATURE_EXPIRATION` = 86,400 s ahead with the runtime validity capped at 1 hour (Discovery 8)
-- Expired transactions are rejected; not-yet-valid transactions are also rejected
+- A transaction is rejected when it has expired or when its expiration is further ahead than the limit above (`transaction_expiration_exception`, `database.cpp:2790-2812`); it has no start time, so there is no "not yet valid" state
 
 ### Transaction ID Computation
 
@@ -833,7 +833,7 @@ Compounds every `HIVE_HBD_INTEREST_COMPOUND_INTERVAL_SEC` (30 days). The `hbd_se
 
 From `hive_collateral.hpp`:
 ```
-needed_hive = hbd_amount * min_price * (1 + 5% fee)
+needed_hive = hbd_amount / min_price * (1 + 5% fee)   (min_price in HBD per HIVE)
 required_collateral = needed_hive * 200% / 100%
 ```
 

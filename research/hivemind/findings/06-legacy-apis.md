@@ -57,7 +57,8 @@ dispatch differences (community detection, no `muted_reasons_filter`).
   empty category renders as `'undefined'`; adds `last_update`, `body_length`,
   `root_title`, always parent fields. With `_content_additions` (only
   `condenser_api.get_content/_replies`): adds `author_rewards`,
-  `root_author`/`root_permlink`, `allow_*`, `net_votes`,
+  `root_author`/`root_permlink`, `allow_*`, `net_votes` (upvotes minus downvotes, not a
+  vote count; `hive/db/sql_scripts/update_posts_rshares.sql:26-30`),
   `total_pending_payout_value`, and rshares fields that are ZEROED once paid
   out, with `vote_rshares = FLOOR((rshares + abs_rshares)/2)` when pending;
   without additions (tags_api + list methods): only `net_rshares` and a

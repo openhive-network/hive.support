@@ -893,8 +893,13 @@ auto-vest route moves to another account are buffered (`database_vesting.cpp:213
 ### 2.15 DHF Proposal Processing (util/dhf_processor.cpp)
 
 The DHF (Decentralized Hive Fund / "treasury") *evaluators* only create, edit, vote on, and
-remove `proposal_object`s — they never move treasury funds. All payout, funding, and
-conversion happens here, driven by `database::process_proposals(note)` which (HF21+ guard,
+remove `proposal_object`s; the only treasury funds they move are the `create_proposal` fee, paid in
+(`dhf_evaluator.cpp:115-118`). The treasury is also credited outside this section, for example with the
+inflation share in every block by `process_funds` (`database.cpp:2022-2030`), with HIVE sent to it, which
+`transfer_evaluator` converts to HBD at once (HF24+, `hive_evaluator_transfer.cpp:270-291`), with plain
+HBD transfers (`hive_evaluator_transfer.cpp:292-299`) and with comment rewards of which it is a
+beneficiary (HF21+, `database_comment.cpp:269-279`). Proposal
+payouts and the daily conversion of the HIVE the treasury holds happen here, driven by `database::process_proposals(note)` which (HF21+ guard,
 `database.cpp:1897-1904`) constructs a `dhf_processor` and calls `run`.
 
 #### `dhf_processor::run(note)` (`util/dhf_processor.cpp:310-316`)
@@ -917,7 +922,9 @@ Four phases, in order: `remove_old_proposals` → `record_funding` → `convert_
   `HIVE_PROPOSAL_MAINTENANCE_PERIOD`, `protocol/config.hpp:168`).
 - Drains `dynamic_global_property_object.dhf_interval_ledger` (HBD accumulated by
   `process_funds` from the proposal share of inflation), emitting
-  `dhf_funding_operation(treasury, funds)` and zeroing the ledger.
+  `dhf_funding_operation(treasury, funds)` and zeroing the ledger. No funds move here:
+  `process_funds` credited this HBD to the treasury in the block that issued it
+  (`database.cpp:2028-2030`), so the vop reports the sum of the interval, not a new credit.
 
 #### `convert_funds` (`util/dhf_processor.cpp:337-376`) - HF24+
 - Runs only in the *daily* maintenance period (`next_daily_maintenance_time`,
@@ -1703,7 +1710,7 @@ balances are empty (`check_on_remove()`; Part 05, section State Objects Referenc
 - **Reads**: account, proxy account, proxy chain (walked iteratively)
 - **Modifies**: `account_object` (governance_vote_expiration_ts, proxy). Nullifies/adjusts proxied witness votes through chain. Clears individual witness votes when setting proxy.
 - **Creates**: —
-- **Removes**: —
+- **Removes**: `witness_vote_object` (all of the account's, when setting a proxy, `hive_evaluator.cpp:270`)
 - **Virtual Ops**: `proxy_cleared_operation` (when switching proxies or clearing)
 - **Chain-State Checks**:
   - Account can vote
@@ -1930,13 +1937,16 @@ balances are empty (`check_on_remove()`; Part 05, section State Objects Referenc
 
 ## 7. State Object Modification Map
 
+The map is centred on the evaluators; per-block and hardfork steps are listed only where noted.
+Part 05 has a Lifecycle paragraph for each object.
+
 | Object | Created By | Modified By | Removed By |
 |--------|-----------|-------------|------------|
-| `account_object` | account_create, create_with_delegation, create_claimed_account, pow, pow2 | transfer, transfer_to_vesting, withdraw_vesting, claim_account, create_claimed_account, account_update, account_update2, recover_account, claim_reward_balance, delegate_vesting_shares, vote, comment, escrow_transfer/approve/release, transfer_to/from_savings, cancel_transfer_from_savings, recurrent_transfer, set_withdraw_vesting_route, decline_voting_rights (once effective, through `process_decline_voting_rights`), account_witness_vote, account_witness_proxy, update_proposal_votes, convert, collateralized_convert, limit_order_create/create2/cancel, create_proposal (fee), account_create and create_with_delegation (the creator), pow and pow2 (the PoW reward to the current witness), custom_json (the `rc` interpreter's `delegate_rc`, HF26+) and `delegate_rc_operation` (operation 37 since 1.28.10, HF29+), both through `do_delegate_rc` (`rc/rc_utility.cpp:50-144`) | - |
-| `account_authority_object` | account_create, create_with_delegation, create_claimed_account, pow, pow2 | account_update, account_update2 | — |
-| `owner_authority_history_object` | account_update (via helper), account_update2, recover_account | — | — |
-| `witness_object` | witness_update, pow, pow2 | witness_update, witness_set_properties, feed_publish, account_witness_vote, claim_account (subsidies), pow, pow2 | — |
-| `witness_vote_object` | account_witness_vote (approve) | — | account_witness_vote (unapprove) |
+| `account_object` | account_create, create_with_delegation, create_claimed_account, pow, pow2 | transfer, transfer_to_vesting, withdraw_vesting, claim_account, create_claimed_account, account_update, account_update2, recover_account, claim_reward_balance, delegate_vesting_shares, vote, comment, escrow_transfer/approve/release, transfer_to/from_savings, cancel_transfer_from_savings, recurrent_transfer, set_withdraw_vesting_route, decline_voting_rights (once effective, through `process_decline_voting_rights`), change_recovery_account (once effective, through `account_recovery_processing`, `database.cpp:2248-2251`), account_witness_vote, account_witness_proxy, update_proposal_votes, convert, collateralized_convert, limit_order_create/create2/cancel, create_proposal (fee), account_create and create_with_delegation (the creator), pow and pow2 (the PoW reward to the current witness), custom_json (the `rc` interpreter's `delegate_rc`, HF26+) and `delegate_rc_operation` (operation 37 since 1.28.10, HF29+), both through `do_delegate_rc` (`rc/rc_utility.cpp:50-144`) | - |
+| `account_authority_object` | account_create, create_with_delegation, create_claimed_account, pow, pow2 | account_update, account_update2, recover_account (owner, through `update_owner_authority`, `hive_evaluator_account.cpp:565`) | - |
+| `owner_authority_history_object` | account_update (via helper), account_update2, recover_account | - | account_recovery_processing (entries last valid more than `HIVE_OWNER_AUTH_RECOVERY_PERIOD` ago, 30 days on mainnet, `database.cpp:2227-2235`) |
+| `witness_object` | witness_update, pow, pow2 | witness_update, witness_set_properties, feed_publish, account_witness_vote, account_witness_proxy and claim_reward_balance (votes, `hive_evaluator.cpp:251-286`, `hive_evaluator_transfer.cpp:720`), claim_account (subsidies), pow, pow2; votes also change outside operations (power-down payments, delayed votes) | - |
+| `witness_vote_object` | account_witness_vote (approve) | - | account_witness_vote (unapprove), account_witness_proxy (setting a proxy, `hive_evaluator.cpp:270`), process_decline_voting_rights (`database_dhf.cpp:227`), remove_expired_governance_votes (HF25+, `database.cpp:3783`) |
 | `comment_object` | comment | — | delete_comment |
 | `comment_cashout_object` | comment | comment, comment_options, vote, delete_comment (the parent's reply count) | delete_comment, process_comment_cashout (HF19+, at payout, `database_comment.cpp:488-492`), the HF19 migration (already-paid comments, `database_comment.cpp:117-129`) |
 | `comment_cashout_ex_object` | comment (pre-HF19) | vote (pre-HF17) | delete_comment (pre-HF19), the HF19 migration (whole index, `database_comment.cpp:113-115`) |
@@ -1946,14 +1956,14 @@ balances are empty (`check_on_remove()`; Part 05, section State Objects Referenc
 | `limit_order_object` | limit_order_create, limit_order_create2 | apply_order/match (partial fill; since 1.28.8 `match()` moves the paid amounts out of `for_sale`, `database_market.cpp:346-356`, which `fill_order` did at 1.28.7) | limit_order_cancel, apply_order (full fill), clear_expired_orders |
 | `escrow_object` | escrow_transfer | escrow_approve, escrow_dispute, escrow_release | escrow_approve (rejection), escrow_release (emptied), expire_escrow_ratification |
 | `savings_withdraw_object` | transfer_from_savings | — | cancel_transfer_from_savings, process_savings_withdraws |
-| `vesting_delegation_object` | delegate_vesting_shares, account_create_with_delegation | delegate_vesting_shares (increase) | delegate_vesting_shares (zero) |
+| `vesting_delegation_object` | delegate_vesting_shares, account_create_with_delegation | delegate_vesting_shares (increase, partial decrease) | delegate_vesting_shares (zero) |
 | `vesting_delegation_expiration_object` | delegate_vesting_shares (decrease) | — | clear_expired_delegations |
 | `withdraw_vesting_route_object` | set_withdraw_vesting_route | set_withdraw_vesting_route (update) | set_withdraw_vesting_route (percent=0) |
-| `account_recovery_request_object` | request_account_recovery | request_account_recovery (update) | request_account_recovery (cancel), recover_account |
-| `change_recovery_account_request_object` | change_recovery_account | change_recovery_account (update) | change_recovery_account (cancel) |
+| `account_recovery_request_object` | request_account_recovery | request_account_recovery (update) | request_account_recovery (cancel), recover_account, account_recovery_processing (expired, `database.cpp:2217-2225`), lock_account (the HF21 and HF24 treasury lock, `database.cpp:1653-1655`) |
+| `change_recovery_account_request_object` | change_recovery_account | change_recovery_account (update) | change_recovery_account (cancel), account_recovery_processing (when it takes effect, `database.cpp:2237-2257`), lock_account (the HF21 and HF24 treasury lock, `database.cpp:1657-1659`) |
 | `decline_voting_rights_request_object` | decline_voting_rights, the HF28 migration (once, `database_dhf.cpp:147-206`) | - (the HF28 migration resets `effective_date` of an existing request) | decline_voting_rights (cancel), process_decline_voting_rights |
-| `proposal_object` | create_proposal | update_proposal, remove_proposal (marks removed) | remove_proposal (via helper) |
-| `proposal_vote_object` | update_proposal_votes | — | update_proposal_votes, remove_proposal (via helper) |
+| `proposal_object` | create_proposal | update_proposal, remove_proposal (marks removed), process_proposals (`total_votes`, `util/dhf_processor.cpp:125-137`) | remove_proposal (via helper), process_proposals (proposals marked removed, `util/dhf_processor.cpp:69-73`) |
+| `proposal_vote_object` | update_proposal_votes | - | update_proposal_votes (unapprove), remove_proposal (via helper), process_proposals (votes of proposals marked removed, `util/dhf_processor.cpp:69-73`), process_decline_voting_rights (HF28+, `database_dhf.cpp:224`), remove_expired_governance_votes (HF25+, `database.cpp:3780`) |
 | `recurrent_transfer_object` | recurrent_transfer | recurrent_transfer (update) | recurrent_transfer (amount=0), process_recurrent_transfers |
 | `dynamic_global_property_object` | - | transfer (HIVE to the treasury, HF24+), transfer_to_vesting, collateralized_convert, claim_reward_balance, claim_account, account_create and account_create_with_delegation (fee vested, pre-HF20), pow, pow2; also, through HBD interest that the dgpo issues when it is due, transfer_to_savings, transfer_from_savings and cancel_transfer_from_savings with HBD (`adjust_savings_balance`, `database.cpp:3588-3591`) and, before HF25, every evaluator that moves liquid HBD (`adjust_balance`, `:3513-3516`) | - |
 | `reward_fund_object` | - (created at genesis since 1.28.8, `database_init.cpp:322-326`; at HF17 at 1.28.7) | vote (pre-HF17 `recent_claims`, through `adjust_rshares2`); read by the vote evaluator (HF17+); also modified by `process_funds` (`pay_reward_funds`), `process_comment_cashout` and the HF1 (share split), HF17, HF19, HF21 and HF25 cases | - |

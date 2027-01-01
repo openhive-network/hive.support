@@ -41,7 +41,7 @@ the mechanism), check the rules, verify with the recipe. Paths starting with `re
   only `"rc"` is chain-interpreted) -> `wax/operations.md` (hive_apps_operations/ for the
   follow / community / reblog builders) -> `hivemind/operations.md` (The op filter; Follow
   custom_json; Reblog custom_json; Community custom_json) -> `hivemind/README.md` (L1
-  consistency: active-authority custom_jsons are invisible to hivemind)
+  consistency: the processors skip active-authority custom_jsons)
 - Limits: `constants.md` (Block / Transaction Limits)
 - Rules: HC-004 (RC payer is the first operation's authority), HC-007 (size limits) (`rules/hive-core.md`); HM-006 (`rules/hivemind.md`)
 - Verify: `verify.md` section 1 and 7
